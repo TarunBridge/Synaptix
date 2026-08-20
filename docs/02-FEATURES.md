@@ -26,7 +26,7 @@ Patient: 7 steps. Medical student: 11. Healthcare professional: 14. The progress
 
 Per blueprint §25, the role question is framed by **use**, not job title:
 
-- *Personal health* — "I'm using SYNAPTIX to understand and monitor my health."
+- *Personal health* — "I'm using Synaptix to understand and monitor my health."
 - *Medical training* — "I'm a medical student or trainee."
 - *Healthcare professional* — "I'm a qualified healthcare professional."
 
@@ -175,7 +175,7 @@ if (g.triggered) {
 }
 ```
 
-The emergency screen offers call emergency services, find nearest ED, call emergency contact, plus interim guidance. It states plainly: *"SYNAPTIX will not offer reassurance while this state is active. This is deliberate."*
+The emergency screen offers call emergency services, find nearest ED, call emergency contact, plus interim guidance. It states plainly: *"Synaptix will not offer reassurance while this state is active. This is deliberate."*
 
 **Cooldown** (§4.2). `evaluateCooldown()` looks for an overlapping symptom within 6 hours. If found, the flow diverts to a **what changed / what hasn't** comparison instead of re-analysing. After three checks in seven days it adds a gentle observation that frequent checking tends to amplify worry, and offers breathing instead. An escape hatch exists — *"Something feels genuinely different"* — because a hard block would be unsafe.
 

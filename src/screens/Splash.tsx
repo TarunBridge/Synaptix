@@ -26,7 +26,7 @@ export default function Splash({ onDone }: { onDone?: () => void }) {
   return (
     <div className="splash" data-leaving={leaving}>
       <div className="splash__mark">
-        <h1 className="splash__word">SYNAPTIX</h1>
+        <h1 className="splash__word">Synaptix</h1>
       </div>
       <p className="splash__tag">Medical Intelligence Platform</p>
     </div>
@@ -37,7 +37,7 @@ export default function Splash({ onDone }: { onDone?: () => void }) {
 export function Wordmark({ tagline = true }: { tagline?: boolean }) {
   return (
     <div className="wordmark">
-      <div className="wordmark__word">SYNAPTIX</div>
+      <div className="wordmark__word">Synaptix</div>
       {tagline && <div className="wordmark__tag">Medical Intelligence Platform</div>}
     </div>
   )

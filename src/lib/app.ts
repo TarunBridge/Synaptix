@@ -78,7 +78,7 @@ export async function createAccount(draft: DraftAccount): Promise<void> {
 
   const identity: IdentityRecord = {
     userId,
-    legalName: draft.legalName || draft.displayName || 'SYNAPTIX User',
+    legalName: draft.legalName || draft.displayName || 'Synaptix User',
     displayName: draft.displayName || draft.legalName.split(' ')[0] || 'User',
     dateOfBirth: draft.dateOfBirth || undefined,
     userType: isMedical ? 'MEDICAL' : 'PATIENT',
@@ -165,7 +165,7 @@ export async function createAccount(draft: DraftAccount): Promise<void> {
   notify({
     kind: 'NEW_LOGIN',
     title: 'New login detected',
-    body: `A new device signed into your SYNAPTIX account.\n${deviceLabel()} · ${new Date().toLocaleString('en-ZA', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}`,
+    body: `A new device signed into your Synaptix account.\n${deviceLabel()} · ${new Date().toLocaleString('en-ZA', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}`,
   })
 }
 
@@ -203,7 +203,7 @@ export function completeLogin() {
   notify({
     kind: 'NEW_LOGIN',
     title: 'New login detected',
-    body: `A new device signed into your SYNAPTIX account.\n${deviceLabel()} · ${new Date().toLocaleString('en-ZA', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}`,
+    body: `A new device signed into your Synaptix account.\n${deviceLabel()} · ${new Date().toLocaleString('en-ZA', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}`,
   })
 }
 

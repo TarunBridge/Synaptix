@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────
-// SYNAPTIX — Domain Types
+// Synaptix — Domain Types
 // Logical separation of data domains (see §12 Database Architecture)
 // ─────────────────────────────────────────────────────────────
 

@@ -284,7 +284,7 @@ function SensorPrep({ status, setStatus, onNext }: {
       <div>
         <h2>Prepare your device</h2>
         <p className="dim small mt-8">
-          SYNAPTIX will use your device&rsquo;s motion sensors to measure movement stability.
+          Synaptix will use your device&rsquo;s motion sensors to measure movement stability.
         </p>
       </div>
 

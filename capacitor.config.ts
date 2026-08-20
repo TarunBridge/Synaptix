@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli'
 
 const config: CapacitorConfig = {
   appId: 'za.co.synaptix.app',
-  appName: 'SYNAPTIX',
+  appName: 'Synaptix',
   webDir: 'dist',
 
   // Serve over https://localhost inside the WebView so WebCrypto, WebAuthn and

@@ -74,7 +74,7 @@ Available instruments: `scissors` · `stethoscope` · `medicine` · `clipboard` 
 
 ### Adding an instrument
 
-The kit shipped four icons; SYNAPTIX needs eight slots, so `breath`, `gauge` and `person` were authored to match — 24 viewport, 1.5 stroke, round joins, `--engrave-dark`. To add more, follow the same pattern in `src/components/tray/icons.tsx` and register in `TRAY_ICONS`.
+The kit shipped four icons; Synaptix needs eight slots, so `breath`, `gauge` and `person` were authored to match — 24 viewport, 1.5 stroke, round joins, `--engrave-dark`. To add more, follow the same pattern in `src/components/tray/icons.tsx` and register in `TRAY_ICONS`.
 
 If you have the icon as an Android vector drawable, paste the `pathData` straight into a `<path d="…">`. The syntax is identical.
 
@@ -125,7 +125,7 @@ Content gets `.viewport--tray` bottom padding so nothing hides behind the floati
 
 **1. The tray is bright metal; the app is dark.**
 
-The kit's palette is a silver ramp from `#F7F5F2` to `#6E6C67`. Against SYNAPTIX's near-black it reads as a real instrument tray on a dark surface — striking, and the brushed-grain and rim-light treatment lean into it. But it is a genuine tonal break, and it's the loudest element on screen.
+The kit's palette is a silver ramp from `#F7F5F2` to `#6E6C67`. Against Synaptix's near-black it reads as a real instrument tray on a dark surface — striking, and the brushed-grain and rim-light treatment lean into it. But it is a genuine tonal break, and it's the loudest element on screen.
 
 Since a UI revamp is next, the question is whether the app moves toward the tray's material language, or the tray gets a darkened variant. Worth settling before restyling screens, because it determines the whole palette direction.
 

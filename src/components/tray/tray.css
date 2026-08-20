@@ -18,7 +18,7 @@
   --tray-inner-shadow: #33000000;
   --engrave-dark: #3f3d39;
   --engrave-light: #8a8883;
-  /* Kit original was #2F7D52; aligned to the SYNAPTIX brand teal for v2.
+  /* Kit original was #2F7D52; aligned to the Synaptix brand teal for v2.
      Restore the original by overriding --surgical-green here. */
   --surgical-green: #0d9488;
   --surgical-green-dark: #0f766e;

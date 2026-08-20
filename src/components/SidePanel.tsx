@@ -24,7 +24,7 @@ export default function SidePanel() {
   return (
     <aside className="panel stack gap-12" data-experience={exp}>
       <div>
-        <div className="eyebrow">SYNAPTIX</div>
+        <div className="eyebrow">Synaptix</div>
         <h4 style={{ fontSize: 15, marginTop: 4 }}>Architecture inspector</h4>
         <p className="tiny faint mt-4">
           Reviewer aid, not a product surface. Shows the live state the app is deciding on.

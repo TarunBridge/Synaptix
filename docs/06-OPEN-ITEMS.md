@@ -2,7 +2,7 @@
 
 Everything v1 cannot decide on its own. Each item also appears **in the app**, as an amber `FillIn` note on the screen it affects.
 
-Before any real user sees SYNAPTIX, `grep -r "FillIn" src/screens` should return nothing.
+Before any real user sees Synaptix, `grep -r "FillIn" src/screens` should return nothing.
 
 ---
 
@@ -58,7 +58,7 @@ Nothing ships to a real patient until these are resolved.
 | # | Item |
 | --- | --- |
 | 25 | **POPIA vs HIPAA applicability analysis.** HIPAA is a US framework whose application depends on the entities involved. A South African deployment needs its own analysis covering consent, cross-border transfer basis, retention and breach handling. |
-| 26 | Legal entity operating SYNAPTIX, and the Information Officer's details |
+| 26 | Legal entity operating Synaptix, and the Information Officer's details |
 | 27 | Versioned Terms, Privacy Notice and health-information consent wording, with the version recorded against each acceptance |
 | 28 | Data-subject request workflow, statutory response deadline, and what "delete" means under a legal hold |
 | 29 | App Store / Play health-data declarations and privacy manifests |
@@ -75,7 +75,7 @@ Nothing ships to a real patient until these are resolved.
 | 33 | Whether Edge Score is shared with an institution; whether instructors see individual scores | Scores |
 | 34 | Cohort definitions, ranking reset cadence, display-name moderation | Scores → Leaderboard |
 | 35 | Native sensor sampling rates and a calibration profile per device class | Train → Sensor prep |
-| 36 | Emergency numbers and care pathways per market; nearest-facility data source; whether SYNAPTIX stores an emergency contact | Neutralizer → Safety gate |
+| 36 | Emergency numbers and care pathways per market; nearest-facility data source; whether Synaptix stores an emergency contact | Neutralizer → Safety gate |
 | 37 | Minimum entries before worry-pattern insights are shown, and how to stop that becoming another thing to monitor | Calm → Patterns |
 | 38 | Logo asset and product name lock-up | Onboarding → Welcome |
 | 39 | **A maintained moderation service with isiZulu, isiXhosa, Afrikaans and Sesotho coverage.** `lib/moderation.ts` is an English wordlist — a floor, not a solution. Also needs impersonation review and a human appeal path. | Display name, Onboarding identity |

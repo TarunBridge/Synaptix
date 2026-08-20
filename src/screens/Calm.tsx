@@ -274,14 +274,14 @@ export function Neutralizer() {
 
           <Card className="card--quiet">
             <p className="tiny faint">
-              SYNAPTIX will not offer reassurance while this state is active. This is
+              Synaptix will not offer reassurance while this state is active. This is
               deliberate.
             </p>
           </Card>
 
           <FillIn>
             <strong>To fill in:</strong> South African emergency numbers to surface
-            (10177 / 112), the nearest-facility data source, and whether SYNAPTIX stores an
+            (10177 / 112), the nearest-facility data source, and whether Synaptix stores an
             emergency contact.
           </FillIn>
 

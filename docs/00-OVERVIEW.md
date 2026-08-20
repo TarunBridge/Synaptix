@@ -1,4 +1,4 @@
-# SYNAPTIX v1.0.0 — Documentation
+# Synaptix v1.0.0 — Documentation
 
 Frozen **9 September 2026**, immediately before the navigation replacement and UI revamp.
 
@@ -24,7 +24,7 @@ If you only read one thing before the revamp, read **08**.
 
 ---
 
-## What SYNAPTIX v1 is
+## What Synaptix v1 is
 
 A working mobile application implementing the *one platform, two experiences* blueprint. Shared authentication, data infrastructure and compliance controls, with navigation, terminology, visual hierarchy and default actions that adapt to the user's declared persona.
 

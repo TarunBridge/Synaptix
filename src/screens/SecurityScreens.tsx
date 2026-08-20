@@ -326,7 +326,7 @@ export function DataDomains() {
       <div className="stack gap-14">
         <Card className="card--quiet">
           <p className="small dim">
-            SYNAPTIX keeps identity, health and training in separate domains. If one is
+            Synaptix keeps identity, health and training in separate domains. If one is
             compromised, the others are not.
           </p>
         </Card>
@@ -403,7 +403,7 @@ export function Consents() {
             <div className="listrow listrow--static" key={x.id}>
               <span className="grow stack gap-2">
                 <span className="small">{x.t}</span>
-                <span className="tiny faint">{x.locked ? 'Required to use SYNAPTIX' : 'Optional'}</span>
+                <span className="tiny faint">{x.locked ? 'Required to use Synaptix' : 'Optional'}</span>
               </span>
               {x.locked
                 ? <span className="badge badge--good">Accepted</span>

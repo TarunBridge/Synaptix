@@ -1,4 +1,4 @@
-# Building and installing SYNAPTIX
+# Building and installing Synaptix
 
 Short answer to your question:
 

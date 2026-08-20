@@ -8,7 +8,7 @@
  *   android:strokeColor="@color/engrave_dark"  →  stroke="var(--engrave-dark)"
  *   android:fillColor="@color/transparent"     →  fill="none"
  *
- * The three icons marked AUTHORED did not exist in the kit. SYNAPTIX needs eight
+ * The three icons marked AUTHORED did not exist in the kit. Synaptix needs eight
  * slots (four per persona) and the kit shipped four, so these were drawn to match:
  * 24dp viewport, 1.5 stroke, round joins, engrave_dark, same visual weight.
  */

@@ -22,7 +22,7 @@ function sh(cmd) {
   try { return execSync(cmd, { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() } catch { return null }
 }
 
-console.log('\n\x1b[1mSYNAPTIX — environment check\x1b[0m')
+console.log('\n\x1b[1mSynaptix — environment check\x1b[0m')
 console.log(`  platform: ${os}\n`)
 
 // ── Web toolchain ────────────────────────────────────────────

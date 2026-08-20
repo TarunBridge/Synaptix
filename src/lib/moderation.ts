@@ -84,7 +84,7 @@ const SAFE_WORDS = [
   'mishit', 'titles', 'title', 'entitle', 'competitive', 'repetitive',
 ]
 
-/** Reserved terms — nobody may present as SYNAPTIX or as staff. */
+/** Reserved terms — nobody may present as Synaptix or as staff. */
 const RESERVED = [
   'synaptix', 'admin', 'administrator', 'official', 'support', 'moderator',
   'staff', 'system', 'root', 'help desk', 'helpdesk', 'security',

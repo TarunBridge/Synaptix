@@ -94,6 +94,6 @@ Tagged `v1.0.0`. Archive at `synaptix-v1.0.0.zip`.
 
 ## Next — v2
 
-1. Replace the navigation bar with the existing one from the SYNAPTIX Android app — see [08-MODIFICATION-GUIDE](08-MODIFICATION-GUIDE.md)
+1. Replace the navigation bar with the existing one from the Synaptix Android app — see [08-MODIFICATION-GUIDE](08-MODIFICATION-GUIDE.md)
 2. UI revamp
 3. Fold in the deferred accessibility work

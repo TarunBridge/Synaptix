@@ -234,7 +234,7 @@ export function ExperienceSettings() {
       {confirm && (
         <Sheet onClose={() => setConfirm(null)} title="Change your experience?">
           <p className="small dim">
-            SYNAPTIX will restructure around the {confirm === 'PATIENT' ? 'patient' : 'medical trainee'} experience.
+            Synaptix will restructure around the {confirm === 'PATIENT' ? 'patient' : 'medical trainee'} experience.
             Your data stays exactly where it is.
           </p>
           <div className="stack gap-10 mt-24">

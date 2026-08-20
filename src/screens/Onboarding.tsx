@@ -93,7 +93,7 @@ function Welcome({ onNext }: { onNext: () => void }) {
       </div>
       <Card className="card--quiet">
         <p className="small dim">
-          SYNAPTIX adapts to how you use it. Tell us who you are and the whole app —
+          Synaptix adapts to how you use it. Tell us who you are and the whole app —
           navigation, language, and priorities — shapes itself around that.
         </p>
       </Card>
@@ -103,7 +103,7 @@ function Welcome({ onNext }: { onNext: () => void }) {
       </div>
       <FillIn>
         <strong>To fill in:</strong> product name lock-up / logo asset, App Store copy,
-        and the legal entity operating SYNAPTIX (needed on consent screens).
+        and the legal entity operating Synaptix (needed on consent screens).
       </FillIn>
     </div>
   )
@@ -112,7 +112,7 @@ function Welcome({ onNext }: { onNext: () => void }) {
 const INTENTS = [
   {
     id: 'PERSONAL_HEALTH' as const, title: 'Personal health', icon: 'health' as const,
-    body: "I'm using SYNAPTIX to understand and monitor my health.",
+    body: "I'm using Synaptix to understand and monitor my health.",
   },
   {
     id: 'MEDICAL_TRAINING' as const, title: 'Medical training', icon: 'train' as const,
@@ -128,7 +128,7 @@ function IntentStep({ draft, set, onNext }: StepProps) {
   return (
     <div className="stack gap-20">
       <div>
-        <h1>How will you use SYNAPTIX?</h1>
+        <h1>How will you use Synaptix?</h1>
         <p className="dim small mt-8">This sets up your experience. You can change it later in Profile.</p>
       </div>
       <div className="panel-slate stack gap-10">
@@ -189,7 +189,7 @@ function RoleDetail({ draft, set, onNext }: StepProps) {
         ))}
       </div>
       <FillIn>
-        <strong>To fill in:</strong> the confirmed list of professional categories SYNAPTIX
+        <strong>To fill in:</strong> the confirmed list of professional categories Synaptix
         will support at launch, and which regulatory board each maps to.
       </FillIn>
       <Button disabled={!draft.role} onClick={onNext}>Continue</Button>
@@ -718,8 +718,8 @@ function DocumentsStep({ draft, set, onNext }: StepProps) {
 const CONSENTS = [
   { id: 'terms', label: 'I accept the Terms of Use', required: true },
   { id: 'privacy', label: 'I have read the Privacy Notice', required: true },
-  { id: 'health', label: 'I consent to SYNAPTIX processing my health information', required: true },
-  { id: 'research', label: 'Use my de-identified data to improve SYNAPTIX', required: false },
+  { id: 'health', label: 'I consent to Synaptix processing my health information', required: true },
+  { id: 'research', label: 'Use my de-identified data to improve Synaptix', required: false },
   { id: 'marketing', label: 'Send me product updates', required: false },
 ]
 
@@ -784,7 +784,7 @@ function ReviewStep({ draft, onFinish }: { draft: DraftAccount; onFinish: () => 
       <Card className="card--quiet">
         <div className="eyebrow" style={{ marginBottom: 10 }}>What you can do now</div>
         <div className="stack gap-8">
-          {['Complete your SYNAPTIX profile', 'Explore the training environment in preview mode',
+          {['Complete your Synaptix profile', 'Explore the training environment in preview mode',
             'Track verification status in Profile'].map((t) => (
             <div key={t} className="row gap-8"><Icon.check width={13} height={13} style={{ color: 'var(--good)', flex: 'none' }} /><span className="tiny dim">{t}</span></div>
           ))}
@@ -800,7 +800,7 @@ function ReviewStep({ draft, onFinish }: { draft: DraftAccount; onFinish: () => 
         (e.g. "usually within 2 business days") and who staffs the review queue.
       </FillIn>
 
-      <Button onClick={onFinish}>Enter SYNAPTIX</Button>
+      <Button onClick={onFinish}>Enter Synaptix</Button>
     </div>
   )
 }

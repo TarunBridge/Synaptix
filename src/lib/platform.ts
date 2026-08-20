@@ -1,7 +1,7 @@
 // ─────────────────────────────────────────────────────────────
 // Platform abstraction.
 //
-// SYNAPTIX runs in three environments:
+// Synaptix runs in three environments:
 //   1. Browser / installed PWA
 //   2. Native Android (Capacitor WebView)
 //   3. Native iOS (Capacitor WKWebView)

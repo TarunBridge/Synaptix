@@ -22,7 +22,7 @@ export default function Login() {
       <PhoneShell experience="PATIENT">
         <div className="viewport"><div className="screen stack gap-20" style={{ paddingTop: 80 }}>
           <h1>No account on this device</h1>
-          <p className="dim small">Create one to explore SYNAPTIX.</p>
+          <p className="dim small">Create one to explore Synaptix.</p>
           <Button onClick={() => nav('/onboarding')}>Create account</Button>
         </div></div>
       </PhoneShell>

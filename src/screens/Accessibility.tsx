@@ -38,7 +38,7 @@ export default function Accessibility() {
 
         <Card className="card--quiet">
           <p className="small dim">
-            These settings apply everywhere in SYNAPTIX and are remembered on this device.
+            These settings apply everywhere in Synaptix and are remembered on this device.
           </p>
         </Card>
 
@@ -199,7 +199,7 @@ export default function Accessibility() {
 
         <FillIn>
           <strong>To fill in:</strong> a screen-reader pass with TalkBack and VoiceOver, a
-          formal WCAG contrast audit of the final palette, and whether SYNAPTIX should honour
+          formal WCAG contrast audit of the final palette, and whether Synaptix should honour
           the OS dynamic-type setting in addition to this in-app control.
         </FillIn>
       </div>

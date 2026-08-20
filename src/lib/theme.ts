@@ -1,5 +1,5 @@
 /**
- * SYNAPTIX v2 — theme and accessibility preferences.
+ * Synaptix v2 — theme and accessibility preferences.
  *
  * Palette sampled directly from the reference screens:
  *   #F4F4F4  page background      #0D9488  primary teal (buttons)

@@ -109,7 +109,7 @@ This closes a v1 accessibility gap: the breathing orb and the tray spring previo
 
 ## Splash screen
 
-`src/screens/Splash.tsx`, matched to the reference: `#F4F4F4` ground, `SYNAPTIX` at 700 weight with 0.155em tracking in `#0F766E`, tagline near the lower edge at 0.215em.
+`src/screens/Splash.tsx`, matched to the reference: `#F4F4F4` ground, `Synaptix` at 700 weight with 0.155em tracking in `#0F766E`, tagline near the lower edge at 0.215em.
 
 Tracking adds trailing space after the final letter, which shifts a centred word visibly left. `text-indent` equal to the tracking value corrects it — the wordmark is optically centred, not just mathematically.
 

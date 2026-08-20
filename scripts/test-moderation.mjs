@@ -44,7 +44,7 @@ console.log('\nModerate terms blocked as whole words in public names:')
 for (const w of ['shit head', 'bitch', 'Big Dick Energy']) t(w, 'public', 'block')
 
 console.log('\nReserved identities blocked:')
-for (const w of ['SYNAPTIX', 'admin', 'Official', 'Support']) t(w, 'public', 'block')
+for (const w of ['Synaptix', 'admin', 'Official', 'Support']) t(w, 'public', 'block')
 
 console.log('\nClinical titles gated on verification:')
 t('Dr Tarun B', 'public', 'block')

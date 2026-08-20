@@ -68,7 +68,7 @@ export default function Tests() {
 
       <Card className="card--quiet">
         <p className="tiny faint">
-          SYNAPTIX explains what your measurements mean in context. It does not diagnose
+          Synaptix explains what your measurements mean in context. It does not diagnose
           conditions, and it does not replace your healthcare professional.
         </p>
       </Card>
@@ -290,7 +290,7 @@ export function Trends() {
         </Card>
 
         <FillIn>
-          <strong>To fill in:</strong> which measurements SYNAPTIX will trend at launch, the
+          <strong>To fill in:</strong> which measurements Synaptix will trend at launch, the
           minimum number of data points before a trend is shown, and the copy rules that
           stop a trend line from reading as a warning.
         </FillIn>
@@ -371,7 +371,7 @@ export function Learn() {
     { t: 'What a reference range actually is', b: 'A reference range covers the middle 95% of results from a healthy population. By definition, about 1 in 20 healthy people fall outside it. Being outside a range is common and is not the same as being unwell.' },
     { t: 'Why one result rarely tells the story', b: 'Single measurements move with hydration, time of day, recent food, exercise and stress. Clinicians look at direction over time, and at the whole picture together.' },
     { t: 'What "worth discussing" means here', b: 'It means exactly that — a useful thing to raise at your next appointment. It is not a warning, and it does not imply anything has been found.' },
-    { t: 'Why SYNAPTIX does not give you a diagnosis', b: 'Diagnosis requires examination, history and clinical judgement. SYNAPTIX helps you understand information and notice patterns, so your conversation with a professional starts further along.' },
+    { t: 'Why Synaptix does not give you a diagnosis', b: 'Diagnosis requires examination, history and clinical judgement. Synaptix helps you understand information and notice patterns, so your conversation with a professional starts further along.' },
   ]
   return (
     <div className="screen">

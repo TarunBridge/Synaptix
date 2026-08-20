@@ -1,4 +1,4 @@
-# SYNAPTIX
+# Synaptix
 
 **Version 2.0.0-dev** — light-first medical palette, Surgical Tray navigation, accessibility layer.
 v1.0.0 is tagged and archived at `synaptix-v1.0.0.zip`.
@@ -104,7 +104,7 @@ affects, so nothing gets lost between this document and the build.
 
 ### Legal and compliance
 19. **POPIA vs HIPAA applicability analysis.** HIPAA is a US framework whose application depends on the entities involved; a South African deployment needs its own analysis covering consent, cross-border transfer basis, retention, and breach handling.
-20. Legal entity operating SYNAPTIX, and the Information Officer's details.
+20. Legal entity operating Synaptix, and the Information Officer's details.
 21. Versioned Terms, Privacy Notice and health-information consent wording, with version recorded against each acceptance.
 22. Data-subject request workflow, statutory response deadline, and what "delete" means under a legal hold.
 
@@ -116,7 +116,7 @@ affects, so nothing gets lost between this document and the build.
 27. Cohort definitions, ranking reset cadence, display-name moderation rules.
 28. Who authors monitoring recommendations — the app, the user, or their clinician.
 29. Native sensor sampling rates and a calibration profile per supported device class.
-30. Emergency numbers and care pathways per launch market; nearest-facility data source; whether SYNAPTIX stores an emergency contact.
+30. Emergency numbers and care pathways per launch market; nearest-facility data source; whether Synaptix stores an emergency contact.
 31. Logo asset and product name lock-up.
 
 ---
