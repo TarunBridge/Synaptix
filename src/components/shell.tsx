@@ -33,20 +33,38 @@ export function PhoneShell({ experience, children }: { experience: ExperiencePro
   )
 }
 
-export interface TabDef { key: string; label: string; path: string; icon: keyof typeof Icon; badge?: boolean }
+import type { TrayIconName } from './tray/icons'
+
+/**
+ * A navigation slot.
+ *
+ *   icon     — line icon, used by the v1 TabBar
+ *   trayIcon — engraved instrument, used by the Surgical Tray
+ *
+ * EDIT TABS HERE. Both navigation implementations read these two arrays,
+ * so reordering, renaming or re-pointing a slot is a one-line change.
+ */
+export interface TabDef {
+  key: string
+  label: string
+  path: string
+  icon: keyof typeof Icon
+  trayIcon: TrayIconName
+  badge?: boolean
+}
 
 export const PATIENT_TABS: TabDef[] = [
-  { key: 'home', label: 'Home', path: '/app/home', icon: 'home' },
-  { key: 'health', label: 'Health', path: '/app/health', icon: 'health' },
-  { key: 'calm', label: 'Calm', path: '/app/calm', icon: 'calm' },
-  { key: 'profile', label: 'Profile', path: '/app/profile', icon: 'profile' },
+  { key: 'home',    label: 'Home',    path: '/app/home',    icon: 'home',    trayIcon: 'clipboard' },
+  { key: 'health',  label: 'Health',  path: '/app/health',  icon: 'health',  trayIcon: 'medicine' },
+  { key: 'calm',    label: 'Calm',    path: '/app/calm',    icon: 'calm',    trayIcon: 'breath' },
+  { key: 'profile', label: 'Profile', path: '/app/profile', icon: 'profile', trayIcon: 'person' },
 ]
 
 export const MEDICAL_TABS: TabDef[] = [
-  { key: 'home', label: 'Home', path: '/app/home', icon: 'home' },
-  { key: 'train', label: 'Train', path: '/app/train', icon: 'train' },
-  { key: 'scores', label: 'Scores', path: '/app/scores', icon: 'scores' },
-  { key: 'profile', label: 'Profile', path: '/app/profile', icon: 'profile' },
+  { key: 'home',    label: 'Home',    path: '/app/home',    icon: 'home',    trayIcon: 'stethoscope' },
+  { key: 'train',   label: 'Train',   path: '/app/train',   icon: 'train',   trayIcon: 'scissors' },
+  { key: 'scores',  label: 'Scores',  path: '/app/scores',  icon: 'scores',  trayIcon: 'gauge' },
+  { key: 'profile', label: 'Profile', path: '/app/profile', icon: 'profile', trayIcon: 'person' },
 ]
 
 export function TabBar({ tabs, alertOnProfile }: { tabs: TabDef[]; alertOnProfile?: boolean }) {

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Button, Card, Field, Icon, FillIn } from '../components/ui'
 import { PhoneShell } from '../components/shell'
 import { OtpStep } from './Onboarding'
+import { Wordmark } from './Splash'
 import { checkPassword, completeLogin, useApp } from '../lib/app'
 import { audit } from '../lib/store'
 
@@ -45,10 +46,11 @@ export default function Login() {
       <div className="viewport">
         <div className="screen">
           {stage === 'credentials' && (
-            <div className="stack gap-20" style={{ paddingTop: 48 }}>
-              <div>
-                <h1>Welcome back</h1>
-                <p className="dim small mt-8">Sign in to SYNAPTIX.</p>
+            <div className="stack gap-20" style={{ paddingTop: 34 }}>
+              <Wordmark />
+              <div className="center mt-16">
+                <h1 style={{ color: 'var(--accent-strong)' }}>Welcome Back</h1>
+                <p className="dim small mt-8">Sign in to continue</p>
               </div>
               {s.auth.passkeyRegistered && (
                 <>

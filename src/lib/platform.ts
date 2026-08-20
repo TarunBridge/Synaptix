@@ -133,14 +133,31 @@ export function motionNeedsGesture(): boolean {
 }
 
 // ── Native chrome ────────────────────────────────────────────
+/** Re-syncs native chrome after a theme change. */
+export async function syncNativeTheme() {
+  if (!isNative()) return
+  try {
+    const { StatusBar, Style } = await import('@capacitor/status-bar')
+    const dark = document.documentElement.dataset.theme === 'dark'
+    await StatusBar.setStyle({ style: dark ? Style.Dark : Style.Light })
+    if (platform() === 'android') {
+      await StatusBar.setBackgroundColor({ color: dark ? '#15191C' : '#F4F4F4' })
+    }
+  } catch { /* plugin absent */ }
+}
+
 export async function initNativeShell() {
   document.documentElement.dataset.platform = platform()
   if (!isNative()) return
   document.documentElement.dataset.native = 'true'
   try {
     const { StatusBar, Style } = await import('@capacitor/status-bar')
-    await StatusBar.setStyle({ style: Style.Dark })
-    if (platform() === 'android') await StatusBar.setBackgroundColor({ color: '#05070c' })
+    const dark = document.documentElement.dataset.theme === 'dark'
+    // Style.Light means light *content* (for a dark bar), and vice versa.
+    await StatusBar.setStyle({ style: dark ? Style.Dark : Style.Light })
+    if (platform() === 'android') {
+      await StatusBar.setBackgroundColor({ color: dark ? '#15191C' : '#F4F4F4' })
+    }
   } catch { /* plugin absent */ }
   void loadHaptics()
 }

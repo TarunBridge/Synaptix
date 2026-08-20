@@ -1,6 +1,7 @@
 # SYNAPTIX
 
-**Version 1.0.0** — frozen 9 September 2026, before the navigation replacement and UI revamp.
+**Version 2.0.0-dev** — light-first medical palette, Surgical Tray navigation, accessibility layer.
+v1.0.0 is tagged and archived at `synaptix-v1.0.0.zip`.
 
 A working mobile app built to the blueprint: **one platform, two experiences.**
 
@@ -28,6 +29,8 @@ npm run apk          # build an installable Android APK
 | [docs/06-OPEN-ITEMS](docs/06-OPEN-ITEMS.md) | 38 items awaiting a decision or content |
 | [docs/07-CHANGELOG](docs/07-CHANGELOG.md) | Build history |
 | **[docs/08-MODIFICATION-GUIDE](docs/08-MODIFICATION-GUIDE.md)** | **Start here for the v2 nav swap and UI revamp** |
+| [docs/09-SURGICAL-TRAY](docs/09-SURGICAL-TRAY.md) | The Surgical Tray navigation — what was ported, how to edit tabs |
+| [docs/10-V2-THEME](docs/10-V2-THEME.md) | v2 palette, day/night, accessibility settings, splash |
 | [BUILD.md](BUILD.md) | Compiling and installing, with troubleshooting |
 
 ---

@@ -1,0 +1,122 @@
+/**
+ * SYNAPTIX v2 — theme and accessibility preferences.
+ *
+ * Palette sampled directly from the reference screens:
+ *   #F4F4F4  page background      #0D9488  primary teal (buttons)
+ *   #0F766E  deep teal (wordmark) #495057  slate grey (surfaces)
+ *
+ * Four independent axes, all persisted:
+ *   mode      light | dark | system
+ *   contrast  normal | high
+ *   font      default | legible | serif
+ *   scale     1 | 1.15 | 1.3 | 1.5
+ *
+ * Everything is applied as data attributes on <html> plus two custom
+ * properties. No component reads these directly — they read design tokens,
+ * which rebind underneath. Same mechanism as the persona theming.
+ */
+
+export type ThemeMode = 'light' | 'dark' | 'system'
+export type Contrast = 'normal' | 'high'
+export type FontChoice = 'default' | 'legible' | 'serif'
+
+export interface A11yPrefs {
+  mode: ThemeMode
+  contrast: Contrast
+  font: FontChoice
+  scale: number
+  boldText: boolean
+  reduceMotion: boolean
+  underlineLinks: boolean
+}
+
+export const DEFAULT_PREFS: A11yPrefs = {
+  mode: 'light',
+  contrast: 'normal',
+  font: 'default',
+  scale: 1,
+  boldText: false,
+  reduceMotion: false,
+  underlineLinks: false,
+}
+
+const KEY = 'synaptix.a11y.v1'
+
+export const FONT_STACKS: Record<FontChoice, { label: string; note: string; stack: string }> = {
+  default: {
+    label: 'Standard',
+    note: 'Clean and compact',
+    stack: "'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
+  },
+  legible: {
+    label: 'Legible',
+    note: 'Wider letters, easier to read at distance',
+    stack: "Verdana, Tahoma, 'DejaVu Sans', Geneva, sans-serif",
+  },
+  serif: {
+    label: 'Serif',
+    note: 'Traditional letterforms with clear stems',
+    stack: "Georgia, 'Iowan Old Style', 'Times New Roman', serif",
+  },
+}
+
+export const SCALE_STEPS = [
+  { value: 1, label: 'Default' },
+  { value: 1.15, label: 'Large' },
+  { value: 1.3, label: 'Larger' },
+  { value: 1.5, label: 'Largest' },
+]
+
+// ── Persistence ──────────────────────────────────────────────
+export function loadPrefs(): A11yPrefs {
+  try {
+    const raw = localStorage.getItem(KEY)
+    if (raw) return { ...DEFAULT_PREFS, ...JSON.parse(raw) }
+  } catch { /* corrupt — fall through to defaults */ }
+  return { ...DEFAULT_PREFS }
+}
+
+export function savePrefs(p: A11yPrefs) {
+  try { localStorage.setItem(KEY, JSON.stringify(p)) } catch { /* quota */ }
+}
+
+// ── Application ──────────────────────────────────────────────
+export function resolveMode(mode: ThemeMode): 'light' | 'dark' {
+  if (mode !== 'system') return mode
+  return typeof window !== 'undefined'
+    && window.matchMedia?.('(prefers-color-scheme: dark)').matches
+    ? 'dark' : 'light'
+}
+
+export function applyPrefs(p: A11yPrefs) {
+  const root = document.documentElement
+  const resolved = resolveMode(p.mode)
+
+  root.dataset.theme = resolved
+  root.dataset.contrast = p.contrast
+  root.dataset.font = p.font
+  root.dataset.bold = String(p.boldText)
+  root.dataset.underline = String(p.underlineLinks)
+
+  root.style.setProperty('--font-stack', FONT_STACKS[p.font].stack)
+  root.style.setProperty('--font-scale', String(p.scale))
+
+  // Respect the OS setting too — the in-app toggle can only add reduction.
+  const osReduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  root.dataset.motion = p.reduceMotion || osReduce ? 'reduced' : 'full'
+
+  // Native status-bar / browser chrome colour follows the theme.
+  const meta = document.querySelector('meta[name="theme-color"]')
+  if (meta) meta.setAttribute('content', resolved === 'dark' ? '#15191C' : '#F4F4F4')
+
+  // Native status bar, when running inside Capacitor.
+  void import('./platform').then((m) => m.syncNativeTheme())
+}
+
+/** Re-applies when the OS scheme changes and mode is 'system'. */
+export function watchSystemScheme(onChange: () => void): () => void {
+  const mq = window.matchMedia?.('(prefers-color-scheme: dark)')
+  if (!mq) return () => {}
+  mq.addEventListener('change', onChange)
+  return () => mq.removeEventListener('change', onChange)
+}

@@ -1,8 +1,9 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import {
   HashRouter, Navigate, Outlet, Route, Routes, useLocation, useNavigate,
 } from 'react-router-dom'
-import { MEDICAL_TABS, PATIENT_TABS, PhoneShell, TabBar } from './components/shell'
+import { MEDICAL_TABS, PATIENT_TABS, PhoneShell } from './components/shell'
+import SurgicalTray from './components/tray/SurgicalTray'
 import { experienceOf, useApp } from './lib/app'
 import { touchSession } from './lib/store'
 import { professionalFeaturesUnlocked } from './lib/rbac'
@@ -24,6 +25,9 @@ import {
   AuditLog, Consents, DataAndPrivacy, DataDomains, Devices, Notifications, Security,
 } from './screens/SecurityScreens'
 import SidePanel from './components/SidePanel'
+import Splash from './screens/Splash'
+import Accessibility from './screens/Accessibility'
+import { applyPrefs, loadPrefs, watchSystemScheme } from './lib/theme'
 
 /** Routes that take over the whole screen (no tab bar). */
 const IMMERSIVE = ['/app/train/edge', '/app/calm/check']
@@ -43,10 +47,10 @@ function Shell() {
   return (
     <div className="stage">
       <PhoneShell experience={exp}>
-        <div className="viewport" key={pathname}>
+        <div className={`viewport${immersive ? '' : ' viewport--tray'}`} key={pathname}>
           <Outlet />
         </div>
-        {!immersive && <TabBar tabs={tabs} alertOnProfile={alert} />}
+        {!immersive && <SurgicalTray tabs={tabs} alertOnProfile={alert} />}
       </PhoneShell>
       <SidePanel />
     </div>
@@ -84,6 +88,21 @@ function Bare({ children }: { children: React.ReactNode }) {
 }
 
 export default function App() {
+  // Splash shows once per app launch, not on every navigation.
+  const [booted, setBooted] = useState(false)
+
+  useEffect(() => watchSystemScheme(() => applyPrefs(loadPrefs())), [])
+
+  if (!booted) {
+    return (
+      <div className="stage">
+        <PhoneShell experience="PATIENT">
+          <Splash onDone={() => setBooted(true)} />
+        </PhoneShell>
+      </div>
+    )
+  }
+
   return (
     <HashRouter>
       <Routes>
@@ -131,6 +150,7 @@ export default function App() {
           <Route path="/app/profile/data" element={<DataAndPrivacy />} />
           <Route path="/app/profile/domains" element={<DataDomains />} />
           <Route path="/app/profile/consents" element={<Consents />} />
+          <Route path="/app/profile/accessibility" element={<Accessibility />} />
         </Route>
 
         <Route path="*" element={<Navigate to="/" replace />} />

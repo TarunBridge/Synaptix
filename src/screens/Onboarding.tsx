@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button, Card, Field, Icon, Steps, FillIn, Metric } from '../components/ui'
 import { PhoneShell } from '../components/shell'
+import { Wordmark } from './Splash'
 import { scorePassword, issueOtp, validateOtp, OTP_MAX_RESENDS, OTP_RESEND_COOLDOWN_MS, type OtpChallenge } from '../lib/crypto'
 import { createAccount, emptyDraft, roleFromIntent, experienceForRole, type DraftAccount } from '../lib/app'
 import type { MfaMethod, Role } from '../lib/types'
@@ -85,14 +86,9 @@ function Welcome({ onNext }: { onNext: () => void }) {
   const nav = useNavigate()
   return (
     <div className="stack gap-24" style={{ paddingTop: 56 }}>
-      <div className="center stack gap-16">
-        <div style={{ margin: '0 auto', width: 74, height: 74, borderRadius: 24, display: 'grid', placeItems: 'center', background: 'linear-gradient(150deg,#7dd3c033,#7dd3c008)', border: '1px solid #7dd3c044' }}>
-          <Icon.spark width={34} height={34} style={{ color: 'var(--accent)' }} />
-        </div>
-        <div>
-          <h1 style={{ fontSize: 33, letterSpacing: '-0.04em' }}>SYNAPTIX</h1>
-          <p className="dim mt-8">One platform, two experiences.</p>
-        </div>
+      <div className="center stack gap-24">
+        <Wordmark />
+        <p className="dim">One platform, two experiences.</p>
       </div>
       <Card className="card--quiet">
         <p className="small dim">
@@ -134,7 +130,8 @@ function IntentStep({ draft, set, onNext }: StepProps) {
         <h1>How will you use SYNAPTIX?</h1>
         <p className="dim small mt-8">This sets up your experience. You can change it later in Profile.</p>
       </div>
-      <div className="stack gap-10">
+      <div className="panel-slate stack gap-10">
+        <div className="panel-slate__title">Select your role</div>
         {INTENTS.map((o) => {
           const I = Icon[o.icon]
           const on = draft.intent === o.id

@@ -7,6 +7,7 @@ import {
 } from '../lib/app'
 import { audit, markStepUp, store, currentSession } from '../lib/store'
 import { maskCredential } from '../lib/crypto'
+import { QuickThemeToggle } from './Accessibility'
 import { SENSITIVE_OPERATIONS, stepUpValid, type SensitiveOperation } from '../lib/rbac'
 import type { VerificationStatus } from '../lib/types'
 
@@ -57,7 +58,10 @@ export default function Profile() {
 
   return (
     <div className="screen stack gap-14">
-      <div style={{ paddingTop: 10 }}><h1>Profile</h1></div>
+      <div className="row between" style={{ paddingTop: 10 }}>
+        <h1>Profile</h1>
+        <QuickThemeToggle />
+      </div>
 
       <Card className="row gap-14">
         <div style={{
@@ -114,6 +118,18 @@ export default function Profile() {
             </button>
           )
         })}
+      </Card>
+
+      <div className="eyebrow mt-8">Accessibility</div>
+      <Card style={{ padding: '2px 16px' }}>
+        <button className="listrow" onClick={() => nav('/app/profile/accessibility')}>
+          <span className="listrow__icon"><Icon.calm width={17} height={17} /></span>
+          <span className="grow stack gap-2">
+            <span className="small strong">Display and text</span>
+            <span className="tiny faint">Day/night, contrast, text size, typeface</span>
+          </span>
+          <Icon.chev width={15} height={15} style={{ color: 'var(--text-faint)' }} />
+        </button>
       </Card>
 
       <div className="eyebrow mt-8">Data and privacy</div>
