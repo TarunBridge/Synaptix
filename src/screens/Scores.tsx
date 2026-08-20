@@ -5,7 +5,7 @@ import { NavBar } from '../components/shell'
 import { setTrainingHandle, useApp } from '../lib/app'
 import { professionalFeaturesUnlocked } from '../lib/rbac'
 import {
-  EXERCISES, HANDLE_MAX, generateHandle, leaderboard, rankOf, validateHandle,
+  EXERCISES, HANDLE_MAX, advisoryForHandle, generateHandle, leaderboard, rankOf, validateHandle,
 } from '../lib/training'
 import { audit } from '../lib/store'
 import { VerificationBanner } from './MedicalHome'
@@ -179,11 +179,14 @@ export function Leaderboard() {
 // The one place a user can put something identifying on a public board,
 // so the sheet states the consequence plainly before they commit.
 function DisplayNameCard({ handle }: { handle: string }) {
+  const s = useApp()
   const [open, setOpen] = useState(false)
   const [value, setValue] = useState(handle)
   const [touched, setTouched] = useState(false)
 
-  const error = touched ? validateHandle(value) : null
+  const ctx = { role: s.identity?.role, verification: s.identity?.verificationStatus }
+  const error = touched ? validateHandle(value, ctx) : null
+  const advisory = touched && !error ? advisoryForHandle(value, ctx) : null
   const unchanged = value.trim() === handle
   const pseudonymous = /^Trainee_\d{4}$/.test(value.trim())
 
@@ -191,7 +194,7 @@ function DisplayNameCard({ handle }: { handle: string }) {
 
   const save = () => {
     setTouched(true)
-    if (validateHandle(value)) return
+    if (validateHandle(value, ctx)) return
     setTrainingHandle(value)
     setOpen(false)
   }
@@ -234,6 +237,9 @@ function DisplayNameCard({ handle }: { handle: string }) {
 
           {error && (
             <div className="tiny mt-8" style={{ color: 'var(--urgent)' }}>{error}</div>
+          )}
+          {advisory && (
+            <div className="tiny mt-8" style={{ color: 'var(--watch)' }}>{advisory}</div>
           )}
 
           {!error && !pseudonymous && value.trim().length >= 3 && (

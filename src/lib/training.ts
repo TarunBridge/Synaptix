@@ -10,6 +10,7 @@
 
 import type { Exercise, LeaderboardRow, TrainingMetrics } from './types'
 import { capabilities, hapticEngine, isNative, requestMotionAccess } from './platform'
+import { screenText, type ScreenContext } from './moderation'
 
 export const EXERCISES: Exercise[] = [
   {
@@ -285,7 +286,10 @@ export const HANDLE_MAX = 24
  * blocks the two shapes people paste by accident — contact details — and
  * rejects collisions with an existing cohort entry.
  */
-export function validateHandle(raw: string): string | null {
+export function validateHandle(
+  raw: string,
+  ctx: ScreenContext = {},
+): string | null {
   const v = raw.trim()
   if (v.length < HANDLE_MIN) return `At least ${HANDLE_MIN} characters.`
   if (v.length > HANDLE_MAX) return `No more than ${HANDLE_MAX} characters.`
@@ -295,7 +299,17 @@ export function validateHandle(raw: string): string | null {
   if (/\d[\d\s-]{7,}/.test(v)) return 'This looks like a phone number.'
   if (cohortHandles().some((h) => h.toLowerCase() === v.toLowerCase()))
     return 'Someone in your cohort already uses that name.'
+
+  const screened = screenText(v, 'public', ctx)
+  if (screened.level === 'block') return screened.reason ?? 'Please choose different wording.'
+
   return null
+}
+
+/** Non-blocking advisories, shown beneath the field. */
+export function advisoryForHandle(raw: string, ctx: ScreenContext = {}): string | null {
+  const r = screenText(raw, 'public', ctx)
+  return r.level === 'warn' ? r.reason ?? null : null
 }
 
 export function leaderboard(you: { handle: string; edgeScore: number }): LeaderboardRow[] {

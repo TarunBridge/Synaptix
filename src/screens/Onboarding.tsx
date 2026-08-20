@@ -5,6 +5,7 @@ import { PhoneShell } from '../components/shell'
 import { Wordmark } from './Splash'
 import { scorePassword, issueOtp, validateOtp, OTP_MAX_RESENDS, OTP_RESEND_COOLDOWN_MS, type OtpChallenge } from '../lib/crypto'
 import { createAccount, emptyDraft, roleFromIntent, experienceForRole, type DraftAccount } from '../lib/app'
+import { screenText } from '../lib/moderation'
 import type { MfaMethod, Role } from '../lib/types'
 import { audit } from '../lib/store'
 
@@ -198,7 +199,18 @@ function RoleDetail({ draft, set, onNext }: StepProps) {
 
 function IdentityStep({ draft, set, onNext }: StepProps) {
   const pro = draft.intent === 'HEALTHCARE_PROFESSIONAL'
-  const ok = draft.legalName.trim().length > 2 && (!pro || !!draft.dateOfBirth)
+
+  // Legal names are screened under the lenient policy — real surnames must
+  // never be rejected — while the preferred name, which appears in greetings
+  // and later on shared surfaces, is screened as a display name.
+  const legalCheck = screenText(draft.legalName, 'legal')
+  const displayCheck = screenText(draft.displayName, 'display', { role: draft.role ?? undefined })
+
+  const ok = draft.legalName.trim().length > 2
+    && (!pro || !!draft.dateOfBirth)
+    && legalCheck.level !== 'block'
+    && displayCheck.level !== 'block'
+
   return (
     <div className="stack gap-20">
       <div>
@@ -210,10 +222,20 @@ function IdentityStep({ draft, set, onNext }: StepProps) {
           <input className="input" value={draft.legalName} placeholder="e.g. Sarah Nkosi"
             onChange={(e) => set({ legalName: e.target.value, displayName: e.target.value.split(' ')[0] })} />
         </Field>
+        {legalCheck.level === 'block' && (
+          <div className="tiny" style={{ color: 'var(--urgent)', marginTop: -8 }}>{legalCheck.reason}</div>
+        )}
+
         <Field label="Preferred name" hint="Used in greetings across the app.">
           <input className="input" value={draft.displayName} placeholder="Sarah"
             onChange={(e) => set({ displayName: e.target.value })} />
         </Field>
+        {displayCheck.level !== 'ok' && (
+          <div className="tiny" style={{
+            color: displayCheck.level === 'block' ? 'var(--urgent)' : 'var(--watch)',
+            marginTop: -8,
+          }}>{displayCheck.reason}</div>
+        )}
         {pro && (
           <Field label="Date of birth" hint="Used as a verification attribute against the registry.">
             <input className="input" type="date" value={draft.dateOfBirth}

@@ -189,10 +189,14 @@ export function Neutralizer() {
             <div className="row between"><span className="tiny faint">Barely there</span><span className="tiny faint">Very intense</span></div>
           </div>
 
+          {/* Not content-screened, deliberately. This is private clinical text
+              written by someone frightened or in pain, and people swear when
+              they are frightened or in pain. See lib/moderation.ts. */}
           <div className="stack gap-8">
             <h3>Anything else you&rsquo;d like to describe?</h3>
-            <textarea className="textarea" placeholder="Optional" value={freeText}
+            <textarea className="textarea" placeholder="Optional — say it however you like" value={freeText}
               onChange={(e) => setFreeText(e.target.value)} />
+            <p className="tiny faint">Private to you. Nobody else sees this.</p>
           </div>
 
           <Button disabled={symptoms.length === 0 || !onset} onClick={() => setStage('flags')}>Continue</Button>

@@ -78,6 +78,7 @@ Nothing ships to a real patient until these are resolved.
 | 36 | Emergency numbers and care pathways per market; nearest-facility data source; whether SYNAPTIX stores an emergency contact | Neutralizer → Safety gate |
 | 37 | Minimum entries before worry-pattern insights are shown, and how to stop that becoming another thing to monitor | Calm → Patterns |
 | 38 | Logo asset and product name lock-up | Onboarding → Welcome |
+| 39 | **A maintained moderation service with isiZulu, isiXhosa, Afrikaans and Sesotho coverage.** `lib/moderation.ts` is an English wordlist — a floor, not a solution. Also needs impersonation review and a human appeal path. | Display name, Onboarding identity |
 
 ---
 
