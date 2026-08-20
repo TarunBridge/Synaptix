@@ -51,7 +51,7 @@ export default function Scores() {
         </Card>
       </div>
 
-      <Card onClick={() => { audit('LEADERBOARD_VIEW'); nav('/app/scores/leaderboard') }}>
+      <Card onClick={() => { audit('LEADERBOARD_VIEW'); nav('/app/train/leaderboard') }}>
         <div className="row between">
           <div className="row gap-12">
             <span className="listrow__icon"><Icon.trophy width={17} height={17} /></span>

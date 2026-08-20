@@ -42,7 +42,7 @@ export default function MedicalHome() {
       {!unlocked && <VerificationBanner status={s.identity?.verificationStatus} />}
 
       {/* Edge Score */}
-      <Card className="card--accent center" onClick={() => nav('/app/scores')} style={{ padding: 22 }}>
+      <Card className="card--accent center" onClick={() => nav('/app/train/scores')} style={{ padding: 22 }}>
         <div className="eyebrow">Your Edge Score</div>
         <div className="bignum mt-12">{ti?.edgeScore ?? 0}</div>
         <div className="small mt-8" style={{ color: 'var(--good)' }}>
@@ -77,7 +77,7 @@ export default function MedicalHome() {
       </Card>
 
       {/* Leaderboard peek */}
-      <Card onClick={() => { audit('LEADERBOARD_VIEW'); nav('/app/scores/leaderboard') }}>
+      <Card onClick={() => { audit('LEADERBOARD_VIEW'); nav('/app/train/leaderboard') }}>
         <div className="row between" style={{ marginBottom: 14 }}>
           <div className="strong small">Leaderboard</div>
           <Icon.chev width={16} height={16} style={{ color: 'var(--text-faint)' }} />
@@ -102,21 +102,6 @@ export default function MedicalHome() {
             ))}
           </div>
         )}
-      </Card>
-
-      {/* Secondary health modules — deliberately demoted */}
-      <div className="eyebrow mt-8">Other tools</div>
-      <Card style={{ padding: '2px 16px' }}>
-        <button className="listrow" onClick={() => nav('/app/health/labs')}>
-          <span className="listrow__icon" style={{ width: 30, height: 30, borderRadius: 9 }}><Icon.lab width={14} height={14} /></span>
-          <span className="grow small">Labs</span>
-          <Icon.chev width={15} height={15} style={{ color: 'var(--text-faint)' }} />
-        </button>
-        <button className="listrow" onClick={() => nav('/app/health/breathing')}>
-          <span className="listrow__icon" style={{ width: 30, height: 30, borderRadius: 9 }}><Icon.lung width={14} height={14} /></span>
-          <span className="grow small">Breathing</span>
-          <Icon.chev width={15} height={15} style={{ color: 'var(--text-faint)' }} />
-        </button>
       </Card>
 
       <FillIn>

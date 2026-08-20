@@ -25,8 +25,8 @@ export default function Train() {
   return (
     <div className="screen stack gap-14">
       <div style={{ paddingTop: 10 }}>
-        <h1>Surgeon&rsquo;s Edge</h1>
-        <p className="dim small mt-4">Precision under progressive resistance.</p>
+        <h1>Train</h1>
+        <p className="dim small mt-4">Surgeon&rsquo;s Edge · performance · breathing.</p>
       </div>
 
       {!unlocked && <VerificationBanner status={s.identity?.verificationStatus} />}
@@ -53,7 +53,38 @@ export default function Train() {
       </Card>
 
       <Button size="wide" onClick={() => nav('/app/train/edge')}>Start training</Button>
-      <Button variant="ghost" onClick={() => nav('/app/scores')}>View progress</Button>
+
+      {/* Scores and Breathing now live inside Train rather than in the tab bar. */}
+      <Card style={{ padding: '2px 16px' }}>
+        <button className="listrow" onClick={() => nav('/app/train/scores')}>
+          <span className="listrow__icon"><Icon.scores width={17} height={17} /></span>
+          <span className="grow stack gap-2">
+            <span className="small strong">Scores</span>
+            <span className="tiny faint">
+              Edge Score {ti?.edgeScore ?? 0} · best {ti?.personalBest ?? best}% · {ti?.streakDays ?? 0}-day streak
+            </span>
+          </span>
+          <Icon.chev width={15} height={15} style={{ color: 'var(--text-faint)' }} />
+        </button>
+        <button className="listrow" onClick={() => nav('/app/train/leaderboard')}>
+          <span className="listrow__icon"><Icon.trophy width={17} height={17} /></span>
+          <span className="grow stack gap-2">
+            <span className="small strong">Leaderboard</span>
+            <span className="tiny faint">{unlocked ? 'Cohort ranking' : 'Locked until verified'}</span>
+          </span>
+          <Icon.chev width={15} height={15} style={{ color: 'var(--text-faint)' }} />
+        </button>
+        <button className="listrow" onClick={() => nav('/app/train/breathing')}>
+          <span className="listrow__icon"><Icon.lung width={17} height={17} /></span>
+          <span className="grow stack gap-2">
+            <span className="small strong">Breathing</span>
+            <span className="tiny faint">
+              {s.health.breathing.length} recordings · last {s.health.breathing[0] ? timeAgo(s.health.breathing[0].recordedAt) : '—'}
+            </span>
+          </span>
+          <Icon.chev width={15} height={15} style={{ color: 'var(--text-faint)' }} />
+        </button>
+      </Card>
 
       <div className="eyebrow mt-8">Available exercises</div>
       {EXERCISES.map((e) => (
@@ -762,7 +793,7 @@ function LeaderboardUpdate({ gained, onAgain }: { gained: number; onAgain: () =>
       </Card>
 
       <Button size="wide" onClick={onAgain}>Continue training</Button>
-      <Button variant="ghost" onClick={() => nav('/app/scores')}>View all scores</Button>
+      <Button variant="ghost" onClick={() => nav('/app/train/scores')}>View all scores</Button>
     </div>
   )
 }

@@ -7,26 +7,27 @@ import { audit } from '../lib/store'
 import { outOfRange, panelSummary } from './PatientHome'
 import type { Analyte } from '../lib/types'
 
-// ── Health tab ───────────────────────────────────────────────
-export default function Health() {
+// ── Tests tab ────────────────────────────────────────────────
+// Test results are the whole point of this tab, so labs lead and the
+// supporting material sits beneath them.
+export default function Tests() {
   const nav = useNavigate()
   const s = useApp()
   const flaggedCount = s.health.labs.reduce((n, p) => n + panelSummary(p).flagged.length, 0)
 
   const sections: { icon: keyof typeof Icon; title: string; sub: string; to: string; badge?: string }[] = [
-    { icon: 'lab', title: 'Lab results', sub: `${s.health.labs.length} panels · ${flaggedCount} worth discussing`, to: '/app/health/labs' },
-    { icon: 'lung', title: 'Breathing', sub: `${s.health.breathing.length} recordings`, to: '/app/health/breathing' },
-    { icon: 'trend', title: 'Health trends', sub: 'How things have moved over time', to: '/app/health/trends' },
-    { icon: 'history', title: 'Previous analyses', sub: `${s.health.symptoms.length} check-ins reviewed`, to: '/app/health/analyses' },
-    { icon: 'bell', title: 'Recommended monitoring', sub: 'What to keep an eye on', to: '/app/health/monitoring' },
-    { icon: 'info', title: 'Understanding your results', sub: 'Plain-language explanations', to: '/app/health/learn' },
+    { icon: 'lab', title: 'Lab results', sub: `${s.health.labs.length} panels · ${flaggedCount} worth discussing`, to: '/app/tests/labs' },
+    { icon: 'trend', title: 'Result trends', sub: 'How things have moved over time', to: '/app/tests/trends' },
+    { icon: 'history', title: 'Previous analyses', sub: `${s.health.symptoms.length} check-ins reviewed`, to: '/app/tests/analyses' },
+    { icon: 'bell', title: 'Recommended monitoring', sub: 'What to keep an eye on', to: '/app/tests/monitoring' },
+    { icon: 'info', title: 'Understanding your results', sub: 'Plain-language explanations', to: '/app/tests/learn' },
   ]
 
   return (
     <div className="screen stack gap-14">
       <div style={{ paddingTop: 10 }}>
-        <h1>Health</h1>
-        <p className="dim small mt-4">Your information, explained — not diagnosed.</p>
+        <h1>Tests</h1>
+        <p className="dim small mt-4">Your results, explained — not diagnosed.</p>
       </div>
 
       <Card className="card--accent">
@@ -75,7 +76,7 @@ export function LabList() {
         {s.health.labs.map((p) => {
           const sum = panelSummary(p)
           return (
-            <Card key={p.panelId} onClick={() => { audit('LAB_RESULT_VIEW', 'SUCCESS', p.panelId); nav(`/app/health/labs/${p.panelId}`) }}>
+            <Card key={p.panelId} onClick={() => { audit('LAB_RESULT_VIEW', 'SUCCESS', p.panelId); nav(`/app/tests/labs/${p.panelId}`) }}>
               <div className="row between">
                 <div className="strong">{p.name}</div>
                 <Icon.chev width={16} height={16} style={{ color: 'var(--text-faint)' }} />

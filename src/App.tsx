@@ -11,7 +11,7 @@ import { professionalFeaturesUnlocked } from './lib/rbac'
 import Onboarding from './screens/Onboarding'
 import Login, { Recovery } from './screens/Login'
 import PatientHome from './screens/PatientHome'
-import Health, {
+import Tests, {
   Breathing, LabDetail, LabList, Learn, Monitoring, PreviousAnalyses, Trends,
 } from './screens/Health'
 import Calm, {
@@ -115,15 +115,23 @@ export default function App() {
           <Route path="/app" element={<Navigate to="/app/home" replace />} />
           <Route path="/app/home" element={<Home />} />
 
-          {/* Patient information architecture */}
-          <Route path="/app/health" element={<Health />} />
-          <Route path="/app/health/labs" element={<LabList />} />
-          <Route path="/app/health/labs/:panelId" element={<LabDetail />} />
-          <Route path="/app/health/breathing" element={<Breathing />} />
-          <Route path="/app/health/trends" element={<Trends />} />
-          <Route path="/app/health/analyses" element={<PreviousAnalyses />} />
-          <Route path="/app/health/monitoring" element={<Monitoring />} />
-          <Route path="/app/health/learn" element={<Learn />} />
+          {/* Tests — shared by both experiences */}
+          <Route path="/app/tests" element={<Tests />} />
+          <Route path="/app/tests/labs" element={<LabList />} />
+          <Route path="/app/tests/labs/:panelId" element={<LabDetail />} />
+          <Route path="/app/tests/trends" element={<Trends />} />
+          <Route path="/app/tests/analyses" element={<PreviousAnalyses />} />
+          <Route path="/app/tests/monitoring" element={<Monitoring />} />
+          <Route path="/app/tests/learn" element={<Learn />} />
+
+          {/* Legacy /app/health/* deep links keep working */}
+          <Route path="/app/health" element={<Navigate to="/app/tests" replace />} />
+          <Route path="/app/health/labs" element={<Navigate to="/app/tests/labs" replace />} />
+          <Route path="/app/health/breathing" element={<Navigate to="/app/train/breathing" replace />} />
+          <Route path="/app/health/trends" element={<Navigate to="/app/tests/trends" replace />} />
+          <Route path="/app/health/analyses" element={<Navigate to="/app/tests/analyses" replace />} />
+          <Route path="/app/health/monitoring" element={<Navigate to="/app/tests/monitoring" replace />} />
+          <Route path="/app/health/learn" element={<Navigate to="/app/tests/learn" replace />} />
 
           <Route path="/app/calm" element={<PatientOnly><Calm /></PatientOnly>} />
           <Route path="/app/calm/check" element={<Neutralizer />} />
@@ -133,11 +141,16 @@ export default function App() {
           <Route path="/app/calm/patterns" element={<WorryPatterns />} />
           <Route path="/app/calm/warning-signs" element={<WarningSigns />} />
 
-          {/* Medical information architecture */}
+          {/* Train — Surgeon's Edge, Scores, Leaderboard and Breathing all live here */}
           <Route path="/app/train" element={<MedicalOnly><Train /></MedicalOnly>} />
           <Route path="/app/train/edge" element={<MedicalOnly><EdgeSession /></MedicalOnly>} />
-          <Route path="/app/scores" element={<MedicalOnly><Scores /></MedicalOnly>} />
-          <Route path="/app/scores/leaderboard" element={<MedicalOnly><Leaderboard /></MedicalOnly>} />
+          <Route path="/app/train/scores" element={<MedicalOnly><Scores /></MedicalOnly>} />
+          <Route path="/app/train/leaderboard" element={<MedicalOnly><Leaderboard /></MedicalOnly>} />
+          <Route path="/app/train/breathing" element={<Breathing />} />
+
+          {/* Legacy /app/scores/* deep links */}
+          <Route path="/app/scores" element={<Navigate to="/app/train/scores" replace />} />
+          <Route path="/app/scores/leaderboard" element={<Navigate to="/app/train/leaderboard" replace />} />
 
           {/* Shared across both experiences */}
           <Route path="/app/profile" element={<Profile />} />

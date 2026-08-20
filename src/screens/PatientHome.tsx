@@ -19,7 +19,6 @@ export default function PatientHome() {
   const s = useApp()
   const name = s.identity?.displayName ?? 'there'
   const latestLab = s.health.labs[0]
-  const latestBreath = s.health.breathing[0]
   const summary = latestLab ? panelSummary(latestLab) : null
   const anythingFlagged = (summary?.flagged.length ?? 0) > 0
 
@@ -50,7 +49,7 @@ export default function PatientHome() {
       <div className="eyebrow mt-8">Recent results</div>
 
       {latestLab && summary && (
-        <Card onClick={() => { audit('LAB_RESULT_VIEW', 'SUCCESS', latestLab.panelId); nav(`/app/health/labs/${latestLab.panelId}`) }}>
+        <Card onClick={() => { audit('LAB_RESULT_VIEW', 'SUCCESS', latestLab.panelId); nav(`/app/tests/labs/${latestLab.panelId}`) }}>
           <div className="row between" style={{ marginBottom: 10 }}>
             <div className="row gap-10">
               <span className="listrow__icon"><Icon.lab width={17} height={17} /></span>
@@ -71,20 +70,6 @@ export default function PatientHome() {
               )}
             </div>
           </div>
-        </Card>
-      )}
-
-      {latestBreath && (
-        <Card onClick={() => { audit('BREATHING_VIEW'); nav('/app/health/breathing') }}>
-          <div className="row between" style={{ marginBottom: 10 }}>
-            <div className="row gap-10">
-              <span className="listrow__icon"><Icon.lung width={17} height={17} /></span>
-              <div className="strong" style={{ fontSize: 15 }}>Breathing</div>
-            </div>
-            <Icon.chev width={17} height={17} style={{ color: 'var(--text-faint)' }} />
-          </div>
-          <div className="small">Your latest recording showed a {latestBreath.patternLabel.toLowerCase()}</div>
-          <div className="tiny faint mt-4">Last check · {timeAgo(latestBreath.recordedAt)}</div>
         </Card>
       )}
 
