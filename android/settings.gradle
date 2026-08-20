@@ -1,0 +1,46 @@
+// ─────────────────────────────────────────────────────────────
+// Capacitor module resolution.
+//
+// Capacitor normally points Gradle at library projects inside node_modules,
+// which is not committed. On a machine without "npm install" that produces:
+//
+//     No matching variant of project :capacitor-* ... No variants exist.
+//
+// So we prefer VENDORED copies in android/capacitor-modules/, which make this
+// folder buildable on its own — no Node, no npm, just Android Studio.
+//
+// Refresh them after adding or upgrading a plugin:  npm run vendor:capacitor
+// ─────────────────────────────────────────────────────────────
+include ':app'
+include ':capacitor-cordova-android-plugins'
+project(':capacitor-cordova-android-plugins').projectDir = new File('./capacitor-cordova-android-plugins/')
+
+def vendored = new File(rootDir, 'capacitor-vendored.gradle')
+def nodeModules = new File(rootDir, '../node_modules/@capacitor/android/capacitor')
+
+if (vendored.exists()) {
+    apply from: vendored
+} else if (nodeModules.exists()) {
+    apply from: 'capacitor.settings.gradle'
+} else {
+    throw new GradleException("""
+
+  ---------------------------------------------------------------
+   SYNAPTIX - Capacitor Android modules not found
+  ---------------------------------------------------------------
+
+   Neither of these exists:
+     android/capacitor-modules/          (vendored copies)
+     ../node_modules/@capacitor/android  (npm install output)
+
+   Fix, from the PROJECT ROOT (the folder with package.json, one
+   level above this android/ folder):
+
+       npm install
+       npm run vendor:capacitor
+
+   Then: File > Sync Project with Gradle Files
+
+  ---------------------------------------------------------------
+""")
+}

@@ -1,0 +1,60 @@
+name: Android APK
+
+# Builds an installable debug APK in the cloud — no Android Studio, no SDK,
+# no 10 GB download on your machine. Push, wait ~4 minutes, download the APK
+# from the run's Artifacts section and sideload it.
+#
+# Run it manually from the Actions tab, or on any push to main.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type-check
+        run: npx tsc -b --noEmit
+
+      - name: Build web bundle and sync to native
+        run: npm run sync
+
+      # The runner exports ANDROID_HOME, so this resolves without any manual path.
+      - name: Write local.properties
+        run: npm run setup:android
+
+      - name: Assemble debug APK
+        run: node scripts/gradle.mjs assembleDebug --no-daemon
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: synaptix-debug-apk
+          path: android/app/build/outputs/apk/debug/*.apk
+          retention-days: 14
+          if-no-files-found: error

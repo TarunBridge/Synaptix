@@ -1,0 +1,37 @@
+node_modules
+
+# IDE state — machine-specific, and a common source of stale-config build errors
+.idea
+*.iml
+*.iws
+android/.idea
+android/.gradle
+dist
+dist-ssr
+*.local
+.DS_Store
+.env
+.env.*
+
+# Native build output
+android/app/build
+android/build
+android/.gradle
+android/local.properties
+!android/local.properties.example
+android/app/release
+ios/App/Pods
+ios/App/build
+ios/App/output
+DerivedData
+
+# Signing material — never commit
+*.keystore
+*.jks
+android/keystore.properties
+!android/keystore.properties.example
+synaptix-*.apk
+*.aab
+*.mobileprovision
+*.p12
+*.p8

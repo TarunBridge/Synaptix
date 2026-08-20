@@ -1,0 +1,134 @@
+apply plugin: 'com.android.application'
+
+// ─────────────────────────────────────────────────────────────
+// Release signing.
+//
+// Reads android/keystore.properties if it exists, so a release APK/AAB can be
+// produced without hard-coding secrets. If the file is absent, release builds
+// simply stay unsigned and debug builds are unaffected — nothing breaks for
+// someone who only wants a debug APK.
+//
+// Create it from keystore.properties.example. It is gitignored. Never commit it.
+// ─────────────────────────────────────────────────────────────
+def keystorePropertiesFile = rootProject.file("keystore.properties")
+def keystoreProperties = new Properties()
+def hasSigningConfig = keystorePropertiesFile.exists()
+if (hasSigningConfig) {
+    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+}
+
+android {
+    namespace "za.co.synaptix.app"
+    compileSdk rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "za.co.synaptix.app"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode 1
+        versionName "1.0"
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    signingConfigs {
+        if (hasSigningConfig) {
+            release {
+                storeFile rootProject.file(keystoreProperties['storeFile'])
+                storePassword keystoreProperties['storePassword']
+                keyAlias keystoreProperties['keyAlias']
+                keyPassword keystoreProperties['keyPassword']
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            // Suffixed so a debug build can sit alongside a release build on the
+            // same handset — useful when comparing behaviour during testing.
+            applicationIdSuffix ".debug"
+            versionNameSuffix "-debug"
+        }
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            if (hasSigningConfig) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+}
+
+repositories {
+    flatDir{
+        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+    implementation project(':capacitor-cordova-android-plugins')
+}
+
+apply from: 'capacitor.build.gradle'
+
+try {
+    def servicesJSON = file('google-services.json')
+    if (servicesJSON.text) {
+        apply plugin: 'com.google.gms.google-services'
+    }
+} catch(Exception e) {
+    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Tell the developer where the APK actually is.
+//
+// Android Studio buries it five directories deep, hides build/ in the default
+// "Android" project view, and its "locate" balloon disappears after a few
+// seconds. So print the absolute path at the end of every assemble, and drop a
+// copy at the top of the repo where it is impossible to miss.
+// ─────────────────────────────────────────────────────────────
+def apkOutputDir = layout.buildDirectory.dir("outputs/apk")
+def repoRoot = rootProject.projectDir.parentFile
+
+tasks.matching { it.name == 'assembleDebug' || it.name == 'assembleRelease' }.configureEach { asmTask ->
+    def variantName = asmTask.name == 'assembleRelease' ? 'release' : 'debug'
+    asmTask.doLast {
+        def dir = apkOutputDir.get().asFile
+        if (!dir.exists()) return
+
+        def apks = []
+        dir.eachFileRecurse { f -> if (f.name.endsWith('.apk')) apks << f }
+        if (apks.isEmpty()) return
+
+        def newest = apks.max { it.lastModified() }
+        def sizeMb = String.format('%.1f', newest.length() / 1024.0 / 1024.0)
+        def copy = new File(repoRoot, "synaptix-${variantName}.apk")
+        def copied = false
+        try { copy.bytes = newest.bytes; copied = true } catch (ignored) { }
+
+        logger.lifecycle("")
+        logger.lifecycle("  ============================================================")
+        logger.lifecycle("   APK READY  (${sizeMb} MB)")
+        logger.lifecycle("")
+        logger.lifecycle("   ${newest.absolutePath}")
+        if (copied) {
+            logger.lifecycle("   copied to:")
+            logger.lifecycle("   ${copy.absolutePath}")
+        }
+        logger.lifecycle("")
+        logger.lifecycle("   Install over USB:  adb install -r \"${newest.absolutePath}\"")
+        logger.lifecycle("  ============================================================")
+        logger.lifecycle("")
+    }
+}

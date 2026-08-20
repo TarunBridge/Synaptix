@@ -1,0 +1,285 @@
+import { useSyncExternalStore } from 'react'
+import { store, audit, notify, deviceLabel, seedHealth, seedTraining } from './store'
+import {
+  hashPassword, randomSalt, verifyPassword, generateRecoveryCodes,
+} from './crypto'
+import type {
+  AppState, ExperienceProfile, IdentityRecord, MfaMethod, ProfessionalIdentity,
+  Role, Session, VerificationStatus,
+} from './types'
+
+export function useApp(): AppState {
+  return useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
+}
+
+export function experienceOf(s: AppState): ExperienceProfile {
+  return s.identity?.experience ?? 'PATIENT'
+}
+
+// ── Registration ─────────────────────────────────────────────
+export interface DraftAccount {
+  intent: 'PERSONAL_HEALTH' | 'MEDICAL_TRAINING' | 'HEALTHCARE_PROFESSIONAL' | null
+  role: Role | null
+  legalName: string
+  displayName: string
+  email: string
+  phone: string
+  password: string
+  dateOfBirth: string
+  institution: string
+  registrationNumber: string
+  registryBody: string
+  studentNumber: string
+  verificationMethod: string
+  documents: { kind: string; filename: string; sizeBytes: number; mime: string }[]
+  mfaMethods: MfaMethod[]
+  preferredMfa: MfaMethod | null
+  passkey: boolean
+  consents: Record<string, boolean>
+  emailVerified: boolean
+  phoneVerified: boolean
+}
+
+export const emptyDraft: DraftAccount = {
+  intent: null, role: null, legalName: '', displayName: '', email: '', phone: '',
+  password: '', dateOfBirth: '', institution: '', registrationNumber: '', registryBody: '',
+  studentNumber: '', verificationMethod: '', documents: [], mfaMethods: [], preferredMfa: null,
+  passkey: false, consents: {}, emailVerified: false, phoneVerified: false,
+}
+
+export function roleFromIntent(intent: DraftAccount['intent']): Role {
+  if (intent === 'PERSONAL_HEALTH') return 'PATIENT'
+  if (intent === 'MEDICAL_TRAINING') return 'MEDICAL_STUDENT'
+  return 'DOCTOR'
+}
+
+export function experienceForRole(role: Role): ExperienceProfile {
+  return role === 'PATIENT' ? 'PATIENT' : 'MEDICAL_TRAINEE'
+}
+
+/** Pseudonymous leaderboard handle — never derived from the legal name (§4.3). */
+function makeHandle(): string {
+  const a = new Uint16Array(1)
+  crypto.getRandomValues(a)
+  return `Trainee_${(a[0] % 9000) + 1000}`
+}
+
+export async function createAccount(draft: DraftAccount): Promise<void> {
+  const role = draft.role ?? roleFromIntent(draft.intent)
+  const experience = experienceForRole(role)
+  const salt = randomSalt()
+  const passwordHash = await hashPassword(draft.password, salt)
+  const userId = crypto.randomUUID()
+  const now = Date.now()
+
+  const isMedical = role !== 'PATIENT'
+  // §3 — a medical role starts PENDING, never trusted on selection alone.
+  const verificationStatus: VerificationStatus = isMedical ? 'PENDING' : 'UNVERIFIED'
+
+  const identity: IdentityRecord = {
+    userId,
+    legalName: draft.legalName || draft.displayName || 'SYNAPTIX User',
+    displayName: draft.displayName || draft.legalName.split(' ')[0] || 'User',
+    dateOfBirth: draft.dateOfBirth || undefined,
+    userType: isMedical ? 'MEDICAL' : 'PATIENT',
+    role,
+    experience,
+    verificationStatus,
+    identityVerified: false,
+  }
+
+  const professional: ProfessionalIdentity | null = isMedical
+    ? {
+        userId,
+        category: role === 'MEDICAL_STUDENT' ? 'MEDICAL_STUDENT'
+          : role === 'NURSE' ? 'NURSE'
+          : role === 'ALLIED_HEALTH' ? 'ALLIED_HEALTH' : 'DOCTOR',
+        institution: draft.institution || undefined,
+        registrationNumber: draft.registrationNumber || draft.studentNumber || undefined,
+        registryBody: draft.registryBody || undefined,
+        status: 'PENDING',
+        evidence: draft.documents.map((d) => ({
+          documentId: crypto.randomUUID(),
+          kind: d.kind as 'LICENSE' | 'STUDENT_ID' | 'ENROLMENT_LETTER' | 'ID_DOCUMENT',
+          filename: d.filename,
+          mime: d.mime,
+          sizeBytes: d.sizeBytes,
+          uploadedAt: now,
+          storageRef: `private://credentials/${userId}/${crypto.randomUUID()}`,
+          encryptedAtRest: true,
+          retentionPolicy: 'DELETE_AFTER_VERIFICATION',
+        })),
+        reviewNotes: [{ at: now, from: 'UNVERIFIED', to: 'PENDING', actor: 'system', note: 'Submitted at registration' }],
+      }
+    : null
+
+  const session: Session = {
+    sessionId: crypto.randomUUID(),
+    userId,
+    device: deviceLabel(),
+    platform: navigator.platform || 'Web',
+    createdAt: now,
+    lastActiveAt: now,
+    current: true,
+    revoked: false,
+    lastStepUpAt: now,
+  }
+
+  store.set((s) => ({
+    ...s,
+    auth: {
+      userId,
+      email: draft.email,
+      phone: draft.phone || undefined,
+      passwordHash,
+      passwordSalt: salt,
+      passwordAlgo: 'pbkdf2-sha256 (demo) / argon2id (production)',
+      passkeyRegistered: draft.passkey,
+      mfa: {
+        enabled: draft.mfaMethods.length > 0,
+        preferred: draft.preferredMfa,
+        methods: draft.mfaMethods,
+        recoveryCodes: generateRecoveryCodes(),
+      },
+      createdAt: now,
+      emailVerifiedAt: draft.emailVerified ? now : undefined,
+      phoneVerifiedAt: draft.phoneVerified ? now : undefined,
+    },
+    identity,
+    professional,
+    sessions: [
+      session,
+      // Illustrative prior sessions so device management is exercisable.
+      { sessionId: crypto.randomUUID(), userId, device: 'Windows PC', platform: 'Chrome 128', createdAt: now - 2 * 864e5, lastActiveAt: now - 2 * 36e5, current: false, revoked: false },
+    ],
+    health: seedHealth(),
+    training: isMedical ? seedTraining(makeHandle()) : { identity: null, sessions: [] },
+    authenticated: true,
+    onboardingComplete: true,
+  }))
+
+  audit('ACCOUNT_CREATED', 'SUCCESS', `role=${role} verification=${verificationStatus}`)
+  if (isMedical) audit('VERIFICATION_STATUS_CHANGED', 'SUCCESS', 'UNVERIFIED → PENDING')
+  if (draft.documents.length) audit('CREDENTIAL_UPLOADED', 'SUCCESS', `${draft.documents.length} document(s)`)
+  audit('LOGIN_SUCCESS', 'SUCCESS', 'initial session')
+  notify({
+    kind: 'NEW_LOGIN',
+    title: 'New login detected',
+    body: `A new device signed into your SYNAPTIX account.\n${deviceLabel()} · ${new Date().toLocaleString('en-ZA', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}`,
+  })
+}
+
+// ── Login ────────────────────────────────────────────────────
+export async function checkPassword(email: string, password: string): Promise<boolean> {
+  const s = store.get()
+  if (!s.auth) return false
+  if (s.auth.email.toLowerCase() !== email.trim().toLowerCase()) {
+    audit('LOGIN_FAILURE', 'FAILURE', 'unknown email')
+    return false
+  }
+  const ok = await verifyPassword(password, s.auth.passwordSalt, s.auth.passwordHash)
+  if (!ok) audit('LOGIN_FAILURE', 'FAILURE', 'bad password')
+  return ok
+}
+
+export function completeLogin() {
+  const now = Date.now()
+  store.set((s) => ({
+    ...s,
+    authenticated: true,
+    sessions: [
+      {
+        sessionId: crypto.randomUUID(),
+        userId: s.identity!.userId,
+        device: deviceLabel(),
+        platform: navigator.platform || 'Web',
+        createdAt: now, lastActiveAt: now, current: true, revoked: false, lastStepUpAt: now,
+      },
+      ...s.sessions.map((x) => ({ ...x, current: false })),
+    ],
+  }))
+  audit('MFA_SUCCESS')
+  audit('LOGIN_SUCCESS')
+  notify({
+    kind: 'NEW_LOGIN',
+    title: 'New login detected',
+    body: `A new device signed into your SYNAPTIX account.\n${deviceLabel()} · ${new Date().toLocaleString('en-ZA', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}`,
+  })
+}
+
+export function logout() {
+  audit('LOGOUT')
+  store.set((s) => ({
+    ...s,
+    authenticated: false,
+    sessions: s.sessions.map((x) => (x.current ? { ...x, current: false, revoked: true } : x)),
+  }))
+}
+
+export function revokeSession(sessionId: string) {
+  store.set((s) => ({
+    ...s,
+    sessions: s.sessions.map((x) => (x.sessionId === sessionId ? { ...x, revoked: true } : x)),
+  }))
+  audit('SESSION_REVOKED', 'SUCCESS', sessionId.slice(0, 8))
+}
+
+export function revokeAllOther() {
+  store.set((s) => ({
+    ...s,
+    sessions: s.sessions.map((x) => (x.current ? x : { ...x, revoked: true })),
+  }))
+  audit('ALL_SESSIONS_REVOKED')
+}
+
+// ── Verification lifecycle (§3, §23) ─────────────────────────
+export function advanceVerification(to: VerificationStatus, note?: string) {
+  store.set((s) => {
+    if (!s.identity) return s
+    const from = s.identity.verificationStatus
+    const now = Date.now()
+    const verified = to === 'PROFESSIONAL_VERIFIED' || to === 'INSTITUTION_VERIFIED'
+    return {
+      ...s,
+      identity: { ...s.identity, verificationStatus: to, identityVerified: verified || s.identity.identityVerified },
+      professional: s.professional
+        ? {
+            ...s.professional,
+            status: to,
+            verifiedAt: verified ? now : s.professional.verifiedAt,
+            // Annual re-verification cycle.
+            expiresAt: verified ? now + 365 * 864e5 : s.professional.expiresAt,
+            reviewNotes: [...s.professional.reviewNotes, { at: now, from, to, actor: 'verification-service', note }],
+          }
+        : null,
+    }
+  })
+  audit('VERIFICATION_STATUS_CHANGED', 'SUCCESS', to)
+  if (to === 'PROFESSIONAL_VERIFIED' || to === 'INSTITUTION_VERIFIED') {
+    audit('CREDENTIAL_VERIFIED')
+    notify({ kind: 'CREDENTIAL', title: 'Professional credentials updated', body: `Your verification status is now ${to.replace(/_/g, ' ').toLowerCase()}.` })
+  }
+}
+
+/** Demo control: force an expired credential to exercise the §23 state. */
+export function expireCredential() {
+  store.set((s) => ({
+    ...s,
+    identity: s.identity ? { ...s.identity, verificationStatus: 'EXPIRED' } : null,
+    professional: s.professional ? { ...s.professional, status: 'EXPIRED', expiresAt: Date.now() - 864e5 } : null,
+  }))
+  audit('CREDENTIAL_EXPIRED', 'FAILURE', 'annual re-verification lapsed')
+  notify({ kind: 'CREDENTIAL', title: 'Verification expired', body: 'Some professional features have been temporarily restricted.' })
+}
+
+export function changeExperience(next: ExperienceProfile) {
+  store.set((s) => ({ ...s, identity: s.identity ? { ...s.identity, experience: next } : null }))
+  audit('EXPERIENCE_CHANGED', 'SUCCESS', next)
+}
+
+export function acknowledgeNotification(id: string) {
+  store.set((s) => ({
+    ...s,
+    notifications: s.notifications.map((n) => (n.id === id ? { ...n, acknowledged: true } : n)),
+  }))
+}

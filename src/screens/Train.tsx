@@ -1,0 +1,768 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Button, Card, Icon, Metric, timeAgo, FillIn } from '../components/ui'
+import { NavBar } from '../components/shell'
+import { useApp } from '../lib/app'
+import { audit, store } from '../lib/store'
+import { professionalFeaturesUnlocked } from '../lib/rbac'
+import {
+  CALIBRATION_MIN_QUALITY, DIFFICULTIES, EXERCISES, SensorSource, computeBaseline,
+  edgeBreakdown, haptics, layersFor, leaderboard, probeSensors, rankOf, scoreRun,
+  type Baseline, type Difficulty, type RunTelemetry, type SensorStatus,
+} from '../lib/training'
+import { capabilities, preloadHaptics } from '../lib/platform'
+import type { Exercise, TrainingMetrics, TrainingSession } from '../lib/types'
+import { VerificationBanner } from './MedicalHome'
+
+// ═════════════ Screen 1 — Surgeon's Edge landing ═════════════
+export default function Train() {
+  const nav = useNavigate()
+  const s = useApp()
+  const ti = s.training.identity
+  const unlocked = professionalFeaturesUnlocked(s.identity?.verificationStatus)
+  const best = Math.max(0, ...s.training.sessions.map((x) => x.metrics.precision))
+
+  return (
+    <div className="screen stack gap-14">
+      <div style={{ paddingTop: 10 }}>
+        <h1>Surgeon&rsquo;s Edge</h1>
+        <p className="dim small mt-4">Precision under progressive resistance.</p>
+      </div>
+
+      {!unlocked && <VerificationBanner status={s.identity?.verificationStatus} />}
+
+      <Card className="card--accent">
+        <div className="row between">
+          <div>
+            <div className="eyebrow">Edge Score</div>
+            <div className="midnum mt-8">{ti?.edgeScore ?? 0}</div>
+          </div>
+          <div className="stack gap-14" style={{ textAlign: 'right' }}>
+            <div><div className="eyebrow">Previous best</div><div className="mono strong mt-4">{ti?.personalBest ?? best}%</div></div>
+            <div><div className="eyebrow">Streak</div><div className="mono strong mt-4">{ti?.streakDays ?? 0} days</div></div>
+          </div>
+        </div>
+      </Card>
+
+      <Card>
+        <div className="eyebrow" style={{ marginBottom: 10 }}>Current level</div>
+        <div className="row between">
+          <div className="strong">Level {s.training.sessions[0]?.level ?? 1}</div>
+          <span className="badge badge--accent">Intermediate</span>
+        </div>
+      </Card>
+
+      <Button size="wide" onClick={() => nav('/app/train/edge')}>Start training</Button>
+      <Button variant="ghost" onClick={() => nav('/app/scores')}>View progress</Button>
+
+      <div className="eyebrow mt-8">Available exercises</div>
+      {EXERCISES.map((e) => (
+        <Card key={e.exerciseId} onClick={() => nav(`/app/train/edge?ex=${e.exerciseId}`)}>
+          <div className="row between">
+            <div className="strong small">{e.name}</div>
+            <span className="badge">{e.minutes} min</span>
+          </div>
+          <p className="tiny faint mt-8">{e.blurb}</p>
+        </Card>
+      ))}
+
+      <div className="eyebrow mt-8">Training history</div>
+      <Card style={{ padding: '2px 16px' }}>
+        {s.training.sessions.slice(0, 5).map((t) => {
+          const ex = EXERCISES.find((e) => e.exerciseId === t.exerciseId)
+          return (
+            <div className="listrow listrow--static" key={t.sessionId}>
+              <span className="listrow__icon" style={{ width: 30, height: 30, borderRadius: 9 }}><Icon.train width={14} height={14} /></span>
+              <span className="grow stack gap-2">
+                <span className="small">{ex?.name ?? t.exerciseId}</span>
+                <span className="tiny faint">{timeAgo(t.startedAt)} · Level {t.level}</span>
+              </span>
+              <span className="mono small" style={{ color: 'var(--good)' }}>+{t.edgeDelta}</span>
+            </div>
+          )
+        })}
+      </Card>
+
+      <FillIn>
+        <strong>To fill in:</strong> exercise definitions, difficulty curves, and the
+        validation work showing Edge Score correlates with anything meaningful.
+      </FillIn>
+      <div style={{ height: 8 }} />
+    </div>
+  )
+}
+
+// ═════════════ The full session flow, Screens 2–10 ═══════════
+type Stage = 'select' | 'sensors' | 'calibrate' | 'brief' | 'active' | 'complete' | 'edge' | 'board'
+
+export function EdgeSession() {
+  const nav = useNavigate()
+  const [params] = useSearchParams()
+  const s = useApp()
+
+  const initialEx = EXERCISES.find((e) => e.exerciseId === params.get('ex')) ?? EXERCISES[0]
+  const [exercise, setExercise] = useState<Exercise>(initialEx)
+  const [difficulty, setDifficulty] = useState<Difficulty>('Intermediate')
+  const [stage, setStage] = useState<Stage>('select')
+  const [sensors, setSensors] = useState<SensorStatus | null>(null)
+  const [baseline, setBaseline] = useState<Baseline | null>(null)
+  const [telemetry, setTelemetry] = useState<RunTelemetry | null>(null)
+  const [metrics, setMetrics] = useState<TrainingMetrics | null>(null)
+  const [saved, setSaved] = useState<TrainingSession | null>(null)
+
+  const source = useMemo(() => new SensorSource(), [])
+  useEffect(() => () => source.stop(), [source])
+
+  const finish = (t: RunTelemetry) => {
+    const m = scoreRun(t)
+    const bd = edgeBreakdown(m, t)
+    const session: TrainingSession = {
+      sessionId: crypto.randomUUID(),
+      trainingUserId: s.training.identity?.trainingUserId ?? 'tu-1',
+      exerciseId: exercise.exerciseId,
+      startedAt: Date.now() - t.durationMs,
+      completedAt: Date.now(),
+      level: (s.training.sessions[0]?.level ?? 1),
+      layersCleared: t.layersCleared,
+      metrics: m,
+      edgeDelta: bd.total,
+      breakdown: bd.rows,
+    }
+    store.set((st) => ({
+      ...st,
+      training: {
+        identity: st.training.identity
+          ? {
+              ...st.training.identity,
+              edgeScore: st.training.identity.edgeScore + bd.total,
+              personalBest: Math.max(st.training.identity.personalBest, m.precision),
+            }
+          : null,
+        sessions: [session, ...st.training.sessions],
+      },
+    }))
+    audit('TRAINING_SESSION_COMPLETED', 'SUCCESS', `${exercise.exerciseId} +${bd.total}`)
+    haptics.complete()
+    setTelemetry(t); setMetrics(m); setSaved(session); setStage('complete')
+  }
+
+  return (
+    <div className="screen">
+      {stage !== 'active' && <NavBar title={exercise.name} onBack={() => nav('/app/train')} />}
+
+      {stage === 'select' && (
+        <ExerciseSelect exercise={exercise} setExercise={setExercise} difficulty={difficulty}
+          setDifficulty={setDifficulty} onNext={() => setStage('sensors')} />
+      )}
+      {stage === 'sensors' && (
+        <SensorPrep status={sensors} setStatus={setSensors} onNext={() => setStage('calibrate')} />
+      )}
+      {stage === 'calibrate' && (
+        <Calibration source={source} onDone={(b) => { setBaseline(b); setStage('brief') }} />
+      )}
+      {stage === 'brief' && (
+        <TissueBrief exercise={exercise} difficulty={difficulty} onNext={() => setStage('active')} />
+      )}
+      {stage === 'active' && (
+        <ActiveTraining exercise={exercise} difficulty={difficulty} baseline={baseline}
+          source={source} onFinish={finish} onAbort={() => nav('/app/train')} />
+      )}
+      {stage === 'complete' && metrics && telemetry && (
+        <Completion metrics={metrics} telemetry={telemetry} edgeDelta={saved?.edgeDelta ?? 0}
+          onNext={() => setStage('edge')} onAgain={() => setStage('select')} />
+      )}
+      {stage === 'edge' && saved && (
+        <EdgeScoreScreen session={saved} onNext={() => setStage('board')} />
+      )}
+      {stage === 'board' && <LeaderboardUpdate gained={saved?.edgeDelta ?? 0} onAgain={() => setStage('select')} />}
+    </div>
+  )
+}
+
+// ── Screen 2 — Exercise selection ────────────────────────────
+function ExerciseSelect({ exercise, setExercise, difficulty, setDifficulty, onNext }: {
+  exercise: Exercise; setExercise: (e: Exercise) => void
+  difficulty: Difficulty; setDifficulty: (d: Difficulty) => void; onNext: () => void
+}) {
+  return (
+    <div className="stack gap-20">
+      <div className="stack gap-10">
+        {EXERCISES.map((e) => (
+          <button key={e.exerciseId} className="chip chip--block" aria-pressed={e.exerciseId === exercise.exerciseId}
+            style={{ padding: 15, alignItems: 'flex-start' }} onClick={() => setExercise(e)}>
+            <span className="stack gap-4 grow">
+              <span className="strong" style={{ color: 'var(--text)', fontSize: 15 }}>{e.name}</span>
+              <span className="tiny faint" style={{ lineHeight: 1.45 }}>{e.blurb}</span>
+            </span>
+            {e.exerciseId === exercise.exerciseId && <Icon.check width={17} height={17} style={{ color: 'var(--accent)' }} />}
+          </button>
+        ))}
+      </div>
+
+      <div className="stack gap-10">
+        <div className="eyebrow">Difficulty</div>
+        <div className="row gap-6">
+          {DIFFICULTIES.map((d) => (
+            <button key={d} className="chip grow" aria-pressed={d === difficulty}
+              style={{ justifyContent: 'center', padding: '10px 6px', fontSize: 12 }}
+              onClick={() => setDifficulty(d)}>{d}</button>
+          ))}
+        </div>
+      </div>
+
+      <Card className="stack gap-2">
+        <Metric label="Expected duration" value={`${exercise.minutes} minutes`} />
+        <Metric label="Tissue layers" value={exercise.layers} />
+      </Card>
+
+      <div className="stack gap-10">
+        <div className="eyebrow">Skill focus</div>
+        <div className="row gap-8 wrap">
+          {exercise.skills.map((k) => <span key={k} className="badge badge--accent">{k}</span>)}
+        </div>
+      </div>
+
+      <Button size="wide" onClick={onNext}>Select exercise</Button>
+    </div>
+  )
+}
+
+// ── Screen 3 — Sensor preparation ────────────────────────────
+function SensorPrep({ status, setStatus, onNext }: {
+  status: SensorStatus | null; setStatus: (s: SensorStatus) => void; onNext: () => void
+}) {
+  const [probing, setProbing] = useState(false)
+  const caps = useMemo(() => capabilities(), [])
+  const run = async () => { setProbing(true); setStatus(await probeSensors()); preloadHaptics(); setProbing(false) }
+
+  useEffect(() => {
+    // iOS Safari refuses motion access outside a user gesture, so on that
+    // platform we wait for an explicit tap rather than silently failing.
+    if (!status && !caps.motionNeedsGesture) run()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const rows: [string, string][] = [
+    ['Gyroscope', status?.gyroscope ?? '…'],
+    ['Accelerometer', status?.accelerometer ?? '…'],
+    ['Haptic engine', status?.haptics ?? '…'],
+  ]
+
+  return (
+    <div className="stack gap-20">
+      <div>
+        <h2>Prepare your device</h2>
+        <p className="dim small mt-8">
+          SYNAPTIX will use your device&rsquo;s motion sensors to measure movement stability.
+        </p>
+      </div>
+
+      <Card className="stack gap-2">
+        {rows.map(([label, state]) => (
+          <div className="metric" key={label}>
+            <span className="small dim">{label}</span>
+            <span className="row gap-8">
+              {state === 'READY'
+                ? <><Icon.check width={15} height={15} style={{ color: 'var(--good)' }} /><span className="small" style={{ color: 'var(--good)' }}>Ready</span></>
+                : probing
+                ? <span className="small faint">Checking…</span>
+                : <span className="small" style={{ color: 'var(--watch)' }}>Unavailable</span>}
+            </span>
+          </div>
+        ))}
+      </Card>
+
+      {!status && caps.motionNeedsGesture && (
+        <Card className="card--accent">
+          <div className="strong small">Allow motion access</div>
+          <p className="tiny faint mt-8">
+            This device only releases sensor data after you tap. Nothing is recorded until
+            you start the exercise.
+          </p>
+          <div className="mt-16">
+            <Button onClick={run} disabled={probing}>
+              {probing ? 'Requesting…' : 'Allow motion and orientation'}
+            </Button>
+          </div>
+        </Card>
+      )}
+
+      {status?.fallback && (
+        <Card className="card--quiet">
+          <div className="strong small" style={{ color: 'var(--watch)' }}>Motion sensors unavailable</div>
+          <p className="tiny faint mt-8">
+            Running in pointer mode so you can still complete the exercise. Scores from
+            pointer mode are tracked separately and never appear on cohort leaderboards.
+          </p>
+        </Card>
+      )}
+
+      {caps.hapticsNote && (
+        <Card className="card--quiet">
+          <div className="strong small" style={{ color: 'var(--watch)' }}>No haptic feedback here</div>
+          <p className="tiny faint mt-8">{caps.hapticsNote}</p>
+        </Card>
+      )}
+
+      <Card className="card--quiet">
+        <div className="eyebrow" style={{ marginBottom: 10 }}>Running on</div>
+        <div className="row gap-8 wrap">
+          <span className="badge badge--accent">{caps.platform}</span>
+          <span className="badge">{caps.native ? 'native build' : caps.installed ? 'installed PWA' : 'browser'}</span>
+        </div>
+      </Card>
+
+      <Card className="card--quiet">
+        <div className="eyebrow" style={{ marginBottom: 10 }}>What we measure</div>
+        <div className="row gap-8 wrap">
+          {['Angular velocity', 'Acceleration', 'Deviation', 'Tremor frequency',
+            'Path accuracy', 'Time', 'Correction frequency'].map((t) => (
+            <span key={t} className="badge">{t}</span>
+          ))}
+        </div>
+        <p className="tiny faint mt-12">
+          Motion data stays in the training domain. It is never written to your health record.
+        </p>
+      </Card>
+
+      <FillIn>
+        <strong>To fill in:</strong> native sensor sampling rates, iOS motion-permission
+        prompt copy, and the calibration profile per supported device class.
+      </FillIn>
+
+      <Button size="wide" disabled={!status} onClick={onNext}>Calibrate</Button>
+    </div>
+  )
+}
+
+// ── Screen 4 — Calibration ───────────────────────────────────
+const CAL_MS = 3000
+
+function Calibration({ source, onDone }: { source: SensorSource; onDone: (b: Baseline) => void }) {
+  const [phase, setPhase] = useState<'hold' | 'processing' | 'failed'>('hold')
+  const [left, setLeft] = useState(3)
+  const stageRef = useRef<HTMLDivElement>(null)
+
+  const begin = useCallback(() => {
+    source.clear()
+    source.start(stageRef.current)
+    setPhase('hold'); setLeft(3)
+    const tick = setInterval(() => { source.tick(); setLeft((l) => (l > 1 ? l - 1 : 1)) }, 60)
+    const countdown = setInterval(() => setLeft((l) => Math.max(1, l - 1)), 1000)
+    const end = setTimeout(() => {
+      clearInterval(tick); clearInterval(countdown)
+      setPhase('processing')
+      setTimeout(() => {
+        const b = computeBaseline(source.read(), CAL_MS)
+        if (!b || b.quality < CALIBRATION_MIN_QUALITY) setPhase('failed')
+        else onDone(b)
+      }, 900)
+    }, CAL_MS)
+    return () => { clearInterval(tick); clearInterval(countdown); clearTimeout(end) }
+  }, [source, onDone])
+
+  useEffect(() => { const stop = begin(); return stop }, [begin])
+
+  return (
+    <div className="stack gap-20">
+      {phase === 'hold' && (
+        <>
+          <div className="center"><h2>Hold steady</h2>
+            <p className="dim small mt-8">Rest the device flat, or keep your pointer still.</p>
+          </div>
+          <div className="trainstage" ref={stageRef} style={{ aspectRatio: '1 / 0.9' }}>
+            <div className="trainstage__target ring-pulse" style={{ left: '50%', top: '50%' }} />
+            <div style={{ position: 'absolute', left: 0, right: 0, bottom: 22, textAlign: 'center' }}>
+              <div className="midnum">{left}</div>
+              <div className="tiny faint mt-4">second{left === 1 ? '' : 's'}</div>
+            </div>
+          </div>
+          <Card className="card--quiet">
+            <div className="eyebrow" style={{ marginBottom: 8 }}>Capturing</div>
+            <div className="row gap-6 wrap">
+              {['Baseline orientation', 'Movement noise', 'Micro-movements', 'Device stability', 'Sampling quality'].map((t) => (
+                <span key={t} className="badge">{t}</span>
+              ))}
+            </div>
+          </Card>
+        </>
+      )}
+
+      {phase === 'processing' && (
+        <div className="stack gap-16 center" style={{ paddingTop: 120 }}>
+          <div className="spinner" />
+          <div className="small dim">Calibrating your baseline…</div>
+        </div>
+      )}
+
+      {phase === 'failed' && (
+        <div className="stack gap-20" style={{ paddingTop: 60 }}>
+          <div className="center stack gap-12">
+            <Icon.info width={34} height={34} style={{ color: 'var(--watch)', margin: '0 auto' }} />
+            <h2>We couldn&rsquo;t get a stable baseline.</h2>
+            <p className="dim small">
+              That usually means the surface was moving. It is not a reflection of your technique.
+            </p>
+          </div>
+          <Button onClick={begin}>Try again</Button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ── Screen 5 — Tissue simulation brief ───────────────────────
+function TissueBrief({ exercise, difficulty, onNext }: {
+  exercise: Exercise; difficulty: Difficulty; onNext: () => void
+}) {
+  const layers = layersFor(exercise, difficulty)
+  return (
+    <div className="stack gap-20">
+      <div>
+        <span className="badge badge--good"><Icon.check width={12} height={12} /> Calibration complete</span>
+        <h2 className="mt-12">Tissue Layer 1</h2>
+        <p className="dim small mt-8">{layers[0].name}. Maintain your target path.</p>
+      </div>
+
+      <Card className="stack gap-14">
+        <div className="eyebrow">Layered resistance</div>
+        {layers.map((l, k) => (
+          <div className="stack gap-6" key={l.index}>
+            <div className="row between">
+              <span className="small">{l.index}. {l.name}</span>
+              <span className="mono tiny faint">{Math.round(l.resistance * 100)}%</span>
+            </div>
+            <div className="bar"><div className="bar__fill" style={{ width: `${l.resistance * 100}%`, opacity: k === 0 ? 1 : .4 }} /></div>
+          </div>
+        ))}
+      </Card>
+
+      <Card className="card--quiet">
+        <p className="small dim">
+          Resistance is communicated through haptics. As each layer engages, the feedback
+          under your fingers changes — that is the signal, not the screen.
+        </p>
+      </Card>
+
+      <Button size="wide" onClick={onNext}>Begin</Button>
+    </div>
+  )
+}
+
+// ── Screens 6 & 7 — Active training + layer events ───────────
+function ActiveTraining({ exercise, difficulty, baseline, source, onFinish, onAbort }: {
+  exercise: Exercise; difficulty: Difficulty; baseline: Baseline | null
+  source: SensorSource; onFinish: (t: RunTelemetry) => void; onAbort: () => void
+}) {
+  const layers = useMemo(() => layersFor(exercise, difficulty), [exercise, difficulty])
+  const durationMs = exercise.minutes * 60_000
+  const stageRef = useRef<HTMLDivElement>(null)
+
+  const [elapsed, setElapsed] = useState(0)
+  const [layerIdx, setLayerIdx] = useState(0)
+  const [target, setTarget] = useState({ x: 0.5, y: 0.5 })
+  const [cursor, setCursor] = useState({ x: 0.5, y: 0.5 })
+  const [stability, setStability] = useState(0.8)
+  const [hits, setHits] = useState(0)
+  const [misses, setMisses] = useState(0)
+  const [pops, setPops] = useState<{ id: number; x: number; y: number }[]>([])
+  const [layerBanner, setLayerBanner] = useState<string | null>(null)
+
+  const dataRef = useRef({ deviations: [] as number[], corrections: 0, lastDev: 0, dir: 0, holdMs: 0, popped: false })
+  const startRef = useRef(performance.now())
+
+  // Attach the sensor source to the stage element.
+  useEffect(() => {
+    source.clear()
+    source.start(stageRef.current)
+    return () => source.stop()
+  }, [source])
+
+  // Main loop.
+  useEffect(() => {
+    let raf = 0
+    let last = performance.now()
+    const loop = () => {
+      const now = performance.now()
+      const dt = now - last
+      last = now
+      const el = now - startRef.current
+      setElapsed(el)
+
+      source.tick()
+      const sample = source.latest()
+      if (sample && baseline) {
+        const nx = Math.max(0, Math.min(1, 0.5 + (sample.x - baseline.originX) * 0.9))
+        const ny = Math.max(0, Math.min(1, 0.5 + (sample.y - baseline.originY) * 0.9))
+        setCursor({ x: nx, y: ny })
+
+        const dev = Math.hypot(nx - target.x, ny - target.y)
+        const d = dataRef.current
+        d.deviations.push(dev)
+        // A correction = a reversal in the direction of error.
+        const dir = Math.sign(dev - d.lastDev)
+        if (dir !== 0 && d.dir !== 0 && dir !== d.dir) d.corrections++
+        d.dir = dir
+        d.lastDev = dev
+
+        setStability((sv) => sv * 0.94 + Math.max(0, 1 - dev * 2.4) * 0.06)
+
+        // Layered-resistance haptic bed.
+        if (Math.random() < 0.06) haptics.continuous(layers[layerIdx].resistance)
+
+        // Target interaction → POP.
+        if (dev < 0.09) {
+          d.holdMs += dt
+          if (d.holdMs > layers[layerIdx].targetHoldMs && !d.popped) {
+            d.popped = true
+            haptics.pop()
+            setHits((h) => h + 1)
+            const id = Math.random()
+            setPops((p) => [...p, { id, x: target.x, y: target.y }])
+            setTimeout(() => setPops((p) => p.filter((q) => q.id !== id)), 620)
+            setTimeout(() => {
+              d.holdMs = 0; d.popped = false
+              setTarget({ x: 0.2 + Math.random() * 0.6, y: 0.2 + Math.random() * 0.6 })
+            }, 420)
+          }
+        } else if (d.holdMs > 0) {
+          d.holdMs = Math.max(0, d.holdMs - dt * 1.6)
+        }
+      }
+
+      // Layer progression.
+      const nextLayer = Math.min(layers.length - 1, Math.floor((el / durationMs) * layers.length))
+      if (nextLayer !== layerIdx) {
+        setLayerIdx(nextLayer)
+        haptics.layerChange(nextLayer + 1)
+        setLayerBanner(`Layer ${nextLayer + 1} — ${layers[nextLayer].name}`)
+        setTimeout(() => setLayerBanner(null), 1900)
+      }
+
+      if (el >= durationMs) {
+        onFinish({
+          deviations: dataRef.current.deviations,
+          corrections: dataRef.current.corrections,
+          hits, misses,
+          durationMs: el,
+          samples: source.read(),
+          layersCleared: layers.length,
+          difficulty,
+        })
+        return
+      }
+      raf = requestAnimationFrame(loop)
+    }
+    raf = requestAnimationFrame(loop)
+    return () => cancelAnimationFrame(raf)
+  }, [baseline, difficulty, durationMs, hits, layerIdx, layers, misses, onFinish, source, target])
+
+  const remaining = Math.max(0, durationMs - elapsed)
+  const mm = String(Math.floor(remaining / 60000)).padStart(2, '0')
+  const ss = String(Math.floor((remaining % 60000) / 1000)).padStart(2, '0')
+
+  const endEarly = () => {
+    setMisses((m) => m + 1)
+    onFinish({
+      deviations: dataRef.current.deviations,
+      corrections: dataRef.current.corrections,
+      hits, misses: misses + 1,
+      durationMs: elapsed,
+      samples: source.read(),
+      layersCleared: layerIdx,
+      difficulty,
+    })
+  }
+
+  return (
+    <div className="stack gap-16" style={{ paddingTop: 8 }}>
+      {/* Minimal UI. Attention belongs on the procedure. */}
+      <div className="row between" style={{ padding: '0 2px' }}>
+        <span className="eyebrow">Target</span>
+        <button className="btn btn--quiet btn--sm" onClick={onAbort}>End</button>
+      </div>
+
+      <div className="trainstage" ref={stageRef} style={{ aspectRatio: '1 / 1.16' }}>
+        <svg className="crosshair" viewBox="0 0 100 100" preserveAspectRatio="none">
+          <line x1="50" y1="0" x2="50" y2="100" stroke="currentColor" strokeWidth=".3" />
+          <line x1="0" y1="50" x2="100" y2="50" stroke="currentColor" strokeWidth=".3" />
+        </svg>
+
+        <div className="trainstage__target" style={{ left: `${target.x * 100}%`, top: `${target.y * 100}%` }} />
+        <div className="trainstage__cursor" style={{ left: `${cursor.x * 100}%`, top: `${cursor.y * 100}%` }} />
+
+        {pops.map((p) => (
+          <span className="pop" key={p.id} style={{ left: `${p.x * 100}%`, top: `${p.y * 100}%` }}>PRECISION HIT</span>
+        ))}
+
+        {layerBanner && (
+          <div style={{
+            position: 'absolute', top: 18, left: '50%', transform: 'translateX(-50%)',
+            background: '#05070ce6', border: '1px solid var(--line)', borderRadius: 10,
+            padding: '8px 14px', fontSize: 12, fontWeight: 650, letterSpacing: '.04em',
+            color: 'var(--accent)', animation: 'rise .3s var(--ease)', whiteSpace: 'nowrap',
+          }}>{layerBanner}</div>
+        )}
+
+        <div className="trainstage__hud">
+          <div className="stack gap-6">
+            <span className="eyebrow">Stability</span>
+            <div className="blocks" style={{ width: 92 }}>
+              {Array.from({ length: 8 }, (_, i) => <span key={i} data-on={i < Math.round(stability * 8)} />)}
+            </div>
+          </div>
+          <div className="mono" style={{ fontSize: 24, fontWeight: 650 }}>{mm}:{ss}</div>
+        </div>
+      </div>
+
+      <div className="row between" style={{ padding: '0 4px' }}>
+        <span className="tiny faint">Layer {layerIdx + 1} of {layers.length}</span>
+        <span className="tiny faint">{hits} precision hit{hits === 1 ? '' : 's'}</span>
+      </div>
+
+      <Button variant="quiet" onClick={endEarly}>Finish early</Button>
+    </div>
+  )
+}
+
+// ── Screen 8 — Completion (no leaderboard yet) ───────────────
+function Completion({ metrics, telemetry, edgeDelta, onNext, onAgain }: {
+  metrics: TrainingMetrics; telemetry: RunTelemetry; edgeDelta: number
+  onNext: () => void; onAgain: () => void
+}) {
+  return (
+    <div className="stack gap-20">
+      <div className="center stack gap-6" style={{ paddingTop: 14 }}>
+        <div className="eyebrow">Training complete</div>
+        <div className="bignum mt-12" style={{ color: 'var(--accent)' }}>{metrics.precision}%</div>
+        <div className="eyebrow">Precision</div>
+      </div>
+
+      <Card className="stack gap-2">
+        <Metric label="Stability" value={metrics.stability} />
+        <Metric label="Accuracy" value={metrics.accuracy} />
+        <Metric label="Control" value={metrics.control} />
+        <Metric label="Consistency" value={metrics.consistency} />
+      </Card>
+
+      <Card className="card--accent center">
+        <div className="eyebrow">Edge Score</div>
+        <div className="midnum mt-8" style={{ color: 'var(--good)' }}>+{edgeDelta}</div>
+      </Card>
+
+      <Card className="card--quiet stack gap-2">
+        <Metric label="Tremor frequency" value={`${metrics.tremorHz} Hz`} />
+        <Metric label="Corrections" value={metrics.corrections} />
+        <Metric label="Mean path deviation" value={metrics.pathDeviation} />
+        <Metric label="Layers cleared" value={`${telemetry.layersCleared}`} />
+      </Card>
+
+      <Button size="wide" onClick={onNext}>View results</Button>
+      <Button variant="ghost" onClick={onAgain}>Train again</Button>
+    </div>
+  )
+}
+
+// ── Screen 9 — Edge Score explanation ────────────────────────
+function EdgeScoreScreen({ session, onNext }: { session: TrainingSession; onNext: () => void }) {
+  const s = useApp()
+  return (
+    <div className="stack gap-20">
+      <div className="center stack gap-6" style={{ paddingTop: 10 }}>
+        <div className="eyebrow">Edge Score</div>
+        <div className="bignum mt-8">{s.training.identity?.edgeScore ?? 0}</div>
+      </div>
+
+      <Card className="stack gap-14">
+        <div className="eyebrow">Why it changed</div>
+        {session.breakdown.map((b) => (
+          <div className="row between" key={b.label}>
+            <span className="small dim">{b.label}</span>
+            <span className="mono strong" style={{ color: 'var(--good)' }}>+{b.value}</span>
+          </div>
+        ))}
+        <div style={{ height: 1, background: 'var(--line)' }} />
+        <div className="row between">
+          <span className="small strong">Total</span>
+          <span className="mono strong" style={{ color: 'var(--good)' }}>+{session.edgeDelta}</span>
+        </div>
+      </Card>
+
+      <Card className="card--quiet">
+        <p className="small dim">
+          Every point is attributable to something you did. No hidden weighting.
+        </p>
+      </Card>
+
+      <FillIn>
+        <strong>To fill in:</strong> the final Edge Score formula, its normalisation across
+        device classes, and whether it is ever shared with an institution.
+      </FillIn>
+
+      <Button size="wide" onClick={onNext}>Continue</Button>
+    </div>
+  )
+}
+
+// ── Screen 10 — Leaderboard update ───────────────────────────
+function LeaderboardUpdate({ gained, onAgain }: { gained: number; onAgain: () => void }) {
+  const nav = useNavigate()
+  const s = useApp()
+  const ti = s.training.identity
+  const unlocked = professionalFeaturesUnlocked(s.identity?.verificationStatus)
+  const rows = ti ? leaderboard(ti) : []
+  const myRank = rankOf(rows)
+  const window4 = rows.slice(Math.max(0, myRank - 3), myRank + 2)
+  const moved = Math.max(0, Math.round(gained / 8))
+
+  if (!unlocked) {
+    return (
+      <div className="stack gap-20" style={{ paddingTop: 30 }}>
+        <div className="center stack gap-12">
+          <Icon.lock width={32} height={32} style={{ color: 'var(--watch)', margin: '0 auto' }} />
+          <h2>Your score is saved</h2>
+          <p className="dim small">
+            Cohort rankings unlock once your institution verification completes. Your
+            progress is being recorded in the meantime.
+          </p>
+        </div>
+        <Button onClick={() => nav('/app/profile/verification')}>Check verification status</Button>
+        <Button variant="ghost" onClick={onAgain}>Train again</Button>
+      </div>
+    )
+  }
+
+  return (
+    <div className="stack gap-20">
+      <div className="center stack gap-8" style={{ paddingTop: 10 }}>
+        <Icon.trophy width={30} height={30} style={{ color: 'var(--accent)', margin: '0 auto' }} />
+        <h2>{moved > 0 ? `You moved up ${moved} place${moved === 1 ? '' : 's'}` : 'Your position held'}</h2>
+      </div>
+
+      <Card className="stack gap-2">
+        {window4.map((r) => (
+          <div className="metric" key={r.rank} style={{ padding: '11px 0' }}>
+            <span className="row gap-12">
+              <span className="mono faint" style={{ width: 26 }}>#{r.rank}</span>
+              <span className={`small ${r.isYou ? 'strong' : 'dim'}`} style={r.isYou ? { color: 'var(--accent)' } : undefined}>
+                {r.isYou ? 'YOU' : r.handle}
+              </span>
+              {r.isYou && moved > 0 && <span style={{ color: 'var(--good)' }}>↑</span>}
+            </span>
+            <span className="mono small">{r.edgeScore}</span>
+          </div>
+        ))}
+      </Card>
+
+      <Card className="card--quiet">
+        <p className="tiny faint">
+          Leaderboards show a training handle and an Edge Score. Nothing from your health
+          record can ever appear here.
+        </p>
+      </Card>
+
+      <Button size="wide" onClick={onAgain}>Continue training</Button>
+      <Button variant="ghost" onClick={() => nav('/app/scores')}>View all scores</Button>
+    </div>
+  )
+}

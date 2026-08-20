@@ -1,0 +1,53 @@
+{
+  "name": "synaptix",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview --host",
+    "lint": "oxlint",
+    "sync": "npm run build && cap sync && npm run vendor:capacitor",
+    "android": "npm run sync && cap open android",
+    "ios": "npm run sync && cap open ios",
+    "android:run": "npm run sync && cap run android",
+    "ios:run": "npm run sync && cap run ios",
+    "android:apk": "npm run sync && node scripts/apk.mjs debug",
+    "android:bundle": "npm run sync && node scripts/gradle.mjs bundleRelease",
+    "setup:android": "node scripts/setup-android.mjs",
+    "android:clean": "node scripts/gradle.mjs clean",
+    "doctor": "node scripts/doctor.mjs",
+    "apk": "npm run sync && node scripts/apk.mjs debug",
+    "apk:release": "npm run sync && node scripts/apk.mjs release",
+    "apk:where": "node scripts/apk.mjs where",
+    "reset:ide": "node scripts/reset-ide.mjs",
+    "fix:android": "npm install && npm run sync && npm run setup:android",
+    "vendor:capacitor": "node scripts/vendor-capacitor.mjs"
+  },
+  "dependencies": {
+    "@capacitor/app": "^7.1.2",
+    "@capacitor/core": "^7.6.8",
+    "@capacitor/haptics": "^7.0.5",
+    "@capacitor/motion": "^7.0.3",
+    "@capacitor/preferences": "^7.0.4",
+    "@capacitor/status-bar": "^7.0.6",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8",
+    "react-router-dom": "^7.18.2"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^7.6.8",
+    "@capacitor/cli": "^7.6.8",
+    "@capacitor/ios": "^7.6.8",
+    "@types/node": "^24.13.3",
+    "@types/react": "^19.2.17",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^6.0.4",
+    "oxlint": "^1.75.0",
+    "sharp": "^0.35.3",
+    "typescript": "~6.0.2",
+    "vite": "^8.2.0"
+  },
+  "description": "SYNAPTIX \u2014 one platform, two experiences. Health understanding and surgical training."
+}

@@ -1,0 +1,16 @@
+## Copy to local.properties, or just run:  npm run setup:android
+##
+## This file is machine-specific and is NOT committed — which is exactly why a
+## fresh clone throws "SDK location not found". It is not a bug in the project.
+##
+## Backslashes and the drive colon must be escaped: this is a Java .properties
+## file, where "\" is an escape character.
+
+# Windows
+sdk.dir=C\:\\Users\\YOUR_NAME\\AppData\\Local\\Android\\Sdk
+
+# macOS
+# sdk.dir=/Users/YOUR_NAME/Library/Android/sdk
+
+# Linux
+# sdk.dir=/home/YOUR_NAME/Android/Sdk
