@@ -63,15 +63,21 @@ export default function Profile() {
         <QuickThemeToggle />
       </div>
 
-      <Card className="row gap-14">
-        <div style={{
-          width: 52, height: 52, borderRadius: 17, flex: 'none', display: 'grid', placeItems: 'center',
-          background: 'var(--accent-soft)', color: 'var(--accent)', fontSize: 20, fontWeight: 680,
-        }}>{(s.identity?.displayName ?? 'U')[0].toUpperCase()}</div>
-        <div className="grow">
+      <Card className="row gap-14" onClick={() => nav('/app/profile/account')}>
+        <span className="avatar">
+          {s.identity?.avatar
+            ? <img src={s.identity.avatar} alt="" />
+            : <span className="avatar__initials">
+                {(s.identity?.displayName ?? 'U')[0].toUpperCase()}
+              </span>}
+        </span>
+        <div className="grow" style={{ minWidth: 0 }}>
           <div className="strong" style={{ fontSize: 16 }}>{s.identity?.legalName}</div>
-          <div className="tiny faint mt-4">{s.auth?.email}</div>
+          <div className="tiny faint mt-4" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {s.auth?.email}
+          </div>
         </div>
+        <Icon.chev width={17} height={17} style={{ color: 'var(--text-faint)', flex: 'none' }} />
       </Card>
 
       {/* Role indicator (§4.1) */}

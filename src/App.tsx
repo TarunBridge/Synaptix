@@ -21,6 +21,7 @@ import MedicalHome from './screens/MedicalHome'
 import Train, { EdgeSession } from './screens/Train'
 import Scores, { Leaderboard } from './screens/Scores'
 import Profile, { ExperienceSettings, ProfessionalVerification } from './screens/Profile'
+import Account from './screens/Account'
 import {
   AuditLog, Consents, DataAndPrivacy, DataDomains, Devices, Notifications, Security,
 } from './screens/SecurityScreens'
@@ -161,6 +162,7 @@ export default function App() {
 
           {/* Shared across both experiences */}
           <Route path="/app/profile" element={<Profile />} />
+          <Route path="/app/profile/account" element={<Account />} />
           <Route path="/app/profile/experience" element={<ExperienceSettings />} />
           <Route path="/app/profile/verification" element={<ProfessionalVerification />} />
           <Route path="/app/profile/security" element={<Security />} />

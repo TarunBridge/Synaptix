@@ -191,12 +191,14 @@ function AnalyteBar({ a }: { a: Analyte }) {
           {a.value} <span className="faint tiny">{a.unit}</span>
         </span>
       </div>
-      <div style={{ position: 'relative' }}>
-        <Bar value={1} tone="calm" />
-        <div style={{
-          position: 'absolute', top: -3, left: `calc(${pos * 100}% - 6px)`, width: 12, height: 12,
-          borderRadius: '50%', background: bad ? 'var(--watch)' : '#fff', border: '2px solid var(--card)',
-        }} />
+      <div className="analyte">
+        <Bar value={1} tone={bad ? 'watch' : 'calm'} />
+        <span
+          className="analyte__marker"
+          data-flagged={bad}
+          style={{ left: `${pos * 100}%` }}
+          aria-hidden
+        />
       </div>
       <div className="row between"><span className="tiny faint mono">{a.refLow}</span><span className="tiny faint">usual range</span><span className="tiny faint mono">{a.refHigh}</span></div>
     </div>

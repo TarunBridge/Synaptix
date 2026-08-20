@@ -70,6 +70,8 @@ export interface IdentityRecord {
   userId: string
   legalName: string
   displayName: string
+  /** Down-scaled JPEG data URL. Personal data — see Account.tsx. */
+  avatar?: string
   dateOfBirth?: string
   userType: UserType
   role: Role

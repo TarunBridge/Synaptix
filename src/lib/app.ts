@@ -298,6 +298,51 @@ export function setTrainingHandle(handle: string) {
     `leaderboard display name updated (${pseudonymous ? 'pseudonymous' : 'self-identified'})`)
 }
 
+/** Stores or clears the profile photo. */
+export function setAvatar(dataUrl: string | undefined) {
+  store.set((s) => ({
+    ...s,
+    identity: s.identity ? { ...s.identity, avatar: dataUrl } : null,
+  }))
+  audit('ROLE_CHANGED', 'SUCCESS', dataUrl ? 'profile photo updated' : 'profile photo removed')
+}
+
+/**
+ * Changes the password. The current one is re-verified first — being signed
+ * in is not sufficient, per the step-up policy — and every existing session
+ * on other devices is revoked afterwards.
+ */
+export async function changePassword(
+  currentPassword: string,
+  nextPassword: string,
+): Promise<{ ok: true } | { ok: false; reason: string }> {
+  const s = store.get()
+  if (!s.auth) return { ok: false, reason: 'No account on this device.' }
+
+  const valid = await verifyPassword(currentPassword, s.auth.passwordSalt, s.auth.passwordHash)
+  if (!valid) {
+    audit('PASSWORD_CHANGED', 'FAILURE', 'current password incorrect')
+    return { ok: false, reason: 'That is not your current password.' }
+  }
+
+  const salt = randomSalt()
+  const passwordHash = await hashPassword(nextPassword, salt)
+  store.set((st) => ({
+    ...st,
+    auth: st.auth ? { ...st.auth, passwordHash, passwordSalt: salt } : null,
+    sessions: st.sessions.map((x) => (x.current ? x : { ...x, revoked: true })),
+  }))
+
+  audit('PASSWORD_CHANGED')
+  audit('ALL_SESSIONS_REVOKED', 'SUCCESS', 'after password change')
+  notify({
+    kind: 'PASSWORD',
+    title: 'Your password was changed',
+    body: 'If this was not you, secure your account immediately. All other devices have been signed out.',
+  })
+  return { ok: true }
+}
+
 export function acknowledgeNotification(id: string) {
   store.set((s) => ({
     ...s,
