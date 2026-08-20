@@ -5,7 +5,7 @@ import { NavBar } from '../components/shell'
 import {
   advanceVerification, changeExperience, expireCredential, logout, useApp,
 } from '../lib/app'
-import { audit, markStepUp, store, currentSession } from '../lib/store'
+import { audit, markStepUp, currentSession } from '../lib/store'
 import { maskCredential } from '../lib/crypto'
 import { QuickThemeToggle } from './Accessibility'
 import { SENSITIVE_OPERATIONS, stepUpValid, type SensitiveOperation } from '../lib/rbac'
@@ -160,7 +160,7 @@ export default function Profile() {
         <Icon.logout width={17} height={17} /> Sign out
       </Button>
 
-      <Button variant="quiet" onClick={() => { store.reset(); nav('/', { replace: true }) }}>
+      <Button variant="quiet" onClick={() => nav('/reset?keep=theme')}>
         Reset prototype data
       </Button>
       <div style={{ height: 8 }} />

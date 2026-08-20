@@ -27,6 +27,7 @@ import {
 } from './screens/SecurityScreens'
 import SidePanel from './components/SidePanel'
 import Splash from './screens/Splash'
+import Reset from './screens/Reset'
 import Accessibility from './screens/Accessibility'
 import { applyPrefs, loadPrefs, watchSystemScheme } from './lib/theme'
 
@@ -95,8 +96,9 @@ function Bare({ children }: { children: React.ReactNode }) {
 }
 
 export default function App() {
-  // Splash shows once per app launch, not on every navigation.
-  const [booted, setBooted] = useState(false)
+  // Splash shows once per app launch, not on every navigation — and never
+  // in front of a #/reset link, which should act instantly.
+  const [booted, setBooted] = useState(() => window.location.hash.startsWith('#/reset'))
 
   useEffect(() => watchSystemScheme(() => applyPrefs(loadPrefs())), [])
 
@@ -117,6 +119,8 @@ export default function App() {
         <Route path="/onboarding" element={<Bare><Onboarding /></Bare>} />
         <Route path="/login" element={<Bare><Login /></Bare>} />
         <Route path="/recover" element={<Bare><Recovery /></Bare>} />
+        {/* Prototype tool — see screens/Reset.tsx. Remove before production. */}
+        <Route path="/reset" element={<Reset />} />
 
         <Route element={<Shell />}>
           <Route path="/app" element={<Navigate to="/app/home" replace />} />

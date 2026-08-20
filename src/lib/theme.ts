@@ -80,6 +80,12 @@ export function savePrefs(p: A11yPrefs) {
   try { localStorage.setItem(KEY, JSON.stringify(p)) } catch { /* quota */ }
 }
 
+/** Clears display preferences and re-applies the defaults immediately. */
+export function resetPrefs() {
+  try { localStorage.removeItem(KEY) } catch { /* ignore */ }
+  applyPrefs({ ...DEFAULT_PREFS })
+}
+
 // ── Application ──────────────────────────────────────────────
 export function resolveMode(mode: ThemeMode): 'light' | 'dark' {
   if (mode !== 'system') return mode

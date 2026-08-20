@@ -2,7 +2,6 @@ import { useNavigate } from 'react-router-dom'
 import { useApp, experienceOf, logout } from '../lib/app'
 import { can, professionalFeaturesUnlocked, type Permission } from '../lib/rbac'
 import { Card, Icon } from './ui'
-import { store } from '../lib/store'
 
 const WATCHED: Permission[] = [
   'health:read:own',
@@ -98,7 +97,9 @@ export default function SidePanel() {
           <button className="chip" style={{ padding: '7px 10px', fontSize: 11 }}
             onClick={() => { logout(); nav('/login') }}>Sign out</button>
           <button className="chip" style={{ padding: '7px 10px', fontSize: 11 }}
-            onClick={() => { store.reset(); nav('/onboarding') }}>Reset data</button>
+            onClick={() => nav('/reset?keep=theme')}>Reset data</button>
+          <button className="chip" style={{ padding: '7px 10px', fontSize: 11 }}
+            onClick={() => nav('/reset')}>Reset all</button>
         </div>
       </Card>
 
