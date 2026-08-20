@@ -83,6 +83,12 @@ function Root() {
   return null
 }
 
+/** Breathing moved, and its home differs by persona. */
+function BreathingRedirect() {
+  const s = useApp()
+  return <Navigate to={experienceOf(s) === 'PATIENT' ? '/app/tests/breathing' : '/app/train/breathing'} replace />
+}
+
 function Bare({ children }: { children: React.ReactNode }) {
   return <div className="stage">{children}<SidePanel /></div>
 }
@@ -119,6 +125,7 @@ export default function App() {
           <Route path="/app/tests" element={<Tests />} />
           <Route path="/app/tests/labs" element={<LabList />} />
           <Route path="/app/tests/labs/:panelId" element={<LabDetail />} />
+          <Route path="/app/tests/breathing" element={<Breathing />} />
           <Route path="/app/tests/trends" element={<Trends />} />
           <Route path="/app/tests/analyses" element={<PreviousAnalyses />} />
           <Route path="/app/tests/monitoring" element={<Monitoring />} />
@@ -127,7 +134,7 @@ export default function App() {
           {/* Legacy /app/health/* deep links keep working */}
           <Route path="/app/health" element={<Navigate to="/app/tests" replace />} />
           <Route path="/app/health/labs" element={<Navigate to="/app/tests/labs" replace />} />
-          <Route path="/app/health/breathing" element={<Navigate to="/app/train/breathing" replace />} />
+          <Route path="/app/health/breathing" element={<BreathingRedirect />} />
           <Route path="/app/health/trends" element={<Navigate to="/app/tests/trends" replace />} />
           <Route path="/app/health/analyses" element={<Navigate to="/app/tests/analyses" replace />} />
           <Route path="/app/health/monitoring" element={<Navigate to="/app/tests/monitoring" replace />} />

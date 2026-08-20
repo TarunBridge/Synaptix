@@ -277,6 +277,27 @@ export function changeExperience(next: ExperienceProfile) {
   audit('EXPERIENCE_CHANGED', 'SUCCESS', next)
 }
 
+/**
+ * Changes the pseudonymous leaderboard handle.
+ *
+ * Lives in the training domain only — it is never written to, or read from,
+ * the health vault. The audit entry records that a change happened and
+ * whether the user moved away from a pseudonym, not the value itself.
+ */
+export function setTrainingHandle(handle: string) {
+  const next = handle.trim()
+  store.set((s) => ({
+    ...s,
+    training: {
+      ...s.training,
+      identity: s.training.identity ? { ...s.training.identity, handle: next } : null,
+    },
+  }))
+  const pseudonymous = /^Trainee_\d{4}$/.test(next)
+  audit('ROLE_CHANGED', 'SUCCESS',
+    `leaderboard display name updated (${pseudonymous ? 'pseudonymous' : 'self-identified'})`)
+}
+
 export function acknowledgeNotification(id: string) {
   store.set((s) => ({
     ...s,

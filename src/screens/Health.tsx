@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Bar, Button, Card, Icon, timeAgo, fmtDate, FillIn } from '../components/ui'
 import { NavBar } from '../components/shell'
-import { useApp } from '../lib/app'
+import { experienceOf, useApp } from '../lib/app'
 import { audit } from '../lib/store'
 import { outOfRange, panelSummary } from './PatientHome'
 import type { Analyte } from '../lib/types'
@@ -14,9 +14,21 @@ export default function Tests() {
   const nav = useNavigate()
   const s = useApp()
   const flaggedCount = s.health.labs.reduce((n, p) => n + panelSummary(p).flagged.length, 0)
+  const isPatient = experienceOf(s) === 'PATIENT'
 
   const sections: { icon: keyof typeof Icon; title: string; sub: string; to: string; badge?: string }[] = [
     { icon: 'lab', title: 'Lab results', sub: `${s.health.labs.length} panels · ${flaggedCount} worth discussing`, to: '/app/tests/labs' },
+    // Breathing lives under Train for medical trainees, who have that tab.
+    // Patients have no Train tab, so for them it belongs here with their
+    // other measurements rather than being unreachable from the nav.
+    ...(isPatient
+      ? [{
+          icon: 'lung' as const,
+          title: 'Breathing',
+          sub: `${s.health.breathing.length} recordings · last ${s.health.breathing[0] ? timeAgo(s.health.breathing[0].recordedAt) : '—'}`,
+          to: '/app/tests/breathing',
+        }]
+      : []),
     { icon: 'trend', title: 'Result trends', sub: 'How things have moved over time', to: '/app/tests/trends' },
     { icon: 'history', title: 'Previous analyses', sub: `${s.health.symptoms.length} check-ins reviewed`, to: '/app/tests/analyses' },
     { icon: 'bell', title: 'Recommended monitoring', sub: 'What to keep an eye on', to: '/app/tests/monitoring' },

@@ -1,9 +1,12 @@
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button, Card, Icon, timeAgo, FillIn } from '../components/ui'
+import { Button, Card, Field, Icon, Sheet, timeAgo, FillIn } from '../components/ui'
 import { NavBar } from '../components/shell'
-import { useApp } from '../lib/app'
+import { setTrainingHandle, useApp } from '../lib/app'
 import { professionalFeaturesUnlocked } from '../lib/rbac'
-import { EXERCISES, leaderboard, rankOf } from '../lib/training'
+import {
+  EXERCISES, HANDLE_MAX, generateHandle, leaderboard, rankOf, validateHandle,
+} from '../lib/training'
 import { audit } from '../lib/store'
 import { VerificationBanner } from './MedicalHome'
 
@@ -160,17 +163,7 @@ export function Leaderboard() {
           ))}
         </Card>
 
-        <Card>
-          <div className="eyebrow" style={{ marginBottom: 10 }}>Your display name</div>
-          <div className="row between">
-            <span className="mono small">{ti?.handle}</span>
-            <Button size="sm" variant="ghost">Change</Button>
-          </div>
-          <p className="tiny faint mt-12">
-            Pseudonymous by default. You may opt into showing your name; you can never be
-            required to.
-          </p>
-        </Card>
+        <DisplayNameCard handle={ti?.handle ?? ''} />
 
         <FillIn>
           <strong>To fill in:</strong> display-name moderation rules and whether opting
@@ -178,5 +171,105 @@ export function Leaderboard() {
         </FillIn>
       </div>
     </div>
+  )
+}
+
+
+// ── Display name ─────────────────────────────────────────────
+// The one place a user can put something identifying on a public board,
+// so the sheet states the consequence plainly before they commit.
+function DisplayNameCard({ handle }: { handle: string }) {
+  const [open, setOpen] = useState(false)
+  const [value, setValue] = useState(handle)
+  const [touched, setTouched] = useState(false)
+
+  const error = touched ? validateHandle(value) : null
+  const unchanged = value.trim() === handle
+  const pseudonymous = /^Trainee_\d{4}$/.test(value.trim())
+
+  const start = () => { setValue(handle); setTouched(false); setOpen(true) }
+
+  const save = () => {
+    setTouched(true)
+    if (validateHandle(value)) return
+    setTrainingHandle(value)
+    setOpen(false)
+  }
+
+  return (
+    <>
+      <Card>
+        <div className="eyebrow" style={{ marginBottom: 10 }}>Your display name</div>
+        <div className="row between gap-12">
+          <span className="mono small grow" style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            {handle}
+          </span>
+          <Button size="sm" variant="ghost" onClick={start}>Change</Button>
+        </div>
+        <p className="tiny faint mt-12">
+          Pseudonymous by default. You may opt into showing your name; you can never be
+          required to.
+        </p>
+      </Card>
+
+      {open && (
+        <Sheet onClose={() => setOpen(false)} title="Display name">
+          <p className="small dim">
+            This is what your cohort sees on the leaderboard. Nothing from your health
+            record is ever shown alongside it.
+          </p>
+
+          <div className="mt-24">
+            <Field label="Display name" hint={`${value.trim().length}/${HANDLE_MAX} characters`}>
+              <input
+                className="input"
+                value={value}
+                maxLength={HANDLE_MAX + 6}
+                autoFocus
+                onChange={(e) => { setValue(e.target.value); setTouched(true) }}
+                onKeyDown={(e) => e.key === 'Enter' && save()}
+              />
+            </Field>
+          </div>
+
+          {error && (
+            <div className="tiny mt-8" style={{ color: 'var(--urgent)' }}>{error}</div>
+          )}
+
+          {!error && !pseudonymous && value.trim().length >= 3 && (
+            <Card className="card--quiet mt-16">
+              <div className="row gap-10">
+                <Icon.info width={16} height={16} style={{ color: 'var(--watch)', flex: 'none', marginTop: 1 }} />
+                <p className="tiny" style={{ color: 'var(--text-dim)' }}>
+                  <strong>This name is visible to your whole cohort.</strong> Using your real
+                  name is entirely optional and can be undone at any time.
+                </p>
+              </div>
+            </Card>
+          )}
+
+          <div className="mt-16">
+            <button
+              className="btn btn--quiet btn--sm"
+              onClick={() => { setValue(generateHandle()); setTouched(true) }}
+            >
+              Generate a new pseudonym
+            </button>
+          </div>
+
+          <div className="stack gap-10 mt-24">
+            <Button disabled={!!error || unchanged || value.trim().length < 3} onClick={save}>
+              Save display name
+            </Button>
+            <Button variant="quiet" onClick={() => setOpen(false)}>Cancel</Button>
+          </div>
+
+          <FillIn>
+            <strong>To fill in:</strong> profanity and impersonation moderation, and whether
+            opting into a real name needs institution consent.
+          </FillIn>
+        </Sheet>
+      )}
+    </>
   )
 }

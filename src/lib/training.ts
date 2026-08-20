@@ -264,6 +264,40 @@ const COHORT: { handle: string; edgeScore: number }[] = [
   { handle: 'Trainee_6663', edgeScore: 791 },
 ]
 
+/** Names already in use in the cohort — a collision would break "isYou" matching. */
+export function cohortHandles(): string[] {
+  return COHORT.map((c) => c.handle)
+}
+
+/** Fresh pseudonymous handle, from a CSPRNG. Never derived from the legal name. */
+export function generateHandle(): string {
+  const a = new Uint16Array(1)
+  crypto.getRandomValues(a)
+  return `Trainee_${(a[0] % 9000) + 1000}`
+}
+
+export const HANDLE_MIN = 3
+export const HANDLE_MAX = 24
+
+/**
+ * Display names are published to the cohort leaderboard, so this is the last
+ * gate before a user can put something identifying on a public board. It
+ * blocks the two shapes people paste by accident — contact details — and
+ * rejects collisions with an existing cohort entry.
+ */
+export function validateHandle(raw: string): string | null {
+  const v = raw.trim()
+  if (v.length < HANDLE_MIN) return `At least ${HANDLE_MIN} characters.`
+  if (v.length > HANDLE_MAX) return `No more than ${HANDLE_MAX} characters.`
+  if (!/^[\p{L}\p{N} .'_-]+$/u.test(v)) return 'Letters, numbers, spaces, and . _ - only.'
+  if (/\s{2,}/.test(v)) return 'Only single spaces.'
+  if (/@/.test(v) || /\.(com|org|net|za|ac)\b/i.test(v)) return 'This looks like an email address.'
+  if (/\d[\d\s-]{7,}/.test(v)) return 'This looks like a phone number.'
+  if (cohortHandles().some((h) => h.toLowerCase() === v.toLowerCase()))
+    return 'Someone in your cohort already uses that name.'
+  return null
+}
+
 export function leaderboard(you: { handle: string; edgeScore: number }): LeaderboardRow[] {
   const all = [...COHORT, { handle: you.handle, edgeScore: you.edgeScore }]
     .sort((a, b) => b.edgeScore - a.edgeScore)
