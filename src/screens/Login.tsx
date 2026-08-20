@@ -4,7 +4,8 @@ import { Button, Card, Field, Icon, FillIn } from '../components/ui'
 import { PhoneShell } from '../components/shell'
 import { OtpStep } from './Onboarding'
 import { Wordmark } from './Splash'
-import { checkPassword, completeLogin, useApp } from '../lib/app'
+import { checkPassword, completeLogin, resetPasswordAfterRecovery, useApp } from '../lib/app'
+import { scorePassword } from '../lib/crypto'
 import { audit } from '../lib/store'
 
 export default function Login() {
@@ -73,6 +74,21 @@ export default function Login() {
                 {busy ? 'Checking…' : 'Continue'}
               </Button>
               <Button variant="quiet" onClick={() => nav('/recover')}>Trouble signing in?</Button>
+
+              {/* Prototype escape hatch. Without this, forgetting the password
+                  during testing locks you out with no way back — reset lives
+                  behind auth. Remove alongside the /reset route. */}
+              <Card className="card--quiet">
+                <div className="row between gap-12">
+                  <div className="grow">
+                    <div className="tiny strong">Testing this prototype?</div>
+                    <div className="tiny faint mt-4">
+                      Clear the demo account and start over from onboarding.
+                    </div>
+                  </div>
+                  <Button size="sm" variant="ghost" onClick={() => nav('/reset')}>Reset</Button>
+                </div>
+              </Card>
             </div>
           )}
 
@@ -126,6 +142,10 @@ export function Recovery() {
   const nav = useNavigate()
   const s = useApp()
   const [i, setI] = useState(0)
+  const [pw, setPw] = useState('')
+  const [show, setShow] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const strength = scorePassword(pw)
   const isPro = (s.identity?.role ?? 'PATIENT') !== 'PATIENT'
 
   const stages = [
@@ -162,12 +182,59 @@ export function Recovery() {
               </div>
             ))}
           </div>
-          {i < stages.length - 1
-            ? <Button onClick={() => setI(i + 1)}>Continue</Button>
-            : <Button onClick={() => nav('/login')}>Back to sign in</Button>}
+          {i < stages.length - 1 ? (
+            <Button onClick={() => setI(i + 1)}>Continue</Button>
+          ) : (
+            <div className="stack gap-16">
+              <div>
+                <div className="eyebrow">Set a new password</div>
+                <p className="tiny faint mt-4">
+                  Signs out every device, including this one.
+                </p>
+              </div>
+
+              <Field label="New password">
+                <div style={{ position: 'relative' }}>
+                  <input className="input" type={show ? 'text' : 'password'} value={pw}
+                    autoComplete="new-password" style={{ paddingRight: 62 }}
+                    onChange={(e) => setPw(e.target.value)} />
+                  <button className="btn btn--quiet btn--sm" style={{ position: 'absolute', right: 6, top: 6 }}
+                    onClick={() => setShow((v) => !v)}>{show ? 'Hide' : 'Show'}</button>
+                </div>
+              </Field>
+
+              {pw && (
+                <div className="stack gap-8">
+                  <div className="row between">
+                    <span className="tiny faint">Strength</span>
+                    <span className="tiny strong" style={{
+                      color: strength.score >= 3 ? 'var(--good)' : strength.score >= 2 ? 'var(--watch)' : 'var(--urgent)',
+                    }}>{strength.label}</span>
+                  </div>
+                  <div className="blocks">{[0, 1, 2, 3].map((n) => <span key={n} data-on={n < strength.score} />)}</div>
+                  {strength.failures.map((f) => <div key={f} className="tiny faint">· {f}</div>)}
+                </div>
+              )}
+
+              <Button
+                disabled={strength.score < 3 || busy}
+                onClick={async () => {
+                  setBusy(true)
+                  await resetPasswordAfterRecovery(pw)
+                  setBusy(false)
+                  nav('/login', { replace: true })
+                }}
+              >
+                {busy ? 'Updating…' : 'Set password and sign in'}
+              </Button>
+              <Button variant="quiet" onClick={() => nav('/login')}>Cancel</Button>
+            </div>
+          )}
           <FillIn>
             <strong>To fill in:</strong> the recovery SLA, who staffs the manual security
             review, and the fraud thresholds that force a recovery attempt into review.
+            The steps above are illustrative — in production none of them may be skipped
+            before the password is reset.
           </FillIn>
         </div>
       </div></div>

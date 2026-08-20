@@ -343,6 +343,32 @@ export async function changePassword(
   return { ok: true }
 }
 
+/**
+ * Completes account recovery by setting a new password without knowing the
+ * old one. Every session is revoked.
+ *
+ * In production this must sit behind the identity checks shown in the
+ * recovery timeline — it is reachable here only after that sequence, and the
+ * prototype has no server to enforce it.
+ */
+export async function resetPasswordAfterRecovery(nextPassword: string): Promise<void> {
+  const salt = randomSalt()
+  const passwordHash = await hashPassword(nextPassword, salt)
+  store.set((s) => ({
+    ...s,
+    auth: s.auth ? { ...s.auth, passwordHash, passwordSalt: salt } : null,
+    authenticated: false,
+    sessions: s.sessions.map((x) => ({ ...x, revoked: true, current: false })),
+  }))
+  audit('PASSWORD_RESET')
+  audit('ALL_SESSIONS_REVOKED', 'SUCCESS', 'after recovery')
+  notify({
+    kind: 'PASSWORD',
+    title: 'Your password was reset',
+    body: 'If this was not you, contact support immediately. All devices have been signed out.',
+  })
+}
+
 export function acknowledgeNotification(id: string) {
   store.set((s) => ({
     ...s,
