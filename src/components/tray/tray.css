@@ -256,16 +256,17 @@
 }
 .tray-pip--button { top: 8px; right: 8px; box-shadow: 0 0 0 2px var(--silver-mid); }
 
-/* ── Scalpel on the right lip ──────────────────────────────
-   Java: translationX 130dp → 22dp, rotation 26° → -14°,
-         Overshoot(1.1f), 460ms, 300ms delay */
+/* ── Scalpel resting on the bottom-right corner ────────────
+   Handle inside the basin, blade running out over the rim and past the
+   corner, as in the reference. The photograph is handle-left / blade-right,
+   so a positive rotation drops the blade toward the corner. */
 .tray-scalpel {
   position: absolute;
   z-index: 4;
-  right: -30px;
-  bottom: -20px;
+  right: -42px;
+  bottom: -30px;
   pointer-events: none;
-  transform-origin: 78% 50%;
+  transform-origin: 30% 50%;
   transition:
     transform 460ms cubic-bezier(0.34, 1.56, 0.64, 1) 300ms,
     opacity 460ms ease 300ms;
@@ -273,11 +274,11 @@
 
 .tray-root[data-open='true'] .tray-scalpel {
   opacity: 1;
-  transform: translateX(0) rotate(-17deg);
+  transform: translate(0, 0) rotate(21deg);
 }
 .tray-root[data-open='false'] .tray-scalpel {
   opacity: 0;
-  transform: translateX(120px) rotate(6deg);
+  transform: translate(70px, 26px) rotate(34deg);
   transition: transform 180ms ease, opacity 180ms ease;
 }
 
@@ -321,5 +322,5 @@ html[data-contrast='high'] .tray-item__icon { opacity: 0.85; }
 html[data-contrast='high'] .tray-container { outline: 2px solid var(--engrave-dark); }
 
 /* Text scaling reaches the tray too. */
-.tray-item__label { font-size: calc(9px * var(--font-scale, 1)); }
+.tray-item__label { font-size: calc(8.5px * var(--font-scale, 1)); }
 .tray-container { height: calc(var(--tray-height) * var(--font-scale, 1)); }

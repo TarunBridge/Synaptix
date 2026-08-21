@@ -166,6 +166,21 @@ export async function initNativeShell() {
 export function registerServiceWorker() {
   if (isNative()) return                 // native shell serves its own assets
   if (!('serviceWorker' in navigator)) return
+
+  // NEVER register during development. Preview environments are served over
+  // HTTPS, so the worker installs happily and then serves its cached shell —
+  // which makes source edits look like they had no effect. Any worker left
+  // behind by a previous production build is torn down here too, along with
+  // its caches, so a dev session always reflects the running source.
+  if (import.meta.env.DEV) {
+    void navigator.serviceWorker.getRegistrations?.()
+      .then((rs) => Promise.all(rs.map((r) => r.unregister())))
+      .then(() => caches?.keys?.())
+      .then((keys) => Promise.all((keys ?? []).map((k) => caches.delete(k))))
+      .catch(() => {})
+    return
+  }
+
   if (location.protocol !== 'https:' && location.hostname !== 'localhost') return
   window.addEventListener('load', () => {
     navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {})
