@@ -55,7 +55,6 @@ export default function Account() {
             {id.avatar
               ? <img src={id.avatar} alt="" />
               : <span className="avatar__initials">{initials(id.legalName)}</span>}
-            <span className="avatar__edit"><Icon.spark width={13} height={13} /></span>
           </button>
 
           <input

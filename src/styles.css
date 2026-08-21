@@ -874,17 +874,6 @@ html[data-contrast='high'] .analyte__marker {
 .avatar--lg .avatar__initials { font-size: 38px; }
 .avatar--lg:active { transform: scale(.98); }
 
-.avatar__edit {
-  position: absolute;
-  right: 0; bottom: 0;
-  width: 30px; height: 30px;
-  border-radius: 12px 0 32px 0;
-  background: var(--accent);
-  color: var(--accent-ink);
-  display: grid;
-  place-items: center;
-  padding: 4px 0 0 4px;
-}
 
 
 /* ═══════════════════════════════════════════════════════════

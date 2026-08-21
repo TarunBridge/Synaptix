@@ -265,7 +265,6 @@ function IdentityStep({ draft, set, onNext }: StepProps) {
             : draft.legalName.trim()
               ? <span className="avatar__initials">{initials(draft.legalName)}</span>
               : <Icon.profile width={30} height={30} style={{ color: 'var(--accent)' }} />}
-          <span className="avatar__edit"><Icon.spark width={12} height={12} /></span>
         </button>
 
         <input
