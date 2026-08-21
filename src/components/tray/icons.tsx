@@ -18,11 +18,13 @@ interface P { size?: number; className?: string }
 
 // Imported rather than referenced by path: Vite fingerprints each file, so a
 // re-processed image can never be served from a stale browser cache.
-import clipboardSrc from '../../assets/instruments/clipboard.png'
-import scissorsSrc from '../../assets/instruments/scissors.png'
-import testtubeSrc from '../../assets/instruments/testtube.png'
-import stethoscopeSrc from '../../assets/instruments/stethoscope.png'
-import scalpelSrc from '../../assets/instruments/scalpel.png'
+import {
+  clipboard as clipboardSrc,
+  scissors as scissorsSrc,
+  testtube as testtubeSrc,
+  stethoscope as stethoscopeSrc,
+  scalpel as scalpelSrc,
+} from '../../assets/instruments'
 
 /** A photographed instrument lying in the tray. */
 function PhotoIcon({ src, alt, size = 30, className, scale = 1 }: {

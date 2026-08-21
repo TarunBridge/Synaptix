@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { GreenCross, Scalpel, TRAY_ICONS, type TrayIconName } from './icons'
+import { bowl as bowlSrc, tray as traySrc } from '../../assets/instruments'
 import './tray.css'
 
 export interface TrayTab {
@@ -122,7 +123,16 @@ export default function SurgicalTray({ tabs, alertOnProfile }: Props) {
   }
 
   return (
-    <div className="tray-root" data-open={open}>
+    <div
+      className="tray-root"
+      data-open={open}
+      style={{
+        // Hashed filenames cannot be written into a stylesheet, so the two
+        // photographic backgrounds are handed to CSS as custom properties.
+        ['--tray-img' as string]: `url(${traySrc})`,
+        ['--bowl-img' as string]: `url(${bowlSrc})`,
+      } as React.CSSProperties}
+    >
       {/* Scrim — Java: alpha 0.32, 280ms in / 220ms out */}
       <div
         className="tray-scrim"
