@@ -179,7 +179,7 @@ export default function SurgicalTray({ tabs, alertOnProfile }: Props) {
 
         {/* Scalpel resting on the tray's right lip */}
         <span className="tray-scalpel" aria-hidden>
-          <Scalpel width={72} />
+          <Scalpel width={118} />
         </span>
       </div>
     </div>
