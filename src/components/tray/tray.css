@@ -65,6 +65,7 @@
   border-radius: 50%;
   cursor: pointer;
   isolation: isolate;
+  z-index: 5;
 
   /* A real stainless bowl, photographed from above. */
   background: var(--bowl-img) center / 100% 100% no-repeat;
@@ -72,16 +73,21 @@
   display: grid;
   place-items: center;
 
+  /* Returns after the tray has folded most of the way back in. */
   transition:
-    transform 380ms cubic-bezier(0.34, 1.7, 0.64, 1) 120ms,
-    opacity 380ms ease 120ms;
+    transform 420ms cubic-bezier(0.34, 1.72, 0.64, 1) 150ms,
+    opacity 260ms ease 150ms;
 }
 
+/* Opening: the bowl flares outward and dissolves as the tray unfolds from
+   inside it, rather than shrinking away independently. */
 .tray-button[data-hidden='true'] {
-  transform: scale(0.55);
+  transform: scale(1.22);
   opacity: 0;
   pointer-events: none;
-  transition: transform 200ms ease, opacity 200ms ease;
+  transition:
+    transform 260ms cubic-bezier(0.32, 0, 0.67, 0) ,
+    opacity 190ms ease 40ms;
 }
 
 /* The cross rests in the bowl. The dish is the photograph, so this layer
@@ -116,11 +122,8 @@
   background: none;
   border: 0;
   box-shadow: none;
-  transition: opacity 380ms ease, transform 380ms ease;
-  transform-origin: 50% 50%;
-}
-.tray-root[data-open='false'] .tray-container {
-  transition: opacity 240ms ease, transform 240ms ease;
+  /* clip-path is driven per-frame by the spring; only opacity eases here. */
+  transition: opacity 140ms ease;
 }
 
 /**
@@ -269,14 +272,14 @@
 .tray-scalpel {
   position: absolute;
   z-index: 4;
-  right: -34px;
-  bottom: 24px;
+  right: calc(var(--tray-inset) - 34px);
+  bottom: calc(var(--tray-bottom) + 24px + env(safe-area-inset-bottom, 0px));
   pointer-events: none;
   transform-origin: 50% 50%;
   filter: drop-shadow(1px 3px 3.5px rgba(20, 19, 17, 0.55));
   transition:
-    transform 460ms cubic-bezier(0.34, 1.56, 0.64, 1) 300ms,
-    opacity 460ms ease 300ms;
+    transform 430ms cubic-bezier(0.34, 1.56, 0.64, 1) 260ms,
+    opacity 300ms ease 260ms;
 }
 
 .tray-root[data-open='true'] .tray-scalpel {
@@ -287,8 +290,8 @@
    sideways, so it reads as being lifted off the tray. */
 .tray-root[data-open='false'] .tray-scalpel {
   opacity: 0;
-  transform: translate(46px, -38px) rotate(-52deg);
-  transition: transform 180ms ease, opacity 180ms ease;
+  transform: translate(40px, 26px) rotate(-8deg) scale(0.55);
+  transition: transform 200ms ease, opacity 150ms ease;
 }
 
 /* Content must clear the floating button. */

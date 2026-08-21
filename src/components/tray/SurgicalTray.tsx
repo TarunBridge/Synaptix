@@ -30,8 +30,9 @@ interface Props {
    ──────────────────────────────────────────────────────────── */
 const STIFFNESS_LOW = 200
 const DAMPING_RATIO = 0.68
-const REST_DELTA = 0.35
-const REST_SPEED = 0.6
+// Thresholds for a normalised 0..1 value rather than pixels.
+const REST_DELTA = 0.0015
+const REST_SPEED = 0.008
 
 function useSpring(target: number, enabled: boolean) {
   const [value, setValue] = useState(target)
@@ -73,9 +74,26 @@ function useSpring(target: number, enabled: boolean) {
 
 /* ──────────────────────────────────────────────────────────── */
 
-const TRAY_H = 92          // view_surgical_tray.xml — tray height 92dp
-const OFFSCREEN = TRAY_H + 90   // Java: trayContainer.getHeight() + 90 * dp
-const CLOSE_BEAT = 220     // Java: postDelayed(..., 220) before stowing
+const BOWL = 64            // tray button diameter; matches --tray-button
+const TRAY_R = 42          // tray corner radius; matches the CSS
+const CLOSE_BEAT = 220     // brief beat so the pressed state reads before stowing
+
+/**
+ * The tray is revealed out of the bowl rather than slid up from off-screen.
+ *
+ * Both sit on the same bottom edge and share a horizontal centre, so a clip
+ * that starts as the bowl's exact footprint and opens outwards reads as the
+ * tray unfolding from inside the dish. Clipping rather than scaling matters:
+ * scaling would squash the photograph and the instruments on the way out,
+ * whereas a clip reveals them already at their final size.
+ */
+function revealClip(t: number): string {
+  const k = 1 - t
+  const top = `calc((100% - ${BOWL}px) * ${k})`
+  const side = `calc((50% - ${BOWL / 2}px) * ${k})`
+  const radius = `${BOWL / 2 + (TRAY_R - BOWL / 2) * t}px`
+  return `inset(${top} ${side} 0px ${side} round ${radius})`
+}
 
 export default function SurgicalTray({ tabs, alertOnProfile }: Props) {
   const nav = useNavigate()
@@ -86,7 +104,9 @@ export default function SurgicalTray({ tabs, alertOnProfile }: Props) {
   const [springOn, setSpringOn] = useState(false)
   const closeTimer = useRef<number | undefined>(undefined)
 
-  const y = useSpring(open ? 0 : OFFSCREEN, springOn)
+  // 0 = fully inside the bowl, 1 = fully open. Damping 0.68 overshoots
+  // slightly past 1, which is the pop.
+  const t = useSpring(open ? 1 : 0, springOn)
 
   const activeIndex = tabs.findIndex((t) => pathname.startsWith(t.path))
 
@@ -158,8 +178,9 @@ export default function SurgicalTray({ tabs, alertOnProfile }: Props) {
       <div
         className="tray-container"
         style={{
-          transform: `translateY(${y}px) scaleX(${open ? 1 : 0.7}) scaleY(${open ? 1 : 0.85})`,
-          opacity: open ? 1 : 0,
+          clipPath: revealClip(t),
+          WebkitClipPath: revealClip(t),
+          opacity: mounted ? 1 : 0,
           visibility: mounted ? 'visible' : 'hidden',
         }}
         role="tablist"
@@ -187,11 +208,13 @@ export default function SurgicalTray({ tabs, alertOnProfile }: Props) {
           )
         })}
 
-        {/* Scalpel resting on the tray's right lip */}
-        <span className="tray-scalpel" aria-hidden>
-          <Scalpel width={126} />
-        </span>
       </div>
+
+      {/* Sibling of the tray, not a child: the reveal clip would otherwise
+          cut off the part that overhangs the rim. */}
+      <span className="tray-scalpel" aria-hidden>
+        <Scalpel width={126} />
+      </span>
     </div>
   )
 }
