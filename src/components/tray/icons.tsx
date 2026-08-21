@@ -1,14 +1,13 @@
 /**
- * Instrument icons — photographic-metal style, matching the reference tray.
+ * Instrument icons.
  *
- * v2 drew these as engraved outlines. The reference renders them as solid
- * steel instruments lying in the tray, so these are filled shapes with a
- * value ramp across each form, a dark contact edge and a cast shadow. An
- * outline reads as a diagram; a filled shape with a highlight and a shadow
- * reads as an object sitting on a surface.
+ * Where a photograph was supplied it is used directly — clipboard, forceps and
+ * test tube are real objects cut out of their backgrounds by
+ * scripts/process-instruments.mjs. No amount of SVG gradient work matches a
+ * photograph of polished steel, so nothing tries to.
  *
- * Each icon carries its own <defs> with namespaced ids, so several can be
- * mounted on one page without gradient collisions.
+ * The remaining slots are still drawn, and are marked below. Supplying photos
+ * for those two is all that is needed to finish the set.
  */
 
 export type TrayIconName =
@@ -16,6 +15,40 @@ export type TrayIconName =
   | 'breath' | 'gauge' | 'person'
 
 interface P { size?: number; className?: string }
+
+const ASSET = (name: string) => `${import.meta.env.BASE_URL}instruments/${name}`
+
+/** A photographed instrument lying in the tray. */
+function PhotoIcon({ src, alt, size = 30, className, scale = 1 }: {
+  src: string; alt: string; size?: number; className?: string; scale?: number
+}) {
+  return (
+    <img
+      src={ASSET(src)}
+      alt={alt}
+      className={className}
+      width={size * scale}
+      height={size * scale}
+      style={{
+        width: size * scale,
+        height: size * scale,
+        objectFit: 'contain',
+        display: 'block',
+        // Contact shadow so the object sits in the basin rather than floating.
+        filter: 'drop-shadow(0 1.5px 1.5px rgba(30,29,27,0.38))',
+      }}
+      draggable={false}
+    />
+  )
+}
+
+export const Clipboard = (p: P) => <PhotoIcon src="clipboard.png" alt="" {...p} />
+export const Scissors = (p: P) => <PhotoIcon src="scissors.png" alt="" {...p} scale={1.06} />
+export const TestTube = (p: P) => <PhotoIcon src="testtube.png" alt="" {...p} scale={1.04} />
+
+/** Legacy key from the original kit — no tab uses it; kept so the registry
+ *  stays exhaustive. Points at the test tube. */
+export const Medicine = TestTube
 
 const V = { xmlns: 'http://www.w3.org/2000/svg', viewBox: '0 0 24 24' }
 
@@ -50,70 +83,7 @@ function SteelDefs({ id }: { id: string }) {
 
 const EDGE = '#33322F'
 
-/* ── Scissors ───────────────────────────────────────────────  */
-export const Scissors = ({ size = 30, className }: P) => (
-  <svg {...V} width={size} height={size} className={className}>
-    <SteelDefs id="ic-sc" />
-    <g filter="url(#ic-sc-cast)" stroke={EDGE} strokeWidth={0.55} strokeLinejoin="round">
-      <path fill="url(#ic-sc-steel)" d="M11.5,11.6 L7.5,2.9 Q7.3,2.3 7.9,2.2 Q8.6,2.1 8.9,2.7 L12.6,10.7 Z" />
-      <path fill="url(#ic-sc-steel)" d="M12.5,11.6 L16.5,2.9 Q16.7,2.3 16.1,2.2 Q15.4,2.1 15.1,2.7 L11.4,10.7 Z" />
-      <path fill="url(#ic-sc-dark)" d="M11.1,12.6 L9.9,15.9 L8.7,15.5 L10.2,12.1 Z" />
-      <path fill="url(#ic-sc-dark)" d="M12.9,12.6 L14.1,15.9 L15.3,15.5 L13.8,12.1 Z" />
-      <path fill="none" stroke={EDGE} strokeWidth={1.6} d="M8.6,18.6 m-2.4,-0.2 a2.4,2.3 0 1,1 4.8,0.4 a2.4,2.3 0 1,1 -4.8,-0.4" />
-      <path fill="none" stroke={EDGE} strokeWidth={1.6} d="M15.4,18.6 m-2.4,0.2 a2.4,2.3 0 1,0 4.8,-0.4 a2.4,2.3 0 1,0 -4.8,0.4" />
-      <path fill="url(#ic-sc-dark)" d="M12,11.9 m-1.3,0 a1.3,1.3 0 1,1 2.6,0 a1.3,1.3 0 1,1 -2.6,0" />
-    </g>
-    <path fill="#FFFFFF" opacity="0.7" d="M8.5,3.6 L11.4,9.9 L10.8,10.1 L7.9,3.8 Z" />
-    <path fill="#FFFFFF" opacity="0.7" d="M15.5,3.6 L12.6,9.9 L13.2,10.1 L16.1,3.8 Z" />
-  </svg>
-)
-
-/* ── Test tube ──────────────────────────────────────────────  */
-export const TestTube = ({ size = 30, className }: P) => (
-  <svg {...V} width={size} height={size} className={className}>
-    <SteelDefs id="ic-tt" />
-    <g filter="url(#ic-tt-cast)">
-      <path fill="url(#ic-tt-glass)" stroke={EDGE} strokeWidth={0.75} strokeLinejoin="round"
-        d="M9.3,4.6 L9.3,17 A2.7,2.7 0 0,0 14.7,17 L14.7,4.6 Z" />
-      <path fill="var(--surgical-green)" opacity="0.9"
-        d="M9.3,12.3 Q12,11.3 14.7,12.3 L14.7,17 A2.7,2.7 0 0,1 9.3,17 Z" />
-      <path fill="url(#ic-tt-steel)" stroke={EDGE} strokeWidth={0.7} strokeLinejoin="round"
-        d="M8,3.5 L16,3.5 Q16.4,3.5 16.4,4.05 Q16.4,4.6 16,4.6 L8,4.6 Q7.6,4.6 7.6,4.05 Q7.6,3.5 8,3.5 Z" />
-    </g>
-    <path fill="none" stroke={EDGE} strokeWidth={0.5} opacity="0.75"
-      d="M9.3,7.6 L10.9,7.6 M9.3,9.6 L10.4,9.6 M9.3,14.4 L10.4,14.4" />
-    <path fill="#FFFFFF" opacity="0.85" d="M10.3,5.6 L11,5.6 L11,16.4 Q10.3,16 10.3,15.2 Z" />
-  </svg>
-)
-
-/** Kept in the registry for compatibility. */
-export const Medicine = ({ size = 30, className }: P) => (
-  <svg {...V} width={size} height={size} className={className}>
-    <SteelDefs id="ic-md" />
-    <g filter="url(#ic-md-cast)" stroke={EDGE} strokeWidth={0.6} strokeLinejoin="round">
-      <path fill="url(#ic-md-steel)" d="M7.2,8.4 Q7.2,7 8.6,7 L15.4,7 Q16.8,7 16.8,8.4 L16.8,18.6 Q16.8,20 15.4,20 L8.6,20 Q7.2,20 7.2,18.6 Z" />
-      <path fill="url(#ic-md-dark)" d="M8.6,3.9 L15.4,3.9 L15.4,7 L8.6,7 Z" />
-    </g>
-    <path fill="var(--surgical-green)" d="M11.1,10.9 L12.9,10.9 L12.9,12.8 L14.8,12.8 L14.8,14.6 L12.9,14.6 L12.9,16.5 L11.1,16.5 L11.1,14.6 L9.2,14.6 L9.2,12.8 L11.1,12.8 Z" />
-  </svg>
-)
-
-/* ── Clipboard ──────────────────────────────────────────────  */
-export const Clipboard = ({ size = 30, className }: P) => (
-  <svg {...V} width={size} height={size} className={className}>
-    <SteelDefs id="ic-cb" />
-    <g filter="url(#ic-cb-cast)" stroke={EDGE} strokeWidth={0.6} strokeLinejoin="round">
-      <path fill="url(#ic-cb-dark)" d="M6.4,6.6 Q6.4,5.2 7.8,5.2 L16.2,5.2 Q17.6,5.2 17.6,6.6 L17.6,20.2 Q17.6,21.6 16.2,21.6 L7.8,21.6 Q6.4,21.6 6.4,20.2 Z" />
-      <path fill="#F6F5F2" d="M8.2,8.3 L15.8,8.3 L15.8,19.7 L8.2,19.7 Z" />
-      <path fill="url(#ic-cb-steel)" d="M9.6,2.9 L14.4,2.9 Q15.4,2.9 15.4,3.9 L15.4,6.5 Q15.4,7.4 14.5,7.4 L9.5,7.4 Q8.6,7.4 8.6,6.5 L8.6,3.9 Q8.6,2.9 9.6,2.9 Z" />
-    </g>
-    <path fill="none" stroke="#6E6C67" strokeWidth={0.85} strokeLinecap="round"
-      d="M9.7,11.2 L14.3,11.2 M9.7,13.6 L14.3,13.6 M9.7,16 L12.8,16" />
-    <path fill="none" stroke={EDGE} strokeWidth={0.5} d="M10.7,4.4 L13.3,4.4" />
-  </svg>
-)
-
-/* ── Person ─────────────────────────────────────────────────  */
+/* ── Person — AWAITING PHOTOGRAPH ───────────────────────────  */
 export const Person = ({ size = 30, className }: P) => (
   <svg {...V} width={size} height={size} className={className}>
     <SteelDefs id="ic-pr" />
@@ -145,7 +115,7 @@ export const Stethoscope = ({ size = 30, className }: P) => (
   </svg>
 )
 
-/* ── Lungs ──────────────────────────────────────────────────  */
+/* ── Lungs — AWAITING PHOTOGRAPH ────────────────────────────  */
 export const Breath = ({ size = 30, className }: P) => (
   <svg {...V} width={size} height={size} className={className}>
     <SteelDefs id="ic-br" />
