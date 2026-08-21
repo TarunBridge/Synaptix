@@ -257,21 +257,25 @@
 .tray-pip--button { top: 8px; right: 8px; box-shadow: 0 0 0 2px var(--silver-mid); }
 
 /* ── Scalpel resting on the tray's bottom-right rim ────────
-   In the reference the handle lies across the rim inside the tray's
-   footprint and only the blade runs past the corner. Previously it was
-   parked fully outside and below, so it read as a separate object floating
-   on the page rather than an instrument set down on the tray.
+   Geometry, because eyeballing this kept missing:
+   the image is 132x13 at render size. Rotation does not move the layout
+   box, it pivots the painted result about transform-origin. With the origin
+   near the left end (22%), the blade end swung down by roughly
+   0.78 x 132 x sin(14deg) = 25px — which dropped the whole instrument below
+   the tray no matter what `bottom` was set to.
 
-   Anchored to the container's bottom-right, lifted so the body crosses the
-   rim, and rotated just enough for the blade to clear the corner. */
+   Pivoting about the centre instead splits that movement: each end travels
+   66 x sin(14deg) = 16px, one up, one down. So with the box sitting 4px
+   above the tray's bottom edge, the handle rises into the basin and the
+   blade tip falls just past the rim — which is the pose in the reference. */
 .tray-scalpel {
   position: absolute;
   z-index: 4;
-  right: -26px;
-  bottom: 6px;
+  right: -30px;
+  bottom: 4px;
   pointer-events: none;
-  transform-origin: 22% 50%;
-  filter: drop-shadow(-1px 4px 4px rgba(20, 19, 17, 0.55));
+  transform-origin: 50% 50%;
+  filter: drop-shadow(-1px 3px 3.5px rgba(20, 19, 17, 0.55));
   transition:
     transform 460ms cubic-bezier(0.34, 1.56, 0.64, 1) 300ms,
     opacity 460ms ease 300ms;
@@ -283,7 +287,7 @@
 }
 .tray-root[data-open='false'] .tray-scalpel {
   opacity: 0;
-  transform: translate(64px, 22px) rotate(26deg);
+  transform: translate(58px, 18px) rotate(24deg);
   transition: transform 180ms ease, opacity 180ms ease;
 }
 
