@@ -73,7 +73,12 @@ export function validateName(value: string): string | null {
 }
 
 // ── Date of birth ────────────────────────────────────────────
-export const MIN_AGE = 13
+/**
+ * Adults only. Health data, symptom triage and professional verification all
+ * assume an adult account holder; supporting minors would need guardian
+ * consent and a separate clinical review of the Neutralizer.
+ */
+export const MIN_AGE = 18
 export const MAX_AGE = 120
 
 export function ageFrom(iso: string): number | null {
@@ -95,7 +100,7 @@ export function validateDob(iso: string): string | null {
   const age = ageFrom(iso)
   if (age === null) return 'That is not a valid date.'
   if (age > MAX_AGE) return 'Please check that date.'
-  if (age < MIN_AGE) return `You must be at least ${MIN_AGE} to create an account.`
+  if (age < MIN_AGE) return `You must be ${MIN_AGE} or older to create an account.`
   return null
 }
 

@@ -347,9 +347,9 @@ function IdentityStep({ draft, set, onNext }: StepProps) {
       </Card>
 
       <FillIn>
-        <strong>To fill in:</strong> handling for under-18 accounts — guardian consent,
-        and whether the Neutralizer and lab interpretation are appropriate for minors at
-        all. The current floor is {MIN_AGE}.
+        <strong>To fill in:</strong> Synaptix is {MIN_AGE}+ only. If minors are ever
+        supported, it needs guardian consent, a separate clinical review of the
+        Neutralizer, and age-appropriate reference ranges — not just a lower floor.
       </FillIn>
 
       <Button disabled={!ok} onClick={onNext}>Continue</Button>
