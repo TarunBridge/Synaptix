@@ -145,7 +145,7 @@ function IntentStep({ draft, set, onNext }: StepProps) {
                 <span className="strong" style={{ color: 'var(--text)', fontSize: 15 }}>{o.title}</span>
                 <span className="tiny faint" style={{ lineHeight: 1.45 }}>{o.body}</span>
               </span>
-              {on && <Icon.check width={18} height={18} style={{ color: 'var(--accent)' }} />}
+              <Icon.check className="chip__tick" width={18} height={18} data-on={on} />
             </button>
           )
         })}
@@ -184,7 +184,7 @@ function RoleDetail({ draft, set, onNext }: StepProps) {
               <span className="strong" style={{ color: 'var(--text)', fontSize: 14.5 }}>{r.label}</span>
               <span className="tiny faint">{r.body}</span>
             </span>
-            {draft.role === r.id && <Icon.check width={17} height={17} style={{ color: 'var(--accent)' }} />}
+            <Icon.check className="chip__tick" width={17} height={17} data-on={draft.role === r.id} />
           </button>
         ))}
       </div>
@@ -602,7 +602,7 @@ function StudentMethodStep({ draft, set, onNext }: StepProps) {
               <span className="strong" style={{ color: 'var(--text)', fontSize: 14.5 }}>{m.label}</span>
               <span className="tiny faint">{m.body}</span>
             </span>
-            {draft.verificationMethod === m.id && <Icon.check width={17} height={17} style={{ color: 'var(--accent)' }} />}
+            <Icon.check className="chip__tick" width={17} height={17} data-on={draft.verificationMethod === m.id} />
           </button>
         ))}
       </div>

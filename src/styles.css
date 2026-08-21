@@ -921,3 +921,16 @@ html[data-contrast='high'] .chip.chip[aria-pressed='true'] {
   outline: 3px solid var(--text);
   outline-offset: 1px;
 }
+
+
+/* Selection tick.
+   Always present in the DOM so it reserves its width in both states —
+   rendering it only when selected removed ~25px from the label column the
+   moment a card was tapped, which rewrapped the description. */
+.chip__tick {
+  flex: none;
+  opacity: 0;
+  color: var(--accent);
+  transition: opacity .15s var(--ease);
+}
+.chip__tick[data-on='true'] { opacity: 1; }

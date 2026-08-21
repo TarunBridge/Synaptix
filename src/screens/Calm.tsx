@@ -164,7 +164,7 @@ export function Neutralizer() {
                 <button key={o} className="chip chip--block" aria-pressed={symptoms.includes(o)}
                   onClick={() => setSymptoms((v) => v.includes(o) ? v.filter((x) => x !== o) : [...v, o])}>
                   <span className="grow">{o}</span>
-                  {symptoms.includes(o) && <Icon.check width={16} height={16} style={{ color: 'var(--accent)' }} />}
+                  <Icon.check className="chip__tick" width={16} height={16} data-on={symptoms.includes(o)} />
                 </button>
               ))}
             </div>

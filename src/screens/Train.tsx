@@ -225,7 +225,7 @@ function ExerciseSelect({ exercise, setExercise, difficulty, setDifficulty, onNe
               <span className="strong" style={{ color: 'var(--text)', fontSize: 15 }}>{e.name}</span>
               <span className="tiny faint" style={{ lineHeight: 1.45 }}>{e.blurb}</span>
             </span>
-            {e.exerciseId === exercise.exerciseId && <Icon.check width={17} height={17} style={{ color: 'var(--accent)' }} />}
+            <Icon.check className="chip__tick" width={17} height={17} data-on={e.exerciseId === exercise.exerciseId} />
           </button>
         ))}
       </div>
