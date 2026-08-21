@@ -364,48 +364,14 @@ p { margin: 0; line-height: 1.55; }
   font-family: inherit;
 }
 .chip:hover { border-color: var(--line); }
-.chip[aria-pressed='true'] {
-  /* Solid accent fill, not a tint. A translucent selection let the slate panel
-     behind show through and dragged the label to unreadable contrast. */
-  background: var(--accent);
-  border-color: var(--accent);
-  border-width: 2px;
-  color: var(--accent-ink);
-  box-shadow: 0 2px 10px -2px color-mix(in srgb, var(--accent) 55%, transparent);
-}
+.chip--block { width: 100%; }
 
-/* Every descendant flips to the on-accent ink, including nodes that carry an
-   inline colour, hence the !important. Opacity resets too, or .faint text
-   stays washed out on the fill. */
-.chip[aria-pressed='true'] .strong,
-.chip[aria-pressed='true'] .small,
-.chip[aria-pressed='true'] .tiny,
-.chip[aria-pressed='true'] .dim,
-.chip[aria-pressed='true'] .faint,
-.chip[aria-pressed='true'] span,
-.chip[aria-pressed='true'] svg {
-  color: var(--accent-ink) !important;
-  opacity: 1;
-}
-.chip[aria-pressed='true'] .listrow__icon {
-  background: color-mix(in srgb, var(--accent-ink) 16%, transparent) !important;
-}
-
-/* Unselected cards inside the slate panel stay white. */
-.panel-slate .chip { background: var(--card); border-color: transparent; }
-.panel-slate .chip[aria-pressed='true'] {
-  background: var(--accent);
-  border-color: color-mix(in srgb, #FFFFFF 55%, transparent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 40%, transparent);
-}
+/* Unselected cards inside the slate panel sit borderless on white. */
+.panel-slate .chip { border-color: transparent; }
 .panel-slate .chip .listrow__icon {
   background: color-mix(in srgb, var(--accent) 12%, var(--card));
   color: var(--accent-strong);
 }
-
-html[data-contrast='high'] .chip[aria-pressed='true'] { outline: 2px solid var(--text); }
-
-.chip--block { width: 100%; }
 
 .badge {
   display: inline-flex; align-items: center; gap: 6px;
@@ -910,4 +876,38 @@ html[data-contrast='high'] .analyte__marker {
   display: grid;
   place-items: center;
   padding: 4px 0 0 4px;
+}
+
+
+/* ═══════════════════════════════════════════════════════════
+   Selected chip — LAST IN THE SHEET, ON PURPOSE.
+
+   This lives at the end because several feature blocks are appended below
+   the component layer, and an equal-specificity rule further down was
+   silently reinstating the unselected background. Doubling .chip raises
+   specificity above anything that targets it by a single class.
+   ═══════════════════════════════════════════════════════════ */
+.chip.chip[aria-pressed='true'],
+.panel-slate .chip.chip[aria-pressed='true'] {
+  background: var(--accent);
+  background-image: none;
+  border: 2px solid color-mix(in srgb, #FFFFFF 45%, var(--accent));
+  color: var(--accent-ink);
+  box-shadow: 0 2px 12px -3px color-mix(in srgb, var(--accent) 60%, transparent);
+}
+
+/* Flip every descendant, including nodes carrying an inline colour. */
+.chip.chip[aria-pressed='true'] *,
+.panel-slate .chip.chip[aria-pressed='true'] * {
+  color: var(--accent-ink) !important;
+  opacity: 1 !important;
+}
+.chip.chip[aria-pressed='true'] .listrow__icon,
+.panel-slate .chip.chip[aria-pressed='true'] .listrow__icon {
+  background: color-mix(in srgb, #FFFFFF 22%, transparent) !important;
+}
+
+html[data-contrast='high'] .chip.chip[aria-pressed='true'] {
+  outline: 3px solid var(--text);
+  outline-offset: 1px;
 }

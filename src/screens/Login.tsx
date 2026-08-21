@@ -20,11 +20,16 @@ export default function Login() {
   if (!s.auth) {
     return (
       <PhoneShell experience="PATIENT">
-        <div className="viewport"><div className="screen stack gap-20" style={{ paddingTop: 80 }}>
-          <h1>No account on this device</h1>
-          <p className="dim small">Create one to explore Synaptix.</p>
-          <Button onClick={() => nav('/onboarding')}>Create account</Button>
-        </div></div>
+        <div className="viewport">
+          <div className="screen stack gap-24 center" style={{ paddingTop: 90 }}>
+            <Wordmark />
+            <div className="stack gap-10">
+              <h1>No account on this device</h1>
+              <p className="dim small">Create one to explore Synaptix.</p>
+            </div>
+            <Button onClick={() => nav('/onboarding')}>Create account</Button>
+          </div>
+        </div>
       </PhoneShell>
     )
   }
