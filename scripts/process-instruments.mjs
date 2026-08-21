@@ -20,7 +20,10 @@ import { join, resolve } from 'node:path'
 
 // Originals live in the repo so the cutouts can be regenerated on any machine.
 const SRC = resolve(import.meta.dirname, '..', 'assets-source')
-const OUT = resolve(import.meta.dirname, '..', 'public', 'instruments')
+// Bundled rather than served from public/, so Vite content-hashes the
+// filenames. Same-named files in public/ stay in the browser cache forever —
+// a re-processed image looks unchanged until a manual hard reload.
+const OUT = resolve(import.meta.dirname, '..', 'src', 'assets', 'instruments')
 mkdirSync(OUT, { recursive: true })
 
 const CHROMA_MAX = 16    // near-neutral only, so pale blue glass is kept
@@ -239,4 +242,4 @@ for (const job of JOBS) {
   console.log(`  ${job.out.padEnd(16)} ${info.width}×${info.height}  ${(info.size / 1024).toFixed(0)} KB`)
 }
 
-console.log(`\n✔ written to public/instruments/\n`)
+console.log(`\n✔ written to src/assets/instruments/\n`)

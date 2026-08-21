@@ -16,7 +16,13 @@ export type TrayIconName =
 
 interface P { size?: number; className?: string }
 
-const ASSET = (name: string) => `${import.meta.env.BASE_URL}instruments/${name}`
+// Imported rather than referenced by path: Vite fingerprints each file, so a
+// re-processed image can never be served from a stale browser cache.
+import clipboardSrc from '../../assets/instruments/clipboard.png'
+import scissorsSrc from '../../assets/instruments/scissors.png'
+import testtubeSrc from '../../assets/instruments/testtube.png'
+import stethoscopeSrc from '../../assets/instruments/stethoscope.png'
+import scalpelSrc from '../../assets/instruments/scalpel.png'
 
 /** A photographed instrument lying in the tray. */
 function PhotoIcon({ src, alt, size = 30, className, scale = 1 }: {
@@ -24,7 +30,7 @@ function PhotoIcon({ src, alt, size = 30, className, scale = 1 }: {
 }) {
   return (
     <img
-      src={ASSET(src)}
+      src={src}
       alt={alt}
       className={className}
       width={size * scale}
@@ -42,26 +48,25 @@ function PhotoIcon({ src, alt, size = 30, className, scale = 1 }: {
   )
 }
 
-export const Clipboard = (p: P) => <PhotoIcon src="clipboard.png" alt="" {...p} />
-export const Scissors = (p: P) => <PhotoIcon src="scissors.png" alt="" {...p} scale={1.06} />
-export const TestTube = (p: P) => <PhotoIcon src="testtube.png" alt="" {...p} scale={1.04} />
+export const Clipboard = (p: P) => <PhotoIcon src={clipboardSrc} alt="" {...p} />
+export const Scissors = (p: P) => <PhotoIcon src={scissorsSrc} alt="" {...p} scale={1.06} />
+export const TestTube = (p: P) => <PhotoIcon src={testtubeSrc} alt="" {...p} scale={1.04} />
 
 /** Legacy key from the original kit — no tab uses it; kept so the registry
  *  stays exhaustive. Points at the test tube. */
 export const Medicine = TestTube
-export const Stethoscope = (p: P) => <PhotoIcon src="stethoscope.png" alt="" {...p} scale={1.12} />
+export const Stethoscope = (p: P) => <PhotoIcon src={stethoscopeSrc} alt="" {...p} scale={1.12} />
 
 /** Scalpel resting on the tray lip. */
 export const Scalpel = ({ width = 118, className }: { width?: number; className?: string }) => (
   <img
-    src={ASSET('scalpel.png')}
+    src={scalpelSrc}
     alt=""
     className={className}
     style={{
       width,
       height: 'auto',
       display: 'block',
-      filter: 'drop-shadow(0 3px 4px rgba(25,24,22,0.5))',
     }}
     draggable={false}
   />
