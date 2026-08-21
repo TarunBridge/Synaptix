@@ -212,8 +212,11 @@ const JOBS = [
     mirror: true, punch: 1.34, cut: { hard: 250, soft: 244 } },
   // Polished bowl: only near-pure white is background, or the fill chews
   // through the bright outer rim and flattens the left and right edges.
-  { file: 'bowl.jpg',  out: 'bowl.png',  width: 320,  square: true, circle: true, punch: 1.16,
-    cut: { hard: 250, soft: 243 } },
+  // Replacement arrives pre-cut with transparency, so the flood fill has
+  // almost nothing to do; the coverage pass still trims any soft edge left
+  // by the background removal.
+  { file: 'bowl.png',  out: 'bowl.png',  width: 320,  square: true, circle: true, punch: 1.14,
+    cut: { hard: 248, soft: 236 } },
   // The stock photo is lit very flat. Pushing contrast deepens the basin
   // walls and the shadow under the rim, which is what gives the tray depth.
   // Replacement supplied with the right rim intact and already cut out.
