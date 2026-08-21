@@ -67,8 +67,9 @@
 
   /* Turned disc: bright at the top of the bezel, shaded at the bottom. */
   background:
-    linear-gradient(103deg, transparent 20%, #FFFFFF66 30%, transparent 46%),
-    linear-gradient(180deg, #FCFBFA 0%, #DCDAD6 26%, #B8B6B1 62%, #8E8C87 100%);
+    linear-gradient(103deg, transparent 22%, #FFFFFF59 31%, transparent 45%),
+    linear-gradient(180deg, #FBFAF8 0%, #DEDCD8 24%, #B6B4AF 60%, #8B8984 100%);
+  overflow: hidden;
   box-shadow:
     0 0 0 1px #6E6C67,
     inset 0 1.5px 0 #FFFFFFD9,
@@ -90,27 +91,44 @@
   transition: transform 200ms ease, opacity 200ms ease;
 }
 
-.tray-button:active .tray-button__face {
+/* Knurled bezel — the fine milled grip found on a machined control.
+   This is what stops the button reading as a flat coloured circle. */
+.tray-button::before {
+  content: '';
   position: absolute;
-  inset: 5px 5px 7px;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 1;
+  background: repeating-conic-gradient(from 0deg,
+    #FFFFFF52 0deg 1.15deg,
+    #0000003D 1.15deg 2.3deg);
+  -webkit-mask: radial-gradient(closest-side, transparent 76%, #000 83%, #000 100%);
+  mask: radial-gradient(closest-side, transparent 76%, #000 83%, #000 100%);
+  opacity: 0.7;
+}
+
+/* Dished face: shadow at the top wall, light pooling at the bottom. */
+.tray-button__face {
+  position: absolute;
+  inset: 6px 6px 8px;
   border-radius: 50%;
   display: grid;
   place-items: center;
-
-  /* Concave face: shadow at the top edge, light pooling at the bottom. */
+  z-index: 2;
   background:
-    radial-gradient(78% 78% at 50% 118%, #FFFFFF80 0%, transparent 62%),
-    conic-gradient(from 210deg,
-      #C9C7C3 0deg, #EFEDE9 60deg, #B4B2AD 140deg,
-      #E4E2DE 220deg, #ABA9A4 300deg, #C9C7C3 360deg),
-    linear-gradient(180deg, #9C9A95, #DEDCD8 45%, #C0BEBA);
+    radial-gradient(72% 72% at 50% 116%, #FFFFFF73 0%, transparent 60%),
+    linear-gradient(101deg, transparent 26%, #FFFFFF4D 34%, transparent 47%),
+    linear-gradient(180deg, #98968F 0%, #D9D7D3 42%, #EDEBE7 56%, #B4B2AD 100%);
   box-shadow:
     inset 0 2px 4px -1px #00000047,
     inset 0 -1px 0 #FFFFFF8C,
     0 0 0 1px #00000026,
-    0 0 0 2px #FFFFFF73;
+    0 0 0 2px #FFFFFF6B;
   transition: transform 120ms ease;
 }
+
+.tray-button:active .tray-button__face { transform: scale(0.96); }
 
 /* Java close(): ivCross.animate().rotationBy(180f).setDuration(420) */
 .tray-button__cross { transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1); }
@@ -143,10 +161,6 @@
       transparent 44%,
       #ffffff1f 62%,
       transparent 74%),
-    repeating-linear-gradient(90deg,
-      #ffffff1a 0px, #ffffff1a 1px,
-      #00000012 1px, #00000012 2px,
-      transparent 2px, transparent 3.5px),
     linear-gradient(180deg,
       #FCFBFA 0%,
       #E8E6E2 9%,
@@ -197,9 +211,16 @@
   border-radius: 26px;
   pointer-events: none;
   z-index: 1;
-  background:
-    radial-gradient(120% 60% at 22% 8%, #FFFFFF6E 0%, transparent 60%),
-    radial-gradient(90% 50% at 82% 96%, #00000024 0%, transparent 60%);
+  /* Fractal noise gives the micro-texture of rolled aluminium. A repeating
+     gradient produced visible stripes at this scale, which read as corduroy
+     rather than metal. */
+  background-image:
+    radial-gradient(120% 60% at 22% 8%, #FFFFFF63 0%, transparent 58%),
+    radial-gradient(90% 50% at 82% 96%, #00000024 0%, transparent 58%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23g)'/%3E%3C/svg%3E");
+  background-size: auto, auto, 140px 140px;
+  background-blend-mode: normal, normal, overlay;
+  opacity: 0.96;
 }
 
 .tray-slot { flex: 1; display: flex; position: relative; z-index: 3; }

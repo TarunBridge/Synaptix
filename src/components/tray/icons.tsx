@@ -144,52 +144,93 @@ export const Gauge = ({ size = 30, className }: P) => (
 )
 
 /* ── Scalpel ────────────────────────────────────────────────
-   Bard-Parker #10: ribbed flat handle, knurled collar, curved belly
-   rising to a fine point, with the grind line and a specular streak.
+   Bard-Parker #3 handle with a #10 blade. Rendered with gradient fills
+   rather than flat silver — a flat shape reads as a sticker, whereas the
+   value shift across the bevel is what makes steel look like steel.
    48×24 viewport. */
 export const Scalpel = ({ width = 48, className }: { width?: number; className?: string }) => (
   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 24" width={width} height={width / 2} className={className}>
-    {/* handle */}
+    <defs>
+      <linearGradient id="sxBlade" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stopColor="#FFFFFF" />
+        <stop offset="0.28" stopColor="#F2F0EC" />
+        <stop offset="0.52" stopColor="#CBC9C5" />
+        <stop offset="0.72" stopColor="#EDEBE7" />
+        <stop offset="1" stopColor="#A5A39E" />
+      </linearGradient>
+      <linearGradient id="sxHandle" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stopColor="#F6F4F1" />
+        <stop offset="0.42" stopColor="#DAD8D4" />
+        <stop offset="0.62" stopColor="#B6B4AF" />
+        <stop offset="1" stopColor="#8F8D88" />
+      </linearGradient>
+      <linearGradient id="sxCollar" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stopColor="#E4E2DE" />
+        <stop offset="0.5" stopColor="#A8A6A1" />
+        <stop offset="1" stopColor="#7C7A75" />
+      </linearGradient>
+    </defs>
+
+    {/* handle — flat stock, widening slightly toward the collar */}
     <path
-      fill="var(--silver-light)" stroke="var(--engrave-dark)" strokeWidth={1.1} strokeLinejoin="round"
-      d="M3.4,9.9 Q1.8,9.9 1.8,12 Q1.8,14.1 3.4,14.1 L21.6,14.5 L21.6,9.5 Z"
+      fill="url(#sxHandle)" stroke="#4A4844" strokeWidth={0.9} strokeLinejoin="round"
+      d="M2.6,10.5 Q1.3,10.9 1.3,12 Q1.3,13.1 2.6,13.5 L20.8,14.5 L20.8,9.5 Z"
     />
     {/* hanging hole */}
-    <path fill="none" stroke="var(--engrave-dark)" strokeWidth={0.8} d="M4.6,12 m-1,0 a1,1 0 1,1 2,0 a1,1 0 1,1 -2,0" />
-    {/* grip ribs */}
+    <path fill="#9C9A95" stroke="#4A4844" strokeWidth={0.7} d="M4.9,12 m-0.95,0 a0.95,0.95 0 1,1 1.9,0 a0.95,0.95 0 1,1 -1.9,0" />
+    {/* centre fuller */}
+    <path fill="none" stroke="#FFFFFF" strokeWidth={0.7} opacity="0.65" d="M7.2,11.1 L20,11.5" />
+    {/* grip ribs, front section only */}
     <path
-      fill="none" stroke="var(--engrave-dark)" strokeWidth={0.75} strokeLinecap="round"
-      d="M8,10.5 L8,13.5 M10.2,10.5 L10.2,13.5 M12.4,10.5 L12.4,13.5 M14.6,10.5 L14.6,13.5 M16.8,10.5 L16.8,13.5 M19,10.5 L19,13.5"
+      fill="none" stroke="#5A5854" strokeWidth={0.62} strokeLinecap="round" opacity="0.85"
+      d="M12.4,10.4 L12.4,13.7 M14.2,10.5 L14.2,13.8 M16,10.5 L16,13.9 M17.8,10.6 L17.8,14 M19.6,10.7 L19.6,14.1"
     />
-    {/* knurled collar */}
+
+    {/* collar / blade seat */}
+    <path fill="url(#sxCollar)" stroke="#4A4844" strokeWidth={0.9} strokeLinejoin="round"
+      d="M20.8,9.3 L24,9.7 L24,15.1 L20.8,14.7 Z" />
+    <path fill="none" stroke="#FFFFFF" strokeWidth={0.5} opacity="0.6" d="M21.8,10 L21.8,14.2" />
+
+    {/* #10 blade — straight back, convex belly, fine point */}
     <path
-      fill="var(--silver-mid)" stroke="var(--engrave-dark)" strokeWidth={1}
-      d="M21.6,9.2 L24.4,9.4 L24.4,14.6 L21.6,14.8 Z"
+      fill="url(#sxBlade)" stroke="#4A4844" strokeWidth={0.9} strokeLinejoin="round"
+      d="M24,9.9 L44.6,5.7 Q46.5,5.3 45.5,6.9 C42.1,12.3 34.4,15.1 26.3,15.3 L24,15.3 Z"
     />
-    <path fill="none" stroke="var(--engrave-dark)" strokeWidth={0.6} d="M22.6,10.1 L22.6,13.9" />
-    {/* #10 blade — straight back, curved belly, fine point */}
-    <path
-      fill="var(--silver-highlight)" stroke="var(--engrave-dark)" strokeWidth={1} strokeLinejoin="round"
-      d="M24.4,10 L45.9,3.6 Q46.6,3.4 46.2,4.1 C42.6,10 35.4,13.6 27.2,14.2 L24.4,14.3 Z"
-    />
-    {/* grind line */}
-    <path fill="none" stroke="var(--engrave-light)" strokeWidth={0.7} strokeLinecap="round"
-      d="M26.6,12.1 C33,11.4 39.8,8.6 44,5.2" />
-    {/* specular streak */}
-    <path fill="#FFFFFF" opacity="0.55"
-      d="M27.4,10.9 L43.6,6.1 C42.4,7.5 40.6,8.9 38.4,10 L28.6,11.4 Z" />
+    {/* bevel following the cutting edge */}
+    <path fill="none" stroke="#7E7C77" strokeWidth={0.6} opacity="0.85"
+      d="M25.6,13.7 C33,13.3 40,10.7 44.2,6.7" />
+    {/* specular along the flat */}
+    <path fill="#FFFFFF" opacity="0.6"
+      d="M25.8,10.9 L43.2,7.3 C41.4,8.9 38.8,10.3 35.8,11.3 L26.6,12.1 Z" />
   </svg>
 )
 
-/* ── Green cross on the tray button ─────────────────────────  */
-export const GreenCross = ({ size = 24, className }: P) => (
-  <svg {...V} width={size} height={size} className={className}>
-    <path fill="var(--surgical-green)"
-      d="M9.2,4.5 L14.8,4.5 Q15.3,4.5 15.3,5 L15.3,8.7 L19,8.7 Q19.5,8.7 19.5,9.2 L19.5,14.8 Q19.5,15.3 19,15.3 L15.3,15.3 L15.3,19 Q15.3,19.5 14.8,19.5 L9.2,19.5 Q8.7,19.5 8.7,19 L8.7,15.3 L5,15.3 Q4.5,15.3 4.5,14.8 L4.5,9.2 Q4.5,8.7 5,8.7 L8.7,8.7 L8.7,5 Q8.7,4.5 9.2,4.5 Z" />
-    <path fill="#66FFFFFF"
-      d="M9.2,4.5 L14.8,4.5 Q15.3,4.5 15.3,5 L15.3,6 L9.7,6 Q8.7,6 8.7,7 L8.7,8.7 L8.7,5 Q8.7,4.5 9.2,4.5 Z" />
-  </svg>
-)
+/* ── Cross on the tray button ───────────────────────────────
+   Etched into the metal rather than printed on it: a dark shadow along
+   the upper-left where the cut catches shade, and a light bevel along
+   the lower-right where it catches the room. */
+export const GreenCross = ({ size = 24, className }: P) => {
+  const d = "M9.2,4.5 L14.8,4.5 Q15.3,4.5 15.3,5 L15.3,8.7 L19,8.7 Q19.5,8.7 19.5,9.2 L19.5,14.8 Q19.5,15.3 19,15.3 L15.3,15.3 L15.3,19 Q15.3,19.5 14.8,19.5 L9.2,19.5 Q8.7,19.5 8.7,19 L8.7,15.3 L5,15.3 Q4.5,15.3 4.5,14.8 L4.5,9.2 Q4.5,8.7 5,8.7 L8.7,8.7 L8.7,5 Q8.7,4.5 9.2,4.5 Z"
+  return (
+    <svg {...V} width={size} height={size} className={className}>
+      <defs>
+        <linearGradient id="sxCross" x1="0" y1="0" x2="0.4" y2="1">
+          <stop offset="0" stopColor="var(--surgical-green-dark)" />
+          <stop offset="0.55" stopColor="var(--surgical-green)" />
+          <stop offset="1" stopColor="var(--surgical-green-dark)" />
+        </linearGradient>
+      </defs>
+      {/* lit lower bevel of the cut */}
+      <g transform="translate(0.45, 0.5)"><path d={d} fill="#FFFFFF" opacity="0.55" /></g>
+      {/* shaded upper wall of the cut */}
+      <g transform="translate(-0.3, -0.35)"><path d={d} fill="#000000" opacity="0.28" /></g>
+      <path d={d} fill="url(#sxCross)" />
+      {/* faint sheen across the recessed floor */}
+      <path d={d} fill="#FFFFFF" opacity="0.14" clipPath="none"
+        transform="translate(0,-0.2) scale(1,0.5)" />
+    </svg>
+  )
+}
 
 /** Registry — edit a tab's `trayIcon` in components/shell.tsx to swap instruments. */
 export const TRAY_ICONS: Record<TrayIconName, (p: P) => React.ReactElement> = {
