@@ -212,7 +212,7 @@ const JOBS = [
     mirror: true, punch: 1.34, cut: { hard: 250, soft: 244 } },
   // Polished bowl: only near-pure white is background, or the fill chews
   // through the bright outer rim and flattens the left and right edges.
-  { file: 'bowl.jpg',  out: 'bowl.png',  width: 320,  square: true, punch: 1.16,
+  { file: 'bowl.jpg',  out: 'bowl.png',  width: 320,  square: true, circle: true, punch: 1.16,
     cut: { hard: 250, soft: 243 } },
   // The stock photo is lit very flat. Pushing contrast deepens the basin
   // walls and the shadow under the rim, which is what gives the tray depth.
@@ -243,6 +243,25 @@ for (const job of JOBS) {
     img = sharp({
       create: { width: side, height: side, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } },
     }).composite([{ input: buf, gravity: 'centre' }])
+  }
+
+  /**
+   * Hard circular mask.
+   *
+   * The bowl's rim runs almost to pure white, so the flood fill has to be
+   * conservative or it eats the rim — which leaves a few background pixels
+   * clinging to the outer edge. Since the object is a disc, clipping to a
+   * circle removes them outright rather than chasing them with thresholds.
+   * Inset by 2px so the mask lands inside the feathered edge.
+   */
+  if (job.circle) {
+    const pre = await img.png().toBuffer()
+    const dim = (await sharp(pre).metadata()).width
+    const mask = Buffer.from(
+      `<svg width="${dim}" height="${dim}">` +
+      `<circle cx="${dim / 2}" cy="${dim / 2}" r="${dim / 2 - 2}" fill="#fff"/></svg>`,
+    )
+    img = sharp(pre).composite([{ input: mask, blend: 'dest-in' }])
   }
 
   const buf = await img.png({ compressionLevel: 9 }).toBuffer()
