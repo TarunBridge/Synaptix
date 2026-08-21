@@ -245,7 +245,7 @@
 /* Java applyItemState(): icon alpha 0.55 → 1 */
 .tray-item__icon {
   display: block;
-  opacity: 0.42;
+  opacity: 0.52;
   transition: opacity 200ms ease, transform 200ms ease;
 }
 .tray-item[data-selected='true'] .tray-item__icon { opacity: 1; }
@@ -256,8 +256,8 @@
   font-size: 8.5px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: #6A6864;
-  opacity: 0.85;
+  color: #3D3B38;
+  opacity: 0.92;
   font-weight: 600;
   text-shadow: 0 1px 0 #FFFFFF9C;
   transition: color 200ms ease, opacity 200ms ease;
@@ -385,7 +385,7 @@ html[data-theme='dark'] .tray-root::before {
 html[data-theme='dark'] .tray-button {
   filter: brightness(0.74) contrast(1.05) drop-shadow(0 6px 10px rgba(0, 0, 0, 0.6));
 }
-html[data-theme='dark'] .tray-item__label { color: #C9C7C3; text-shadow: 0 1px 0 #00000073; }
+html[data-theme='dark'] .tray-item__label { color: #D6D4D0; text-shadow: 0 1px 0 #00000080; }
 
 html[data-theme='dark'] {
   --silver-highlight: #d9d7d3;

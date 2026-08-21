@@ -2,7 +2,7 @@
 // Filenames carry a content hash so a re-processed image can never be
 // served from cache. Run: npm run assets:instruments
 
-import tray from './tray.54b509e5.png'
+import tray from './tray.4fc37ed4.png'
 import bowl from './bowl.26d8de2a.png'
 import clipboard from './clipboard.d29dfbb7.png'
 import scissors from './scissors.d666d5cb.png'

@@ -216,7 +216,8 @@ const JOBS = [
     cut: { hard: 250, soft: 243 } },
   // The stock photo is lit very flat. Pushing contrast deepens the basin
   // walls and the shadow under the rim, which is what gives the tray depth.
-  { file: 'tray.jpg',  out: 'tray.png',  width: 1000, punch: 1.22,
+  // Replacement supplied with the right rim intact and already cut out.
+  { file: 'tray.png',  out: 'tray.png',  width: 1000, punch: 1.18,
     cut: { hard: 246, soft: 232 } },
 ]
 
