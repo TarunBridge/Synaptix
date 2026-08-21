@@ -858,6 +858,14 @@ html[data-contrast='high'] .analyte__marker {
   letter-spacing: 0.02em;
 }
 
+.avatar--md {
+  width: 84px; height: 84px; border-radius: 27px;
+  margin: 0 auto; cursor: pointer;
+  box-shadow: var(--shadow-1);
+}
+.avatar--md .avatar__initials { font-size: 29px; }
+.avatar--md:active { transform: scale(.98); }
+
 .avatar--lg {
   width: 108px; height: 108px; border-radius: 34px;
   margin: 0 auto; cursor: pointer;

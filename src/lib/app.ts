@@ -35,6 +35,7 @@ export interface DraftAccount {
   mfaMethods: MfaMethod[]
   preferredMfa: MfaMethod | null
   passkey: boolean
+  avatar?: string
   consents: Record<string, boolean>
   emailVerified: boolean
   phoneVerified: boolean
@@ -81,6 +82,7 @@ export async function createAccount(draft: DraftAccount): Promise<void> {
     legalName: draft.legalName || draft.displayName || 'Synaptix User',
     displayName: draft.displayName || draft.legalName.split(' ')[0] || 'User',
     dateOfBirth: draft.dateOfBirth || undefined,
+    avatar: draft.avatar,
     userType: isMedical ? 'MEDICAL' : 'PATIENT',
     role,
     experience,

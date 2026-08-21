@@ -3,6 +3,7 @@ import { Button, Card, Field, Icon, Metric, Sheet, fmtDate, FillIn } from '../co
 import { NavBar } from '../components/shell'
 import { changePassword, setAvatar, useApp } from '../lib/app'
 import { maskCredential, scorePassword } from '../lib/crypto'
+import { AVATAR_DIM, initials, processAvatar } from '../lib/image'
 import { StatusPill, useStepUp } from './Profile'
 
 /**
@@ -14,39 +15,6 @@ import { StatusPill, useStepUp } from './Profile'
  * re-verification rather than a text field, so they render as read-only with
  * an explanation.
  */
-
-const MAX_DIM = 256          // stored avatar edge length
-const JPEG_QUALITY = 0.82
-
-/** Centre-crops to a square and down-scales, so localStorage isn't filled with a 4 MB photo. */
-function processAvatar(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file)
-    const img = new Image()
-    img.onload = () => {
-      URL.revokeObjectURL(url)
-      const side = Math.min(img.width, img.height)
-      const sx = (img.width - side) / 2
-      const sy = (img.height - side) / 2
-      const canvas = document.createElement('canvas')
-      canvas.width = MAX_DIM
-      canvas.height = MAX_DIM
-      const ctx = canvas.getContext('2d')
-      if (!ctx) { reject(new Error('canvas unavailable')); return }
-      ctx.drawImage(img, sx, sy, side, side, 0, 0, MAX_DIM, MAX_DIM)
-      resolve(canvas.toDataURL('image/jpeg', JPEG_QUALITY))
-    }
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('could not read image')) }
-    img.src = url
-  })
-}
-
-function initials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean)
-  if (!parts.length) return 'U'
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
-}
 
 export default function Account() {
   const s = useApp()
@@ -63,8 +31,6 @@ export default function Account() {
   const pick = async (file: File) => {
     setErr(''); setBusy(true)
     try {
-      if (!file.type.startsWith('image/')) throw new Error('Choose an image file.')
-      if (file.size > 12 * 1024 * 1024) throw new Error('That image is larger than 12 MB.')
       setAvatar(await processAvatar(file))
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Could not use that image.')
@@ -110,7 +76,7 @@ export default function Account() {
           </div>
           {err && <div className="tiny" style={{ color: 'var(--urgent)' }}>{err}</div>}
           <p className="tiny faint" style={{ maxWidth: 260 }}>
-            Stored on this device only, resized to {MAX_DIM}×{MAX_DIM}. Never shown on
+            Stored on this device only, resized to {AVATAR_DIM}×{AVATAR_DIM}. Never shown on
             cohort leaderboards.
           </p>
         </div>

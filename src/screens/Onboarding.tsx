@@ -6,6 +6,10 @@ import { Wordmark } from './Splash'
 import { scorePassword, issueOtp, validateOtp, OTP_MAX_RESENDS, OTP_RESEND_COOLDOWN_MS, type OtpChallenge } from '../lib/crypto'
 import { createAccount, emptyDraft, roleFromIntent, experienceForRole, type DraftAccount } from '../lib/app'
 import { screenText } from '../lib/moderation'
+import {
+  MIN_AGE, ageFrom, initials, maxDobIso, processAvatar, sanitiseName,
+  validateDob, validateName,
+} from '../lib/image'
 import type { MfaMethod, Role } from '../lib/types'
 import { audit } from '../lib/store'
 
@@ -199,50 +203,155 @@ function RoleDetail({ draft, set, onNext }: StepProps) {
 
 function IdentityStep({ draft, set, onNext }: StepProps) {
   const pro = draft.intent === 'HEALTHCARE_PROFESSIONAL'
+  const fileRef = useRef<HTMLInputElement>(null)
+  const [photoErr, setPhotoErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [digitBlocked, setDigitBlocked] = useState(false)
+  const [touched, setTouched] = useState({ name: false, dob: false })
 
-  // Legal names are screened under the lenient policy — real surnames must
-  // never be rejected — while the preferred name, which appears in greetings
-  // and later on shared surfaces, is screened as a display name.
-  const legalCheck = screenText(draft.legalName, 'legal')
-  const displayCheck = screenText(draft.displayName, 'display', { role: draft.role ?? undefined })
+  const nameError = touched.name ? validateName(draft.legalName) : null
+  const dobError = touched.dob ? validateDob(draft.dateOfBirth) : null
+  const age = ageFrom(draft.dateOfBirth)
+  const screened = screenText(draft.legalName, 'legal')
 
-  const ok = draft.legalName.trim().length > 2
-    && (!pro || !!draft.dateOfBirth)
-    && legalCheck.level !== 'block'
-    && displayCheck.level !== 'block'
+  const ok =
+    !validateName(draft.legalName) &&
+    !validateDob(draft.dateOfBirth) &&
+    screened.level !== 'block'
+
+  /** Digits are stripped as typed, with a brief note so it does not feel broken. */
+  const onNameChange = (raw: string) => {
+    const clean = sanitiseName(raw)
+    if (clean !== raw) {
+      setDigitBlocked(/\d/.test(raw))
+      window.setTimeout(() => setDigitBlocked(false), 2200)
+    }
+    set({ legalName: clean, displayName: clean.split(' ')[0] })
+  }
+
+  const choosePhoto = async (file: File) => {
+    setPhotoErr(''); setBusy(true)
+    try {
+      set({ avatar: await processAvatar(file) })
+    } catch (e) {
+      setPhotoErr(e instanceof Error ? e.message : 'Could not use that image.')
+    } finally {
+      setBusy(false)
+      if (fileRef.current) fileRef.current.value = ''
+    }
+  }
 
   return (
     <div className="stack gap-20">
       <div>
-        <h1>{pro ? 'Personal information' : "What should we call you?"}</h1>
-        {pro && <p className="dim small mt-8">This must match your professional registration exactly.</p>}
+        <h1>{pro ? 'Personal information' : 'About you'}</h1>
+        <p className="dim small mt-8">
+          {pro
+            ? 'This must match your professional registration exactly.'
+            : 'Just the basics to set up your account.'}
+        </p>
       </div>
+
+      {/* Optional photo */}
+      <div className="center stack gap-12">
+        <button
+          type="button"
+          className="avatar avatar--md"
+          onClick={() => fileRef.current?.click()}
+          aria-label={draft.avatar ? 'Change profile photo' : 'Add a profile photo'}
+        >
+          {draft.avatar
+            ? <img src={draft.avatar} alt="" />
+            : draft.legalName.trim()
+              ? <span className="avatar__initials">{initials(draft.legalName)}</span>
+              : <Icon.profile width={30} height={30} style={{ color: 'var(--accent)' }} />}
+          <span className="avatar__edit"><Icon.spark width={12} height={12} /></span>
+        </button>
+
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          className="sr"
+          onChange={(e) => { const f = e.target.files?.[0]; if (f) choosePhoto(f) }}
+        />
+
+        <div className="btn-row">
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => fileRef.current?.click()}>
+            {busy ? 'Working…' : draft.avatar ? 'Change photo' : 'Add a photo'}
+          </Button>
+          {draft.avatar && (
+            <Button size="sm" variant="quiet" onClick={() => set({ avatar: undefined })}>Remove</Button>
+          )}
+        </div>
+        <p className="tiny faint">Optional. You can add or change this later.</p>
+        {photoErr && <div className="tiny" style={{ color: 'var(--urgent)' }}>{photoErr}</div>}
+      </div>
+
       <div className="stack gap-16">
-        <Field label={pro ? 'Full legal name' : 'Full name'}>
-          <input className="input" value={draft.legalName} placeholder="e.g. Sarah Nkosi"
-            onChange={(e) => set({ legalName: e.target.value, displayName: e.target.value.split(' ')[0] })} />
-        </Field>
-        {legalCheck.level === 'block' && (
-          <div className="tiny" style={{ color: 'var(--urgent)', marginTop: -8 }}>{legalCheck.reason}</div>
-        )}
+        <div className="stack gap-6">
+          <Field label={pro ? 'Full legal name' : 'Full name'}>
+            <input
+              className="input"
+              value={draft.legalName}
+              placeholder="e.g. Sarah Nkosi"
+              autoComplete="name"
+              inputMode="text"
+              onBlur={() => setTouched((t) => ({ ...t, name: true }))}
+              onChange={(e) => onNameChange(e.target.value)}
+            />
+          </Field>
+          {digitBlocked && (
+            <div className="tiny" style={{ color: 'var(--watch)' }}>Numbers are not allowed in a name.</div>
+          )}
+          {nameError && <div className="tiny" style={{ color: 'var(--urgent)' }}>{nameError}</div>}
+          {screened.level === 'block' && (
+            <div className="tiny" style={{ color: 'var(--urgent)' }}>{screened.reason}</div>
+          )}
+        </div>
 
         <Field label="Preferred name" hint="Used in greetings across the app.">
           <input className="input" value={draft.displayName} placeholder="Sarah"
-            onChange={(e) => set({ displayName: e.target.value })} />
+            onChange={(e) => set({ displayName: sanitiseName(e.target.value) })} />
         </Field>
-        {displayCheck.level !== 'ok' && (
-          <div className="tiny" style={{
-            color: displayCheck.level === 'block' ? 'var(--urgent)' : 'var(--watch)',
-            marginTop: -8,
-          }}>{displayCheck.reason}</div>
-        )}
-        {pro && (
-          <Field label="Date of birth" hint="Used as a verification attribute against the registry.">
-            <input className="input" type="date" value={draft.dateOfBirth}
-              onChange={(e) => set({ dateOfBirth: e.target.value })} />
+
+        <div className="stack gap-6">
+          <Field label="Date of birth">
+            <input
+              className="input"
+              type="date"
+              value={draft.dateOfBirth}
+              max={maxDobIso()}
+              onBlur={() => setTouched((t) => ({ ...t, dob: true }))}
+              onChange={(e) => set({ dateOfBirth: e.target.value })}
+            />
           </Field>
-        )}
+          {dobError
+            ? <div className="tiny" style={{ color: 'var(--urgent)' }}>{dobError}</div>
+            : age !== null && <div className="tiny faint">{age} years old</div>}
+        </div>
       </div>
+
+      <Card className="card--quiet">
+        <div className="row gap-10">
+          <Icon.shield width={16} height={16} style={{ color: 'var(--accent)', flex: 'none', marginTop: 1 }} />
+          <div>
+            <div className="tiny strong">Your date of birth is verified later</div>
+            <p className="tiny faint mt-4">
+              {pro
+                ? 'It is checked against your professional registration during verification.'
+                : 'It is checked against your ID if you ever need to recover this account, and it lets us apply the right reference ranges to your results.'}
+            </p>
+          </div>
+        </div>
+      </Card>
+
+      <FillIn>
+        <strong>To fill in:</strong> handling for under-18 accounts — guardian consent,
+        and whether the Neutralizer and lab interpretation are appropriate for minors at
+        all. The current floor is {MIN_AGE}.
+      </FillIn>
+
       <Button disabled={!ok} onClick={onNext}>Continue</Button>
     </div>
   )
@@ -777,6 +886,7 @@ function ReviewStep({ draft, onFinish }: { draft: DraftAccount; onFinish: () => 
         <Metric label="Role" value={(draft.role ?? '').replace(/_/g, ' ').toLowerCase()} />
         <Metric label="Verification" value="Pending" />
         {draft.institution && <Metric label="Institution" value={draft.institution} />}
+        <Metric label="Date of birth" value={draft.dateOfBirth || 'Not provided'} />
         <Metric label="Documents" value={draft.documents.length} />
         <Metric label="MFA" value={draft.mfaMethods.length ? draft.mfaMethods.length + ' method(s)' : 'None'} />
       </Card>
