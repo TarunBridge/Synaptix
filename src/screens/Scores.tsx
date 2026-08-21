@@ -28,10 +28,11 @@ export default function Scores() {
   ]
 
   return (
-    <div className="screen stack gap-14">
-      <div style={{ paddingTop: 10 }}>
-        <h1>Scores</h1>
-        <p className="dim small mt-4">How your performance is moving.</p>
+    <div className="screen">
+      <NavBar title="Scores" onBack={() => nav('/app/train')} />
+      <div className="stack gap-14">
+      <div>
+        <p className="dim small">How your performance is moving.</p>
       </div>
 
       {!unlocked && <VerificationBanner status={s.identity?.verificationStatus} />}
@@ -103,6 +104,7 @@ export default function Scores() {
         whether instructors can see individual trainee scores.
       </FillIn>
       <div style={{ height: 8 }} />
+      </div>
     </div>
   )
 }
@@ -114,6 +116,7 @@ function avg(s: ReturnType<typeof useApp>, k: 'stability' | 'accuracy' | 'contro
 
 // ── Full leaderboard ─────────────────────────────────────────
 export function Leaderboard() {
+  const nav = useNavigate()
   const s = useApp()
   const ti = s.training.identity
   const unlocked = professionalFeaturesUnlocked(s.identity?.verificationStatus)
@@ -122,7 +125,7 @@ export function Leaderboard() {
   if (!unlocked) {
     return (
       <div className="screen">
-        <NavBar title="Leaderboard" />
+        <NavBar title="Leaderboard" onBack={() => nav('/app/train')} />
         <div className="stack gap-20" style={{ paddingTop: 40 }}>
           <div className="center stack gap-12">
             <Icon.lock width={32} height={32} style={{ color: 'var(--watch)', margin: '0 auto' }} />
@@ -136,7 +139,7 @@ export function Leaderboard() {
 
   return (
     <div className="screen">
-      <NavBar title="Leaderboard" />
+      <NavBar title="Leaderboard" onBack={() => nav('/app/train')} />
       <div className="stack gap-14">
         <Card className="card--quiet">
           <div className="row gap-10">

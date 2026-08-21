@@ -32,7 +32,14 @@ export default function Tests() {
     { icon: 'trend', title: 'Result trends', sub: 'How things have moved over time', to: '/app/tests/trends' },
     { icon: 'history', title: 'Previous analyses', sub: `${s.health.symptoms.length} check-ins reviewed`, to: '/app/tests/analyses' },
     { icon: 'bell', title: 'Recommended monitoring', sub: 'What to keep an eye on', to: '/app/tests/monitoring' },
-    { icon: 'info', title: 'Understanding your results', sub: 'Plain-language explanations', to: '/app/tests/learn' },
+    {
+      icon: 'info',
+      title: 'Understanding your results',
+      sub: isPatient
+        ? 'What the levels and numbers actually mean'
+        : 'Plain-language explanations to share with patients',
+      to: '/app/tests/learn',
+    },
   ]
 
   return (
@@ -174,8 +181,33 @@ export function LabDetail() {
             common and often has an everyday explanation.
           </p>
         </Card>
+
+        <LearnLink />
       </div>
     </div>
+  )
+}
+
+/**
+ * Entry point to the explainer articles, placed wherever numbers are on screen.
+ * Reaching it only from the Tests index meant the question — what does this
+ * number mean? — arose in one place and was answered in another.
+ */
+export function LearnLink() {
+  const nav = useNavigate()
+  return (
+    <Card onClick={() => nav('/app/tests/learn')}>
+      <div className="row between">
+        <div className="row gap-12">
+          <span className="listrow__icon"><Icon.info width={17} height={17} /></span>
+          <div>
+            <div className="strong small">What do these numbers mean?</div>
+            <div className="tiny faint mt-4">Reference ranges, trends and why one result rarely tells the story</div>
+          </div>
+        </div>
+        <Icon.chev width={16} height={16} style={{ color: 'var(--text-faint)', flex: 'none' }} />
+      </div>
+    </Card>
   )
 }
 
@@ -288,6 +320,8 @@ export function Trends() {
             one slightly irregular recording nine days ago that returned to your usual pattern.
           </p>
         </Card>
+
+        <LearnLink />
 
         <FillIn>
           <strong>To fill in:</strong> which measurements Synaptix will trend at launch, the
