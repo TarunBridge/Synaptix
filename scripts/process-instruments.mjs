@@ -57,6 +57,13 @@ async function cutout(file, cut = DEFAULT_CUT) {
   let head = 0, tail = 0
   const push = (i) => { if (!bg[i] && looksBackground(i)) { bg[i] = 1; queue[tail++] = i } }
 
+  // Pixels the source already marks transparent are background wherever they
+  // are, connected to the border or not. The stethoscope's tubing encloses a
+  // transparent disc; treating it as unreachable left a solid black circle.
+  for (let i = 0; i < n; i++) {
+    if (data[at(i) + 3] < 8) { bg[i] = 1; queue[tail++] = i }
+  }
+
   for (let x = 0; x < w; x++) { push(x); push((h - 1) * w + x) }
   for (let y = 0; y < h; y++) { push(y * w); push(y * w + w - 1) }
 
@@ -119,18 +126,99 @@ async function cutout(file, cut = DEFAULT_CUT) {
     .extract({ left, top, width: cw, height: cyh })
 }
 
+/**
+ * Aligns an elongated instrument to the horizontal.
+ *
+ * The scalpel was photographed on a diagonal. Rather than guessing an angle,
+ * this takes the principal axis of the opaque mask — the direction the object
+ * is longest in — and rotates it flat. It then compares the mass of each half
+ * and flips so the heavier end (the handle) is on the left, matching how the
+ * scalpel is laid across the tray.
+ */
+async function alignHorizontal(buf) {
+  const { data, info } = await sharp(buf).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+  const { width: w, height: h, channels: ch } = info
+
+  let n = 0, sx = 0, sy = 0
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (data[(y * w + x) * ch + 3] > 24) { n++; sx += x; sy += y }
+  }
+  if (!n) return buf
+  const cx = sx / n, cy = sy / n
+
+  let xx = 0, yy = 0, xy = 0
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (data[(y * w + x) * ch + 3] > 24) {
+      const dx = x - cx, dy = y - cy
+      xx += dx * dx; yy += dy * dy; xy += dx * dy
+    }
+  }
+  const theta = 0.5 * Math.atan2(2 * xy, xx - yy)
+  const deg = (theta * 180) / Math.PI
+
+  let out = await sharp(buf)
+    .rotate(-deg, { background: { r: 0, g: 0, b: 0, alpha: 0 } })
+    .trim({ threshold: 1 })
+    .png().toBuffer()
+
+  // Heavier half to the left.
+  const r = await sharp(out).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+  let left = 0, right = 0
+  for (let y = 0; y < r.info.height; y++) for (let x = 0; x < r.info.width; x++) {
+    if (r.data[(y * r.info.width + x) * r.info.channels + 3] > 24) {
+      x < r.info.width / 2 ? left++ : right++
+    }
+  }
+  if (right > left) out = await sharp(out).flop().png().toBuffer()
+  return out
+}
+
+/**
+ * Recolours an instrument to brushed steel.
+ *
+ * The reference tray shows every tool in the same monochrome metal, which is
+ * what makes them read as a matched set lying in one dish rather than a row
+ * of clip-art. Luminance is kept, colour is discarded, contrast is pushed so
+ * the objects sit darker than the tray floor, and a faintly cool tint stops
+ * the result reading as flat grey.
+ */
+function silverise(pipeline) {
+  return pipeline
+    .greyscale()
+    // Stretch first. Several sources are near-white end to end — the scalpel
+    // is a white instrument shot on white — so a fixed contrast curve barely
+    // moves them. Normalising gives every asset the same working range before
+    // it is compressed into the steel band.
+    .normalise({ lower: 1, upper: 99 })
+    .linear(0.74, 34)                     // compress to roughly 34..222
+    .modulate({ brightness: 0.9 })        // sit darker than the tray floor
+    .tint({ r: 234, g: 239, b: 245 })     // faintly cool
+}
+
 const JOBS = [
-  { file: 'clipboard.png',  out: 'clipboard.png', height: 200 },
-  { file: 'scissors.jpg',   out: 'scissors.png',  height: 200 },
-  { file: 'test tube.jpg',  out: 'testtube.png',  height: 200 },
+  { file: 'clipboard.png',   out: 'clipboard.png',  height: 200, steel: true },
+  { file: 'scissors.jpg',    out: 'scissors.png',   height: 200, steel: true },
+  { file: 'test tube.jpg',   out: 'testtube.png',   height: 200, steel: true },
+  { file: 'stethoscope.png', out: 'stethoscope.png', height: 200, steel: true },
+  // Near-white instrument on white: only pure white can count as background.
+  { file: 'scalpel.jpg', out: 'scalpel.png', width: 900, steel: true, align: true,
+    cut: { hard: 250, soft: 244 } },
   // Polished bowl: only near-pure white is background, or the fill chews
   // through the bright outer rim and flattens the left and right edges.
-  { file: 'bowl.jpg',  out: 'bowl.png',  width: 320,  square: true, cut: { hard: 250, soft: 243 } },
-  { file: 'tray.jpg',  out: 'tray.png',  width: 1000,               cut: { hard: 246, soft: 232 } },
+  { file: 'bowl.jpg',  out: 'bowl.png',  width: 320,  square: true, punch: 1.16,
+    cut: { hard: 250, soft: 243 } },
+  // The stock photo is lit very flat. Pushing contrast deepens the basin
+  // walls and the shadow under the rim, which is what gives the tray depth.
+  { file: 'tray.jpg',  out: 'tray.png',  width: 1000, punch: 1.22,
+    cut: { hard: 246, soft: 232 } },
 ]
 
 for (const job of JOBS) {
   let img = await cutout(job.file, job.cut ?? DEFAULT_CUT)
+
+  if (job.align) img = sharp(await alignHorizontal(await img.png().toBuffer()))
+  if (job.steel) img = silverise(img)
+  if (job.punch) img = img.linear(job.punch, -(job.punch - 1) * 138)
 
   img = job.height
     ? img.resize({ height: job.height, fit: 'inside' })

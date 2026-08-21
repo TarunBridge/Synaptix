@@ -49,6 +49,23 @@ export const TestTube = (p: P) => <PhotoIcon src="testtube.png" alt="" {...p} sc
 /** Legacy key from the original kit — no tab uses it; kept so the registry
  *  stays exhaustive. Points at the test tube. */
 export const Medicine = TestTube
+export const Stethoscope = (p: P) => <PhotoIcon src="stethoscope.png" alt="" {...p} scale={1.12} />
+
+/** Scalpel resting on the tray lip. */
+export const Scalpel = ({ width = 118, className }: { width?: number; className?: string }) => (
+  <img
+    src={ASSET('scalpel.png')}
+    alt=""
+    className={className}
+    style={{
+      width,
+      height: 'auto',
+      display: 'block',
+      filter: 'drop-shadow(0 3px 4px rgba(25,24,22,0.5))',
+    }}
+    draggable={false}
+  />
+)
 
 const V = { xmlns: 'http://www.w3.org/2000/svg', viewBox: '0 0 24 24' }
 
@@ -96,25 +113,6 @@ export const Person = ({ size = 30, className }: P) => (
   </svg>
 )
 
-/* ── Stethoscope ────────────────────────────────────────────  */
-export const Stethoscope = ({ size = 30, className }: P) => (
-  <svg {...V} width={size} height={size} className={className}>
-    <SteelDefs id="ic-st" />
-    <g filter="url(#ic-st-cast)">
-      <path fill="none" stroke="url(#ic-st-dark)" strokeWidth={1.9} strokeLinecap="round"
-        d="M5.2,3.8 L5.2,8.4 A4.8,4.8 0 0,0 14.8,8.4 L14.8,3.8" />
-      <path fill="none" stroke="url(#ic-st-dark)" strokeWidth={1.9} strokeLinecap="round"
-        d="M10,13.2 L10,15.6 A3.6,3.6 0 0,0 13.6,19.2 L14.4,19.2 A3.2,3.2 0 0,0 17.6,16 L17.6,13.6" />
-      <path fill="url(#ic-st-steel)" stroke={EDGE} strokeWidth={0.6}
-        d="M17.6,10.9 m-2.4,0 a2.4,2.4 0 1,1 4.8,0 a2.4,2.4 0 1,1 -4.8,0" />
-      <path fill="url(#ic-st-steel)" stroke={EDGE} strokeWidth={0.5} d="M4,3.2 L6.4,3.2 L6.4,4.4 L4,4.4 Z" />
-      <path fill="url(#ic-st-steel)" stroke={EDGE} strokeWidth={0.5} d="M13.6,3.2 L16,3.2 L16,4.4 L13.6,4.4 Z" />
-    </g>
-    <path fill="#3C3B38" d="M17.6,10.9 m-0.9,0 a0.9,0.9 0 1,1 1.8,0 a0.9,0.9 0 1,1 -1.8,0" />
-    <path fill="#FFFFFF" opacity="0.55" d="M16.1,9.5 A2.3,2.3 0 0,1 18.4,8.8 A1.9,1.9 0 0,0 16.7,10.3 Z" />
-  </svg>
-)
-
 /* ── Lungs — AWAITING PHOTOGRAPH ────────────────────────────  */
 export const Breath = ({ size = 30, className }: P) => (
   <svg {...V} width={size} height={size} className={className}>
@@ -140,64 +138,6 @@ export const Gauge = ({ size = 30, className }: P) => (
       d="M7.6,9.2 L8.5,10 M12,7.4 L12,8.6 M16.4,9.2 L15.5,10 M6.2,13.2 L7.4,13.2 M17.8,13.2 L16.6,13.2" />
     <path fill="none" stroke="#3C3B38" strokeWidth={1.1} strokeLinecap="round" d="M12,12.4 L15.2,9.8" />
     <path fill="var(--surgical-green)" d="M12,12.4 m-1.4,0 a1.4,1.4 0 1,1 2.8,0 a1.4,1.4 0 1,1 -2.8,0" />
-  </svg>
-)
-
-/* ── Scalpel ────────────────────────────────────────────────
-   Bard-Parker #3 handle with a #10 blade, lying at an angle across the
-   tray lip. Long viewport so the handle keeps its real proportion —
-   roughly two-thirds handle to one-third blade. */
-export const Scalpel = ({ width = 96, className }: { width?: number; className?: string }) => (
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 24" width={width} height={width / 4} className={className}>
-    <defs>
-      <linearGradient id="sxBlade" x1="0" y1="0" x2="0.1" y2="1">
-        <stop offset="0" stopColor="#FFFFFF" />
-        <stop offset="0.3" stopColor="#EFEDE9" />
-        <stop offset="0.55" stopColor="#B9B7B2" />
-        <stop offset="0.74" stopColor="#F4F2EE" />
-        <stop offset="1" stopColor="#8E8C87" />
-      </linearGradient>
-      <linearGradient id="sxHandle" x1="0" y1="0" x2="0.05" y2="1">
-        <stop offset="0" stopColor="#F7F5F2" />
-        <stop offset="0.3" stopColor="#D6D4D0" />
-        <stop offset="0.5" stopColor="#A3A19C" />
-        <stop offset="0.66" stopColor="#E9E7E3" />
-        <stop offset="1" stopColor="#7E7C77" />
-      </linearGradient>
-      <filter id="sxShadow" x="-10%" y="-60%" width="120%" height="240%">
-        <feDropShadow dx="0" dy="1.6" stdDeviation="1.3" floodColor="#1F1E1C" floodOpacity="0.45" />
-      </filter>
-    </defs>
-
-    <g filter="url(#sxShadow)">
-      {/* handle */}
-      <path fill="url(#sxHandle)" stroke="#403F3C" strokeWidth={0.7} strokeLinejoin="round"
-        d="M3.2,10.4 Q1.6,10.8 1.6,12 Q1.6,13.2 3.2,13.6 L58,14.9 L58,9.1 Z" />
-      {/* collar */}
-      <path fill="url(#sxHandle)" stroke="#403F3C" strokeWidth={0.7} strokeLinejoin="round"
-        d="M58,8.9 L63,9.5 L63,14.5 L58,15.1 Z" />
-      {/* #10 blade */}
-      <path fill="url(#sxBlade)" stroke="#403F3C" strokeWidth={0.7} strokeLinejoin="round"
-        d="M63,9.7 L91.6,4.6 Q94.2,4.1 92.8,6.3 C88.4,13 78.2,16.4 66.6,16.7 L63,16.7 Z" />
-    </g>
-
-    {/* hanging hole */}
-    <path fill="#8E8C87" stroke="#403F3C" strokeWidth={0.55}
-      d="M5.6,12 m-1.1,0 a1.1,1.1 0 1,1 2.2,0 a1.1,1.1 0 1,1 -2.2,0" />
-    {/* centre fuller */}
-    <path fill="none" stroke="#FFFFFF" strokeWidth={0.75} opacity="0.7" d="M9,11 L56,12.1" />
-    <path fill="none" stroke="#5C5A56" strokeWidth={0.5} opacity="0.5" d="M9,13.2 L56,14" />
-    {/* ribbed grip, front third only */}
-    <path fill="none" stroke="#4E4C48" strokeWidth={0.55} strokeLinecap="round" opacity="0.8"
-      d="M40,10.2 L40,14 M43,10.3 L43,14.1 M46,10.4 L46,14.2 M49,10.4 L49,14.3 M52,10.5 L52,14.4 M55,10.6 L55,14.5" />
-    {/* collar knurl */}
-    <path fill="none" stroke="#4E4C48" strokeWidth={0.5} opacity="0.8"
-      d="M59.4,9.7 L59.4,14.4 M60.6,9.8 L60.6,14.3 M61.8,9.9 L61.8,14.2" />
-    {/* blade bevel + specular */}
-    <path fill="none" stroke="#7E7C77" strokeWidth={0.6} opacity="0.9"
-      d="M66,15 C76,14.4 85,11.2 90.4,6.1" />
-    <path fill="#FFFFFF" opacity="0.62"
-      d="M66,10.9 L89,5.9 C86.4,8.4 82.2,10.6 77.4,12 L67.2,12.6 Z" />
   </svg>
 )
 

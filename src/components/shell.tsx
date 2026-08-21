@@ -56,7 +56,7 @@ export interface TabDef {
 export const PATIENT_TABS: TabDef[] = [
   { key: 'home',    label: 'Home',    path: '/app/home',    icon: 'home',    trayIcon: 'clipboard' },
   { key: 'tests',   label: 'Tests',   path: '/app/tests',   icon: 'lab',     trayIcon: 'testtube' },
-  { key: 'calm',    label: 'Calm',    path: '/app/calm',    icon: 'calm',    trayIcon: 'breath' },
+  { key: 'calm',    label: 'Calm',    path: '/app/calm',    icon: 'calm',    trayIcon: 'stethoscope' },
   { key: 'profile', label: 'Profile', path: '/app/profile', icon: 'profile', trayIcon: 'person' },
 ]
 

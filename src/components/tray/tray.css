@@ -143,19 +143,36 @@
   border-image-slice: 118 fill;
   border-image-width: 19px 24px 22px;
   border-image-repeat: stretch;
-  filter: drop-shadow(0 10px 16px rgba(0, 0, 0, 0.42));
+  filter:
+    drop-shadow(0 2px 1px rgba(0, 0, 0, 0.30))
+    drop-shadow(0 14px 20px rgba(0, 0, 0, 0.45));
 }
 
-/* Sheen across the basin, so it does not read as a flat photograph. */
+/**
+ * Depth pass over the basin.
+ *
+ * The photograph is lit flat, so on its own the tray reads as a printed
+ * rectangle. These inset shadows put the basin floor below the rim: a hard
+ * shadow under the top wall, softer returns on the sides and bottom, and a
+ * vignette pulling the corners down. The sheen sits on top of all of it.
+ */
 .tray-container::after {
   content: '';
   position: absolute;
-  inset: 16px 26px 20px;
-  border-radius: 8px;
+  inset: 15px 25px 19px;
+  border-radius: 10px;
   pointer-events: none;
   z-index: 1;
-  background: linear-gradient(101deg,
-    transparent 12%, #FFFFFF3D 22%, transparent 36%, #FFFFFF1F 66%, transparent 80%);
+  background:
+    radial-gradient(120% 150% at 50% 0%, transparent 55%, #00000038 100%),
+    linear-gradient(101deg,
+      transparent 12%, #FFFFFF47 22%, transparent 36%, #FFFFFF24 66%, transparent 80%);
+  box-shadow:
+    inset 0 7px 9px -5px #000000A6,
+    inset 0 -5px 8px -5px #00000073,
+    inset 8px 0 10px -9px #00000099,
+    inset -8px 0 10px -9px #00000099,
+    inset 0 1px 0 #00000059;
 }
 
 .tray-slot { flex: 1; display: flex; position: relative; z-index: 3; }
@@ -180,7 +197,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 6px;
   padding: 0;
   border: 0;
   background: none;
