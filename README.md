@@ -1,7 +1,7 @@
 # Synaptix
 
-**Version 2.0.0-dev** — light-first medical palette, Surgical Tray navigation, accessibility layer.
-v1.0.0 is tagged and archived at `synaptix-v1.0.0.zip`.
+**Version 2.0.0** — light medical palette, Surgical Tray navigation, accessibility layer.
+v1.0.0 (the dark prototype) is tagged and archived.
 
 A working mobile app built to the blueprint: **one platform, two experiences.**
 
@@ -11,27 +11,23 @@ persona.
 
 ```bash
 npm install
-npm run dev          # http://localhost:5173
-npm run doctor       # check native build prerequisites
-npm run apk          # build an installable Android APK
+npm run dev                  # http://localhost:5173
+npm run doctor               # native build prerequisites
+npm run apk                  # installable Android APK
+npm run assets:instruments   # reprocess the instrument photographs
+npm run test:moderation      # content filter regression suite
 ```
 
 ## Documentation
 
-| Document | Covers |
+| | |
 | --- | --- |
-| [docs/00-OVERVIEW](docs/00-OVERVIEW.md) | What v1 is, how it was built, file map |
-| [docs/01-ARCHITECTURE](docs/01-ARCHITECTURE.md) | Stack, data model, state, routing, persona switch |
-| [docs/02-FEATURES](docs/02-FEATURES.md) | Every feature and how it was implemented |
-| [docs/03-SECURITY](docs/03-SECURITY.md) | Auth, crypto, RBAC, verification, audit, step-up |
-| [docs/04-DESIGN-SYSTEM](docs/04-DESIGN-SYSTEM.md) | Tokens, persona theming, components, navigation |
-| [docs/05-NATIVE-BUILD](docs/05-NATIVE-BUILD.md) | Capacitor, Android, iOS, platform abstraction |
-| [docs/06-OPEN-ITEMS](docs/06-OPEN-ITEMS.md) | 38 items awaiting a decision or content |
-| [docs/07-CHANGELOG](docs/07-CHANGELOG.md) | Build history |
-| **[docs/08-MODIFICATION-GUIDE](docs/08-MODIFICATION-GUIDE.md)** | **Start here for the v2 nav swap and UI revamp** |
-| [docs/09-SURGICAL-TRAY](docs/09-SURGICAL-TRAY.md) | The Surgical Tray navigation — what was ported, how to edit tabs |
-| [docs/10-V2-THEME](docs/10-V2-THEME.md) | v2 palette, day/night, accessibility settings, splash |
+| **[docs/v2](docs/v2/)** | Current — overview, design system, navigation, asset pipeline, screens, content and security, open items, changelog, modification guide |
+| [docs/v1](docs/v1/) | The dark prototype. Architecture, data domains, RBAC, safety gate and training engine still describe v2 accurately. |
 | [BUILD.md](BUILD.md) | Compiling and installing, with troubleshooting |
+
+Start at [docs/v2/00-OVERVIEW](docs/v2/00-OVERVIEW.md), or
+[docs/v2/08-MODIFICATION-GUIDE](docs/v2/08-MODIFICATION-GUIDE.md) before changing anything.
 
 ---
 
