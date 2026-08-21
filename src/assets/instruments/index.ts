@@ -3,7 +3,7 @@
 // served from cache. Run: npm run assets:instruments
 
 import tray from './tray.54b509e5.png'
-import bowl from './bowl.5ba65908.png'
+import bowl from './bowl.477502dc.png'
 import clipboard from './clipboard.d29dfbb7.png'
 import scissors from './scissors.d666d5cb.png'
 import testtube from './testtube.b96e80fa.png'

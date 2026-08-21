@@ -47,7 +47,36 @@
   inset: 0;
   background: #000;
   opacity: 0;
+  z-index: 0;
   transition: opacity 280ms ease;
+}
+
+/**
+ * Cast shadow, drawn on its own unclipped layer.
+ *
+ * It used to be a drop-shadow filter on the tray itself, but the reveal
+ * clip-path applies to the element's shadow too — so during the animation the
+ * shadow was cut off at the clip boundary, then appeared all at once the
+ * instant the clip was released at settle. That was the flash.
+ *
+ * Here it lives outside the clip and simply fades and widens with the reveal.
+ */
+.tray-root::before {
+  content: '';
+  position: absolute;
+  left: var(--tray-inset);
+  right: var(--tray-inset);
+  bottom: calc(var(--tray-bottom) + env(safe-area-inset-bottom, 0px));
+  height: var(--tray-height);
+  border-radius: 24px;
+  pointer-events: none;
+  z-index: 1;
+  opacity: calc(var(--tray-reveal, 0) * 0.95);
+  transform: scaleX(calc(0.2 + 0.8 * var(--tray-reveal, 0)));
+  transform-origin: 50% 100%;
+  box-shadow:
+    0 2px 1px rgba(0, 0, 0, 0.30),
+    0 14px 20px rgba(0, 0, 0, 0.45);
 }
 .tray-root[data-open='false'] .tray-scrim { transition-duration: 220ms; }
 
@@ -122,6 +151,7 @@
   background: none;
   border: 0;
   box-shadow: none;
+  z-index: 2;
   /* clip-path is driven per-frame by the spring; only opacity eases here. */
   transition: opacity 140ms ease;
 }
@@ -146,9 +176,6 @@
   border-image-slice: 118 fill;
   border-image-width: 19px 24px 22px;
   border-image-repeat: stretch;
-  filter:
-    drop-shadow(0 2px 1px rgba(0, 0, 0, 0.30))
-    drop-shadow(0 14px 20px rgba(0, 0, 0, 0.45));
 }
 
 /**
@@ -350,7 +377,10 @@
 html[data-theme='light'] .tray-scrim { background: #1f2a2e; }
 
 html[data-theme='dark'] .tray-container::before {
-  filter: brightness(0.74) contrast(1.05) drop-shadow(0 10px 16px rgba(0, 0, 0, 0.6));
+  filter: brightness(0.74) contrast(1.05);
+}
+html[data-theme='dark'] .tray-root::before {
+  box-shadow: 0 2px 1px rgba(0, 0, 0, 0.5), 0 14px 22px rgba(0, 0, 0, 0.65);
 }
 html[data-theme='dark'] .tray-button {
   filter: brightness(0.74) contrast(1.05) drop-shadow(0 6px 10px rgba(0, 0, 0, 0.6));

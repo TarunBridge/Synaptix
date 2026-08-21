@@ -256,12 +256,47 @@ for (const job of JOBS) {
    */
   if (job.circle) {
     const pre = await img.png().toBuffer()
-    const dim = (await sharp(pre).metadata()).width
+    const r = await sharp(pre).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+    const { width: bw, height: bh, channels: bc } = r.info
+
+    // Centre on the centroid of the opaque mass, not the canvas. A leftover
+    // fleck of background widens the bounding box and shifts a canvas-centred
+    // circle off the disc, which is what left a sliver on the lower right.
+    // Radius comes from the 97th percentile of radial distance, so outliers
+    // are excluded rather than defining the edge.
+    let n = 0, sx = 0, sy = 0
+    for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
+      if (r.data[(y * bw + x) * bc + 3] > 40) { n++; sx += x; sy += y }
+    }
+    const cx = sx / n, cy = sy / n
+
+    const dist = new Float64Array(n)
+    let k = 0
+    for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
+      if (r.data[(y * bw + x) * bc + 3] > 40) dist[k++] = Math.hypot(x - cx, y - cy)
+    }
+    dist.sort()
+    const rad = Math.floor(dist[Math.floor(n * 0.97)]) - 1
+
     const mask = Buffer.from(
-      `<svg width="${dim}" height="${dim}">` +
-      `<circle cx="${dim / 2}" cy="${dim / 2}" r="${dim / 2 - 2}" fill="#fff"/></svg>`,
+      `<svg width="${bw}" height="${bh}">` +
+      `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${rad}" fill="#fff"/></svg>`,
     )
-    img = sharp(pre).composite([{ input: mask, blend: 'dest-in' }])
+    // Two passes on purpose: sharp orders extract before composite within a
+    // single pipeline, so chaining them crops first and then rejects the
+    // full-size mask as too large.
+    const masked = await sharp(pre)
+      .composite([{ input: mask, blend: 'dest-in' }])
+      .png().toBuffer()
+
+    const left = Math.max(0, Math.round(cx - rad))
+    const top = Math.max(0, Math.round(cy - rad))
+    img = sharp(masked).extract({
+      left,
+      top,
+      width: Math.min(bw - left, rad * 2),
+      height: Math.min(bh - top, rad * 2),
+    })
   }
 
   const buf = await img.png({ compressionLevel: 9 }).toBuffer()

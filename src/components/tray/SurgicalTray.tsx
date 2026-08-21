@@ -161,6 +161,9 @@ export default function SurgicalTray({ tabs, alertOnProfile }: Props) {
         // photographic backgrounds are handed to CSS as custom properties.
         ['--tray-img' as string]: `url(${traySrc})`,
         ['--bowl-img' as string]: `url(${bowlSrc})`,
+        // Drives the unclipped shadow layer, so it fades in with the reveal
+        // instead of appearing the moment the clip is released.
+        ['--tray-reveal' as string]: String(Math.max(0, Math.min(1, t))),
       } as React.CSSProperties}
     >
       {/* Scrim — Java: alpha 0.32, 280ms in / 220ms out */}
