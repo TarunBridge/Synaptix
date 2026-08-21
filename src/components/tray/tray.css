@@ -257,21 +257,20 @@
 .tray-pip--button { top: 8px; right: 8px; box-shadow: 0 0 0 2px var(--silver-mid); }
 
 /* ── Scalpel across the tray's bottom-right corner ─────────
-   Reference pose: handle up and to the right, running off the tray's right
-   edge; blade down and to the left, dipping past the bottom rim. The asset
-   is mirrored to blade-left / handle-right in processing, so a negative
-   rotation lifts the handle and drops the blade.
+   Angle taken from the annotated screenshot: roughly 40deg, handle rising
+   out past the right rim, blade dropping below the bottom rim.
 
    Geometry at render size (126 x 12), pivoting about the centre so each end
-   travels the same 63 x sin(18deg) = 19px:
-     centre      10px above the tray's bottom edge
-     blade tip    9px below the rim
-     handle end  30px above the rim, 34px past the right edge */
+   travels 63 x sin(40deg) = 40px:
+     centre       30px above the tray's bottom edge
+     blade tip    10px below the bottom rim
+     handle end   70px above it, and 34px past the right edge
+   Verified as a composite render before committing, rather than by eye. */
 .tray-scalpel {
   position: absolute;
   z-index: 4;
   right: -34px;
-  bottom: 4px;
+  bottom: 24px;
   pointer-events: none;
   transform-origin: 50% 50%;
   filter: drop-shadow(1px 3px 3.5px rgba(20, 19, 17, 0.55));
@@ -282,11 +281,13 @@
 
 .tray-root[data-open='true'] .tray-scalpel {
   opacity: 1;
-  transform: rotate(-18deg);
+  transform: rotate(-40deg);
 }
+/* Withdraws along its own axis — up and to the right — rather than
+   sideways, so it reads as being lifted off the tray. */
 .tray-root[data-open='false'] .tray-scalpel {
   opacity: 0;
-  transform: translate(62px, -14px) rotate(-30deg);
+  transform: translate(46px, -38px) rotate(-52deg);
   transition: transform 180ms ease, opacity 180ms ease;
 }
 
