@@ -246,57 +246,68 @@ for (const job of JOBS) {
   }
 
   /**
-   * Hard circular mask.
+   * Circular edge, found from the radial luminance profile.
    *
-   * The bowl's rim runs almost to pure white, so the flood fill has to be
-   * conservative or it eats the rim — which leaves a few background pixels
-   * clinging to the outer edge. Since the object is a disc, clipping to a
-   * circle removes them outright rather than chasing them with thresholds.
-   * Inset by 2px so the mask lands inside the feathered edge.
+   * The bowl's outer rim is almost as bright as the paper it was shot on, so
+   * the flood fill has to stop early and leaves a pale fringe clinging to the
+   * edge. There is no clean alpha boundary to crop to — the brightness ramps
+   * smoothly from rim into fringe.
+   *
+   * So the edge is located photometrically instead: walk inward ring by ring
+   * until the mean luminance drops below the paper-bright threshold, and treat
+   * that as the rim. Alpha is then ramped to zero across the last few pixels,
+   * which removes the fringe without leaving a hard cookie-cutter edge.
    */
   if (job.circle) {
     const pre = await img.png().toBuffer()
     const r = await sharp(pre).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
     const { width: bw, height: bh, channels: bc } = r.info
+    const px = r.data
 
-    // Centre on the centroid of the opaque mass, not the canvas. A leftover
-    // fleck of background widens the bounding box and shifts a canvas-centred
-    // circle off the disc, which is what left a sliver on the lower right.
-    // Radius comes from the 97th percentile of radial distance, so outliers
-    // are excluded rather than defining the edge.
     let n = 0, sx = 0, sy = 0
     for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
-      if (r.data[(y * bw + x) * bc + 3] > 40) { n++; sx += x; sy += y }
+      if (px[(y * bw + x) * bc + 3] > 40) { n++; sx += x; sy += y }
     }
     const cx = sx / n, cy = sy / n
+    const rMax = Math.min(bw, bh) / 2
 
-    const dist = new Float64Array(n)
-    let k = 0
+    // Mean ring luminance cannot separate the two: the rolled rim is a bright
+    // highlight and averages about the same as the fringe. What does separate
+    // them is *coverage* — how much of each ring is unambiguously metal. The
+    // rim reads 99-100%, the fringe collapses to single digits over ~10px.
+    const OBJECT_LUM = 232
+    const SOLID = 0.9
+    const bins = Math.ceil(rMax) + 2
+    const solid = new Float64Array(bins), total = new Float64Array(bins)
     for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
-      if (r.data[(y * bw + x) * bc + 3] > 40) dist[k++] = Math.hypot(x - cx, y - cy)
+      const i = (y * bw + x) * bc
+      const d = Math.hypot(x - cx, y - cy)
+      if (d >= rMax) continue
+      const b = Math.floor(d)
+      total[b]++
+      const lum = 0.3 * px[i] + 0.59 * px[i + 1] + 0.11 * px[i + 2]
+      if (px[i + 3] > 40 && lum < OBJECT_LUM) solid[b]++
     }
-    dist.sort()
-    const rad = Math.floor(dist[Math.floor(n * 0.97)]) - 1
 
-    const mask = Buffer.from(
-      `<svg width="${bw}" height="${bh}">` +
-      `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${rad}" fill="#fff"/></svg>`,
-    )
-    // Two passes on purpose: sharp orders extract before composite within a
-    // single pipeline, so chaining them crops first and then rejects the
-    // full-size mask as too large.
-    const masked = await sharp(pre)
-      .composite([{ input: mask, blend: 'dest-in' }])
-      .png().toBuffer()
+    let edge = Math.floor(rMax) - 1
+    while (edge > 8 && (total[edge] === 0 || solid[edge] / total[edge] < SOLID)) edge--
 
-    const left = Math.max(0, Math.round(cx - rad))
-    const top = Math.max(0, Math.round(cy - rad))
-    img = sharp(masked).extract({
-      left,
-      top,
-      width: Math.min(bw - left, rad * 2),
-      height: Math.min(bh - top, rad * 2),
+    const FEATHER = 3
+    for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
+      const i = (y * bw + x) * bc
+      const d = Math.hypot(x - cx, y - cy)
+      const k = Math.max(0, Math.min(1, (edge - d) / FEATHER))
+      px[i + 3] = Math.round(px[i + 3] * k)
+    }
+
+    const left = Math.max(0, Math.round(cx - edge))
+    const top = Math.max(0, Math.round(cy - edge))
+    img = sharp(px, { raw: { width: bw, height: bh, channels: bc } }).extract({
+      left, top,
+      width: Math.min(bw - left, Math.round(edge * 2)),
+      height: Math.min(bh - top, Math.round(edge * 2)),
     })
+    console.log(`    disc edge at r=${edge} (${(SOLID * 100).toFixed(0)}% coverage), fringe trimmed`)
   }
 
   const buf = await img.png({ compressionLevel: 9 }).toBuffer()
