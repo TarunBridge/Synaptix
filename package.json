@@ -25,7 +25,8 @@
     "fix:android": "npm install && npm run sync && npm run setup:android",
     "vendor:capacitor": "node scripts/vendor-capacitor.mjs",
     "test:moderation": "node scripts/test-moderation.mjs",
-    "assets:instruments": "node scripts/process-instruments.mjs"
+    "assets:instruments": "node scripts/process-instruments.mjs",
+    "sync:web": "npm run build && cap copy android"
   },
   "dependencies": {
     "@capacitor/app": "^7.1.2",

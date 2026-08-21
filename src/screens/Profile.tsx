@@ -7,6 +7,7 @@ import {
 } from '../lib/app'
 import { audit, markStepUp, currentSession } from '../lib/store'
 import { maskCredential } from '../lib/crypto'
+import { APP_VERSION } from '../lib/version'
 import { QuickThemeToggle } from './Accessibility'
 import { SENSITIVE_OPERATIONS, stepUpValid, type SensitiveOperation } from '../lib/rbac'
 import type { VerificationStatus } from '../lib/types'
@@ -163,6 +164,12 @@ export default function Profile() {
       <Button variant="quiet" onClick={() => nav('/reset?keep=theme')}>
         Reset prototype data
       </Button>
+
+      {/* Identifies the running build. Without this there is no way to tell a
+          stale APK from a current one by looking at the phone. */}
+      <p className="tiny faint center" style={{ marginTop: 4 }}>
+        Synaptix v{APP_VERSION} · build {__BUILD_ID__}
+      </p>
       <div style={{ height: 8 }} />
     </div>
   )

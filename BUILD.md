@@ -257,15 +257,48 @@ The escaping is not optional — this is a Java `.properties` file, where `\` is
 
 Your JDK is too old, or IntelliJ is pointing at the wrong one. Install JDK 21, then in IntelliJ: **File → Settings → Build, Execution, Deployment → Build Tools → Gradle → Gradle JDK** and select it. `npm run doctor` prints the version Gradle will actually use.
 
-### The app builds but shows an old version of the UI
+### The app builds but installs an old version of the UI
 
-You changed web code and didn't re-sync. The native shells serve a *copy* of `dist/`.
+**This was a real trap, and it is now fixed — but here is what was happening.**
 
-```bash
-npm run sync
+The app's interface is the web bundle. Gradle knows nothing about it; it simply
+zips whatever is sitting in:
+
+```
+android/app/src/main/assets/public
 ```
 
-This is the single most common Capacitor mistake. All the `npm run android*` scripts do it for you; pressing Run in the IDE does not.
+That folder is **gitignored by Capacitor's own template**, so it is missing on a
+fresh clone and stale on a working copy. Android Studio's Run button packaged it
+without complaint, so a stale UI looked exactly like a build that had silently
+failed.
+
+**Now the Gradle build refreshes it for you.** A `syncWebAssets` task runs
+`npm run sync:web` before compilation, so the Run button cannot package an old
+bundle. If npm is missing it fails with an explanation rather than quietly
+shipping stale assets.
+
+To skip it — in CI, or when you have already synced by hand:
+
+```bash
+./gradlew assembleDebug -PskipWebBuild
+```
+
+**Confirming what is on the phone.** Open **Profile** and scroll to the bottom:
+
+```
+Synaptix v2.0.0 · build 2026-08-21 21:57 UTC
+```
+
+That stamp is baked in at build time. If it does not match your last build, the
+APK is stale — no guesswork.
+
+Doing it manually is still just:
+
+```bash
+npm run sync        # full: build, cap sync, re-vendor plugins
+npm run sync:web    # quick: build and copy web assets only
+```
 
 ### `./gradlew is not recognized as an internal or external command` (Windows)
 

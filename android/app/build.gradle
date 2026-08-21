@@ -1,6 +1,66 @@
 apply plugin: 'com.android.application'
 
 // ─────────────────────────────────────────────────────────────
+// Package the CURRENT web build, every time.
+//
+// The app's UI is the web bundle. Gradle knows nothing about it — it simply
+// zips whatever happens to be sitting in app/src/main/assets/public. That
+// folder is gitignored by Capacitor's own template, so on a fresh clone it is
+// missing, and on a working copy it holds whatever was last synced. Pressing
+// Run in Android Studio therefore installs a stale UI with no warning, which
+// is indistinguishable from the build having silently failed.
+//
+// This task runs the web build and copies it in before compilation, so the
+// IDE's Run button can no longer package yesterday's app.
+//
+// CI, and anyone who has already synced, can skip it:
+//     ./gradlew assembleDebug -PskipWebBuild
+// ─────────────────────────────────────────────────────────────
+tasks.register('syncWebAssets') {
+    group = 'synaptix'
+    description = 'Builds the web bundle and copies it into the native project.'
+
+    doLast {
+        if (project.hasProperty('skipWebBuild')) {
+            logger.lifecycle('[synaptix] skipWebBuild set — packaging existing assets/public')
+            return
+        }
+
+        def root = rootProject.projectDir.parentFile
+        def onWindows = System.getProperty('os.name').toLowerCase().contains('win')
+        def npm = onWindows ? 'npm.cmd' : 'npm'
+
+        logger.lifecycle('[synaptix] building web bundle…')
+        try {
+            def result = exec {
+                workingDir root
+                commandLine npm, 'run', 'sync:web'
+                ignoreExitValue true
+            }
+            if (result.exitValue != 0) {
+                throw new GradleException(
+                    "\n\n  The web build failed, so the APK would contain a stale UI.\n" +
+                    "  Run it yourself to see the error:\n\n" +
+                    "      cd ${root}\n      npm run sync:web\n")
+            }
+        } catch (Exception e) {
+            if (e instanceof GradleException) throw e
+            throw new GradleException(
+                "\n\n  Could not run npm, so the web bundle cannot be refreshed and\n" +
+                "  the APK would contain a stale UI.\n\n" +
+                "  Install Node.js (https://nodejs.org) and reopen the IDE so it picks\n" +
+                "  up the new PATH, then build again.\n\n" +
+                "  Already synced by hand? Skip this step:\n" +
+                "      ./gradlew assembleDebug -PskipWebBuild\n")
+        }
+    }
+}
+
+afterEvaluate {
+    tasks.named('preBuild').configure { dependsOn 'syncWebAssets' }
+}
+
+// ─────────────────────────────────────────────────────────────
 // Release signing.
 //
 // Reads android/keystore.properties if it exists, so a release APK/AAB can be
