@@ -75,7 +75,14 @@ function useSpring(target: number, enabled: boolean) {
 /* ──────────────────────────────────────────────────────────── */
 
 const BOWL = 64            // tray button diameter; matches --tray-button
-const TRAY_R = 42          // tray corner radius; matches the CSS
+/**
+ * Corner radius the reveal ends on.
+ *
+ * Not the CSS 42px. The tray is drawn by a 9-slice border-image whose corners
+ * render at the border width — about 22px — so clipping at 42px cut a chord
+ * across each corner of the photograph and left them looking chopped flat.
+ */
+const TRAY_R = 22
 const CLOSE_BEAT = 220     // brief beat so the pressed state reads before stowing
 
 /**
@@ -87,7 +94,9 @@ const CLOSE_BEAT = 220     // brief beat so the pressed state reads before stowi
  * scaling would squash the photograph and the instruments on the way out,
  * whereas a clip reveals them already at their final size.
  */
-function revealClip(t: number): string {
+function revealClip(raw: number): string {
+  // The spring overshoots past 1; clamp so the inset never goes negative.
+  const t = Math.max(0, Math.min(1, raw))
   const k = 1 - t
   const top = `calc((100% - ${BOWL}px) * ${k})`
   const side = `calc((50% - ${BOWL / 2}px) * ${k})`
@@ -107,6 +116,7 @@ export default function SurgicalTray({ tabs, alertOnProfile }: Props) {
   // 0 = fully inside the bowl, 1 = fully open. Damping 0.68 overshoots
   // slightly past 1, which is the pop.
   const t = useSpring(open ? 1 : 0, springOn)
+  const settled = open && t >= 0.999
 
   const activeIndex = tabs.findIndex((t) => pathname.startsWith(t.path))
 
@@ -178,8 +188,11 @@ export default function SurgicalTray({ tabs, alertOnProfile }: Props) {
       <div
         className="tray-container"
         style={{
-          clipPath: revealClip(t),
-          WebkitClipPath: revealClip(t),
+          // Once settled open, the clip is removed altogether. Any rounding
+          // left in place trims the photograph's own corners, and the tray
+          // needs its real silhouette when at rest.
+          clipPath: settled ? undefined : revealClip(t),
+          WebkitClipPath: settled ? undefined : revealClip(t),
           opacity: mounted ? 1 : 0,
           visibility: mounted ? 'visible' : 'hidden',
         }}
