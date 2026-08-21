@@ -16,6 +16,45 @@ apply plugin: 'com.android.application'
 // CI, and anyone who has already synced, can skip it:
 //     ./gradlew assembleDebug -PskipWebBuild
 // ─────────────────────────────────────────────────────────────
+/**
+ * Locates npm without relying on the IDE's PATH.
+ *
+ * Android Studio on Windows is frequently launched from a shortcut that
+ * predates a Node install, so it inherits an environment where npm.cmd does
+ * not resolve and the process fails with CreateProcess error=2. Searching the
+ * standard install locations as well as PATH avoids sending people off to
+ * reconfigure environment variables.
+ */
+def resolveNpm() {
+    def win = System.getProperty('os.name').toLowerCase().contains('win')
+    def names = win ? ['npm.cmd', 'npm.bat', 'npm.exe'] : ['npm']
+
+    def dirs = []
+    def pathEnv = System.getenv('PATH') ?: System.getenv('Path') ?: ''
+    dirs.addAll(pathEnv.split(File.pathSeparator).toList())
+
+    if (win) {
+        dirs << "${System.getenv('ProgramFiles')}\\nodejs"
+        dirs << "${System.getenv('ProgramFiles(x86)')}\\nodejs"
+        dirs << "${System.getenv('APPDATA')}\\npm"
+        dirs << "${System.getenv('LOCALAPPDATA')}\\Programs\\nodejs"
+        if (System.getenv('NVM_SYMLINK')) dirs << System.getenv('NVM_SYMLINK')
+        dirs << 'C:\\Program Files\\nodejs'
+    } else {
+        dirs.addAll(['/usr/local/bin', '/opt/homebrew/bin', '/usr/bin', '/bin'])
+        if (System.getenv('HOME')) dirs << "${System.getenv('HOME')}/.volta/bin"
+    }
+
+    for (d in dirs) {
+        if (!d) continue
+        for (n in names) {
+            def f = new File(d.toString(), n)
+            if (f.isFile()) return f.absolutePath
+        }
+    }
+    return null
+}
+
 tasks.register('syncWebAssets') {
     group = 'synaptix'
     description = 'Builds the web bundle and copies it into the native project.'
@@ -27,31 +66,48 @@ tasks.register('syncWebAssets') {
         }
 
         def root = rootProject.projectDir.parentFile
-        def onWindows = System.getProperty('os.name').toLowerCase().contains('win')
-        def npm = onWindows ? 'npm.cmd' : 'npm'
+        def bundled = new File(projectDir, 'src/main/assets/public/index.html')
+        def npm = resolveNpm()
 
-        logger.lifecycle('[synaptix] building web bundle…')
-        try {
-            def result = exec {
-                workingDir root
-                commandLine npm, 'run', 'sync:web'
-                ignoreExitValue true
+        if (npm == null) {
+            // Never block the build over a missing toolchain. If a bundle is
+            // already present, package it and say plainly that it may be old;
+            // only fail when there is nothing to package at all.
+            if (bundled.isFile()) {
+                logger.warn('')
+                logger.warn('  ' + '='.multiply(64))
+                logger.warn('  [synaptix] npm not found — the web bundle was NOT rebuilt.')
+                logger.warn('  The APK will contain whatever was last synced, which may be old.')
+                logger.warn('')
+                logger.warn('  To refresh it, run this yourself from the project root:')
+                logger.warn("      cd ${root}")
+                logger.warn('      npm run sync:web')
+                logger.warn('')
+                logger.warn('  Check the build stamp at the bottom of Profile in the app to')
+                logger.warn('  confirm which build you are looking at.')
+                logger.warn('  ' + '='.multiply(64))
+                logger.warn('')
+                return
             }
-            if (result.exitValue != 0) {
-                throw new GradleException(
-                    "\n\n  The web build failed, so the APK would contain a stale UI.\n" +
-                    "  Run it yourself to see the error:\n\n" +
-                    "      cd ${root}\n      npm run sync:web\n")
-            }
-        } catch (Exception e) {
-            if (e instanceof GradleException) throw e
             throw new GradleException(
-                "\n\n  Could not run npm, so the web bundle cannot be refreshed and\n" +
-                "  the APK would contain a stale UI.\n\n" +
-                "  Install Node.js (https://nodejs.org) and reopen the IDE so it picks\n" +
-                "  up the new PATH, then build again.\n\n" +
-                "  Already synced by hand? Skip this step:\n" +
-                "      ./gradlew assembleDebug -PskipWebBuild\n")
+                "\n\n  No web bundle to package, and npm could not be found.\n\n" +
+                "  Run this once from the project root, then build again:\n\n" +
+                "      cd ${root}\n      npm install\n      npm run sync:web\n\n" +
+                "  Or install Node.js from https://nodejs.org and restart Android\n" +
+                "  Studio so it inherits the updated PATH.\n")
+        }
+
+        logger.lifecycle("[synaptix] building web bundle with ${npm}")
+        def result = exec {
+            workingDir root
+            commandLine npm, 'run', 'sync:web'
+            ignoreExitValue true
+        }
+        if (result.exitValue != 0) {
+            throw new GradleException(
+                "\n\n  The web build failed, so the APK would contain a stale UI.\n" +
+                "  Run it directly to see the error:\n\n" +
+                "      cd ${root}\n      npm run sync:web\n")
         }
     }
 }

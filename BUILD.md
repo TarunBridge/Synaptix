@@ -74,31 +74,73 @@ This reports Node, JDK, Android SDK, API 35, `local.properties`, connected devic
 
 > **IntelliJ IDEA does not include the Android SDK.** Only Android Studio does. IntelliJ can open and build the project perfectly well, but the SDK has to be installed separately — see the troubleshooting section below.
 
+### Building in Android Studio — the correct sequence
+
+**Once, after downloading the project:**
+
+```bash
+cd path/to/synaptix
+npm install
+npm run setup:android     # writes android/local.properties
+npm run sync:web          # builds the UI into the native project
+```
+
+**Then, every time:**
+
+1. Open **`synaptix/android`** in Android Studio — that folder, not the repo root
+2. Wait for Gradle sync to finish (progress bar, bottom right)
+3. Pick your device in the toolbar dropdown
+4. Press **Run ▶**, or **Build → Build Bundle(s) / APK(s) → Build APK(s)**
+
+Gradle now rebuilds the web bundle for you before compiling, so step 3 of the
+one-time setup is a safety net rather than a requirement — provided Android
+Studio can find npm. See below if it cannot.
+
+**Confirm what installed.** Open **Profile**, scroll to the bottom:
+
+```
+Synaptix v2.0.0 · build 2026-08-22 00:08 UTC
+```
+
+If that timestamp is older than your build, the APK is stale.
+
+### `CreateProcess error=2` — npm.cmd not found
+
+Android Studio is usually launched from a shortcut created before Node was
+installed, so it inherits an environment where `npm` does not resolve. The
+build no longer fails because of this — it searches the standard install
+locations as well as `PATH`, and if it still cannot find npm it warns loudly
+and packages the existing bundle rather than blocking you.
+
+Three ways to resolve it properly, easiest first:
+
+**1. Sync by hand before building.** Always works, no configuration:
+
+```bash
+npm run sync:web
+```
+
+Then build in Android Studio as normal.
+
+**2. Restart Android Studio.** If you installed Node *after* the IDE was open —
+or after it was last launched — it has not picked up the new `PATH`. Close it
+fully and reopen. On Windows, sign out and back in if that alone does not help.
+
+**3. Install Node.js** from [nodejs.org](https://nodejs.org) if it is not
+installed at all. Use the default location so the search finds it.
+
+### Building from the command line instead
+
+Sidesteps IDE environment issues entirely:
+
+```bash
+npm run apk          # debug APK, then prints its path
+npm run apk:release  # release APK, signed if keystore.properties exists
+```
+
 ### Build
 
-The Capacitor modules are vendored into `android/capacitor-modules/`, so the Android project builds on its own. If you have Node available, this is still the smoothest route:
-
-```bash
-npm run setup:android   # finds your SDK, writes android/local.properties
-npm run android         # builds, syncs, opens Android Studio
-```
-
-**Android Studio only, no Node installed?** Open `synaptix/android`, create `local.properties` from `local.properties.example`, sync Gradle, then **Build → Build Bundle(s) / APK(s) → Build APK(s)**. You'll get the app with whatever web bundle was last synced into `android/app/src/main/assets/public` — fine for testing the native shell, but web changes need `npm run sync`.
-
-In Android Studio: pick your device (or an emulator) and press **Run ▶**.
-
-Prefer the command line?
-
-```bash
-npm run android:run          # build + install onto a connected device
-npm run android:apk          # debug APK → android/app/build/outputs/apk/debug/
-npm run android:bundle       # release AAB for Play Store (needs signing config)
-npm run android:clean        # when Gradle gets confused
-```
-
-Enable **Developer Options → USB debugging** on the phone first.
-
-### No local tooling at all — build in the cloud
+The Capacitor modules are vendored### No local tooling at all — build in the cloud
 
 `.github/workflows/android.yml` builds an installable debug APK on GitHub's runners. Push the repo, open **Actions → Android APK → Run workflow**, wait about four minutes, download the APK from **Artifacts**, and sideload it.
 
