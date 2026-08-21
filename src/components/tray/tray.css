@@ -256,26 +256,25 @@
 }
 .tray-pip--button { top: 8px; right: 8px; box-shadow: 0 0 0 2px var(--silver-mid); }
 
-/* ── Scalpel resting on the tray's bottom-right rim ────────
-   Geometry, because eyeballing this kept missing:
-   the image is 132x13 at render size. Rotation does not move the layout
-   box, it pivots the painted result about transform-origin. With the origin
-   near the left end (22%), the blade end swung down by roughly
-   0.78 x 132 x sin(14deg) = 25px — which dropped the whole instrument below
-   the tray no matter what `bottom` was set to.
+/* ── Scalpel across the tray's bottom-right corner ─────────
+   Reference pose: handle up and to the right, running off the tray's right
+   edge; blade down and to the left, dipping past the bottom rim. The asset
+   is mirrored to blade-left / handle-right in processing, so a negative
+   rotation lifts the handle and drops the blade.
 
-   Pivoting about the centre instead splits that movement: each end travels
-   66 x sin(14deg) = 16px, one up, one down. So with the box sitting 4px
-   above the tray's bottom edge, the handle rises into the basin and the
-   blade tip falls just past the rim — which is the pose in the reference. */
+   Geometry at render size (126 x 12), pivoting about the centre so each end
+   travels the same 63 x sin(18deg) = 19px:
+     centre      10px above the tray's bottom edge
+     blade tip    9px below the rim
+     handle end  30px above the rim, 34px past the right edge */
 .tray-scalpel {
   position: absolute;
   z-index: 4;
-  right: -30px;
+  right: -34px;
   bottom: 4px;
   pointer-events: none;
   transform-origin: 50% 50%;
-  filter: drop-shadow(-1px 3px 3.5px rgba(20, 19, 17, 0.55));
+  filter: drop-shadow(1px 3px 3.5px rgba(20, 19, 17, 0.55));
   transition:
     transform 460ms cubic-bezier(0.34, 1.56, 0.64, 1) 300ms,
     opacity 460ms ease 300ms;
@@ -283,11 +282,11 @@
 
 .tray-root[data-open='true'] .tray-scalpel {
   opacity: 1;
-  transform: rotate(14deg);
+  transform: rotate(-18deg);
 }
 .tray-root[data-open='false'] .tray-scalpel {
   opacity: 0;
-  transform: translate(58px, 18px) rotate(24deg);
+  transform: translate(62px, -14px) rotate(-30deg);
   transition: transform 180ms ease, opacity 180ms ease;
 }
 

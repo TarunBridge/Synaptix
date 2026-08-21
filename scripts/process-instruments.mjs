@@ -204,8 +204,11 @@ const JOBS = [
   { file: 'test tube.jpg',   out: 'testtube.png',   height: 200, steel: true },
   { file: 'stethoscope.png', out: 'stethoscope.png', height: 200, steel: true },
   // Near-white instrument on white: only pure white can count as background.
+  // Mirrored to handle-right / blade-left, which is how the reference lays it
+  // across the tray corner. Extra punch because a white-on-white source comes
+  // out flatter than the other instruments even after normalising.
   { file: 'scalpel.jpg', out: 'scalpel.png', width: 900, steel: true, align: true,
-    cut: { hard: 250, soft: 244 } },
+    mirror: true, punch: 1.34, cut: { hard: 250, soft: 244 } },
   // Polished bowl: only near-pure white is background, or the fill chews
   // through the bright outer rim and flattens the left and right edges.
   { file: 'bowl.jpg',  out: 'bowl.png',  width: 320,  square: true, punch: 1.16,
@@ -220,6 +223,7 @@ for (const job of JOBS) {
   let img = await cutout(job.file, job.cut ?? DEFAULT_CUT)
 
   if (job.align) img = sharp(await alignHorizontal(await img.png().toBuffer()))
+  if (job.mirror) img = img.flop()
   if (job.steel) img = silverise(img)
   if (job.punch) img = img.linear(job.punch, -(job.punch - 1) * 138)
 
