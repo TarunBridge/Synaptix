@@ -112,6 +112,7 @@ export default function SurgicalTray({ tabs, alertOnProfile }: Props) {
   const [mounted, setMounted] = useState(false)   // tray in the DOM (visibility)
   const [springOn, setSpringOn] = useState(false)
   const closeTimer = useRef<number | undefined>(undefined)
+  const openFrame = useRef(0)
 
   // 0 = fully inside the bowl, 1 = fully open. Damping 0.68 overshoots
   // slightly past 1, which is the pop.
@@ -120,18 +121,44 @@ export default function SurgicalTray({ tabs, alertOnProfile }: Props) {
 
   const activeIndex = tabs.findIndex((t) => pathname.startsWith(t.path))
 
+  /*
+   * Opening and closing are both deferred — the open by one frame so the
+   * reveal has a 0 state to animate from, the close by 420ms so the tray is
+   * only unmounted once it has finished retracting. Tapping faster than
+   * either delay used to interleave them:
+   *
+   *   close, then open within 420ms → the stale unmount timer fired and set
+   *   mounted = false while open was true. The tray and its button vanished
+   *   (the button is hidden whenever open), and only the scalpel — a sibling
+   *   that never reads mounted — was left on screen.
+   *
+   *   open, then close within one frame → the queued frame set open = true
+   *   after the close had already been processed, leaving the same state.
+   *
+   * Each entry point now cancels the other's pending work, and the effect
+   * below enforces the invariant outright: open implies mounted.
+   */
   const openTray = useCallback(() => {
+    window.clearTimeout(closeTimer.current)
+    closeTimer.current = undefined
+    cancelAnimationFrame(openFrame.current)
     setMounted(true)
     setSpringOn(true)
-    requestAnimationFrame(() => setOpen(true))
+    openFrame.current = requestAnimationFrame(() => setOpen(true))
   }, [])
 
   const closeTray = useCallback(() => {
+    cancelAnimationFrame(openFrame.current)
+    openFrame.current = 0
     setOpen(false)
     window.clearTimeout(closeTimer.current)
     // Java: trayContainer set INVISIBLE on animation end (240ms)
     closeTimer.current = window.setTimeout(() => { setMounted(false); setSpringOn(false) }, 420)
   }, [])
+
+  // An open tray is always mounted. Cheap insurance against any future
+  // ordering bug reproducing the invisible-tray state.
+  useEffect(() => { if (open) { setMounted(true); setSpringOn(true) } }, [open])
 
   const toggle = () => (open ? closeTray() : openTray())
 
@@ -143,7 +170,10 @@ export default function SurgicalTray({ tabs, alertOnProfile }: Props) {
     return () => window.removeEventListener('keydown', onKey)
   }, [open, closeTray])
 
-  useEffect(() => () => window.clearTimeout(closeTimer.current), [])
+  useEffect(() => () => {
+    window.clearTimeout(closeTimer.current)
+    cancelAnimationFrame(openFrame.current)
+  }, [])
 
   const onItemClick = (tab: TrayTab) => {
     nav(tab.path)

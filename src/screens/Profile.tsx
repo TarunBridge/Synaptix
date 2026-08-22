@@ -296,7 +296,7 @@ export function ProfessionalVerification() {
         )}
 
         <Card className="stack gap-14">
-          <div className="row between">
+          <div className="row between wrap gap-8">
             <div className="eyebrow">Professional status</div>
             <StatusPill status={status} />
           </div>

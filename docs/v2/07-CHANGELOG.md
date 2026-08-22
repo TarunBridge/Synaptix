@@ -1,5 +1,88 @@
 # 07 — Changelog
 
+## v2.0.1 — 22 August 2026
+
+Three device-testing defects. All three were diagnosed by measuring real layout
+in a headless browser rather than by reading the CSS — see
+`scripts/layout/` and `npm run test:layout`.
+
+---
+
+### The tray could be left invisible by fast tapping
+
+**Symptom.** Open the tray and dismiss it quickly, and the tray and the bowl
+button both disappeared. The scalpel stayed, because it is a sibling of the
+tray that never reads the mounted flag.
+
+**Cause.** Two deferred transitions with no mutual cancellation. Opening waits
+one frame before setting `open`, so the reveal has a zero state to animate
+from; closing waits 420 ms before unmounting, so the tray finishes retracting
+first. Tapping faster than either delay interleaved them:
+
+- close, then reopen inside 420 ms — the stale unmount timer fired and set
+  `mounted = false` while `open` was still true;
+- open, then close inside one frame — the queued frame set `open = true` after
+  the close had already been handled.
+
+Either way the tray was unmounted while `open` was true, and the button is
+hidden whenever `open`, so nothing was left to tap.
+
+**Fix.** Each entry point now cancels the other's pending work, and an effect
+enforces the invariant outright: open implies mounted. `scripts/layout/tray.mjs`
+taps at eleven different intervals plus forty rapid taps and asserts that the
+tray or the button is always visible; it reports 16 failures against the old
+code and 0 against the new.
+
+### Whole screens scrolled sideways
+
+**Symptom.** Professional verification, Check your email, and Upload student
+card let you pan the entire app sideways. Everything on those screens looked
+wider than the handset.
+
+**Cause.** `.stage` used `grid-template-columns: 1fr`. A `1fr` track is
+`minmax(auto, 1fr)`, and that automatic minimum is the item's *min-content*
+width. One `white-space: nowrap` run — an ellipsised filename in "Submitted
+documents", the same one on the upload step, a long email address on the OTP
+step — therefore set a floor of 484 px under the phone shell on a 360 px
+device. Ellipsis and `min-width: 0` do not help: they govern how the flex row
+lays out, not the intrinsic min-content size the grid track reads.
+
+That is why all three reports shared a symptom despite being unrelated screens,
+and why the whole shell grew rather than just the offending row.
+
+**Fix.** `minmax(0, 1fr)` on `.stage` and `.a11y-grid`, plus `min-width: 0` and
+`max-width: 100%` on `.phone`, `overflow: hidden` on the mobile `.stage`, and
+`overflow-wrap: break-word` on `.screen` so unbreakable strings wrap instead of
+being clipped.
+
+### Form fields hung 33 px past the screen edge
+
+Independent of the above, and present on every screen with a field.
+`.input, .select, .textarea` set `width: 100%` with 15 px padding and a 1.5 px
+border but no `box-sizing`, so each field was 33 px wider than its container.
+Six fixed 46 px OTP boxes likewise came to 333 px, which does not fit the
+280 px of usable width on a 320 dp handset.
+
+Form controls now opt into `border-box` and the OTP boxes share the row. A
+global reset was deliberately not used — it would resize the phone bezel,
+switches, avatars, timeline nodes and the tray's 9-slice border.
+
+### Also fixed
+
+- Status pills (`Information required`) overflowed at the largest text size.
+- `.metric` rows could not wrap, so a long email pushed the Account screen out.
+- Accessibility swatch labels rendered as `DayWhite background` — both spans
+  needed `display: block`. Pre-existing, spotted while verifying the above.
+
+### Coverage
+
+`npm run test:layout` sweeps 24 in-app routes and all 11 onboarding steps
+across 320/360/393/412 dp and all four text sizes, asserting nothing overflows
+and nothing can be panned. Currently 0 failures. Puppeteer is not a dependency;
+install it with `npm i -D puppeteer` when you want to run the suite.
+
+---
+
 ## v2.0.0 — 21 August 2026
 
 Light medical palette, photographic instrument-tray navigation, accessibility
@@ -64,6 +147,33 @@ assertions. Deliberately not applied to private clinical free text.
 ## Bugs worth remembering
 
 Recorded because each cost real time and the class recurs.
+
+**`1fr` is `minmax(auto, 1fr)`, and `auto` means min-content.** A grid track
+declared `1fr` cannot shrink below the min-content width of what is in it. One
+`white-space: nowrap` element anywhere inside — an ellipsised filename, an email
+address — therefore pins the whole track wider than the screen, and the symptom
+appears at the top of the tree rather than at the element responsible. Use
+`minmax(0, 1fr)` for any track that must be allowed to shrink. `min-width: 0` on
+the flex item does not help: it changes how the row lays out, not the intrinsic
+min-content size the track reads.
+
+**Two deferred transitions need mutual cancellation.** An open deferred by a
+frame and a close deferred by 420 ms will interleave if the user taps faster
+than either delay, and can leave contradictory state — here, unmounted while
+open, which hid both the tray and the button that would reopen it. Cancel the
+other side's pending work at each entry point, then assert the invariant in an
+effect rather than trusting the ordering.
+
+**`width: 100%` without `box-sizing: border-box` adds padding and border on
+top.** Worth checking on any control that also declares padding. A global
+`* { box-sizing: border-box }` was *not* the right fix in this codebase: the
+phone bezel, switches, avatars, timeline nodes and the tray's 9-slice border all
+size themselves as content-box on purpose.
+
+**Reasoning about CSS was not enough to find any of the three.** Measuring
+`scrollWidth` against `clientWidth` in a real engine, then bisecting by hiding
+subtrees until the width dropped, found the culprit in minutes. That harness is
+now `npm run test:layout`.
 
 **Three caching layers each hid a completed fix.** A service worker registering
 in preview because the environment is HTTPS; stable `public/` filenames; stable
