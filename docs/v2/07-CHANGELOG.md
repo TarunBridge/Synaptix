@@ -129,6 +129,23 @@ Missing root `node_modules` is now its own message, since running
 `npm install` inside `android/` installs the wrong `package.json` and the
 resulting npm error does not say so.
 
+### Build: Node on PATH for the Gradle child process
+
+`npm run sync:web` succeeded in PowerShell and failed under Gradle with the
+same source on the same machine. The difference is PATH.
+
+`resolveNpm()` locates `npm.cmd` by searching known install directories, so
+npm launches even when the Gradle daemon's PATH predates the Node install —
+`npm.cmd` resolves `node.exe` relative to itself. The scripts npm then runs do
+not: `tsc.cmd`, `vite.cmd` and `cap.cmd` in `node_modules/.bin` each invoke a
+bare `node`, resolved from PATH. On a daemon started before Node existed those
+fail and npm exits non-zero, while a freshly opened terminal works because it
+inherited the current PATH.
+
+Restarting the IDE is unreliable here because the Gradle daemon can outlive
+it. The task now prepends Node's directory to PATH for the child process, so
+the outcome no longer depends on how Android Studio happened to be launched.
+
 ### Coverage
 
 `npm run test:layout` sweeps 24 in-app routes and all 11 onboarding steps

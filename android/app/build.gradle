@@ -121,6 +121,33 @@ tasks.register('syncWebAssets') {
             workingDir root
             commandLine npm, 'run', 'sync:web'
             ignoreExitValue true
+
+            /*
+             * Put Node's directory on PATH for the child process.
+             *
+             * resolveNpm() finds npm.cmd by searching known install locations,
+             * so npm launches even when the Gradle daemon's PATH predates the
+             * Node install — npm.cmd resolves node.exe relative to itself.
+             *
+             * The scripts npm then runs do not. tsc.cmd, vite.cmd and cap.cmd
+             * in node_modules/.bin all invoke a bare "node", which is resolved
+             * from PATH. On a daemon started before Node existed, that fails
+             * and npm exits non-zero — while the identical command works fine
+             * in a freshly opened terminal, because that terminal has the
+             * current PATH.
+             *
+             * Long-lived daemons make this sticky: restarting Android Studio is
+             * often not enough if the daemon survives. Setting it explicitly
+             * removes the dependency on how the IDE happened to be launched.
+             */
+            def nodeDir = new File(npm.toString()).parentFile?.absolutePath
+            if (nodeDir) {
+                // Windows env vars are case-insensitive; reuse whichever key
+                // is already there rather than adding a second one.
+                def pathKey = environment.keySet().find { it.equalsIgnoreCase('PATH') } ?: 'PATH'
+                environment[pathKey] = nodeDir + File.pathSeparator + (environment[pathKey] ?: '')
+            }
+
             standardOutput = out
             errorOutput = out
         }
