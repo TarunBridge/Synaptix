@@ -90,7 +90,21 @@ lint/tmp/
 *.hprof
 
 # Cordova plugins for Capacitor
-capacitor-cordova-android-plugins
+#
+# DELIBERATELY NOT IGNORED. Capacitor's template ignores this folder because
+# "cap update" regenerates it, but android/settings.gradle and
+# app/capacitor.build.gradle both reference it unconditionally, so a checkout
+# or a source zip without it fails at configuration time with:
+#
+#   Could not read script '.../capacitor-cordova-android-plugins/
+#   cordova.variables.gradle' as it does not exist.
+#
+# It is five static files and about 2 KB — this project carries no Cordova
+# plugins, so there is nothing machine-specific in it. Committing it is the
+# same trade as vendoring the Capacitor modules: android/ stays buildable on
+# its own. "npm run vendor:capacitor" recreates it if it ever goes missing.
+#
+# capacitor-cordova-android-plugins
 
 # Copied web assets
 app/src/main/assets/public

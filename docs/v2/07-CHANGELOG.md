@@ -86,6 +86,27 @@ of the buttons colliding with the copy.
 - Accessibility swatch labels rendered as `DayWhite background` — both spans
   needed `display: block`. Pre-existing, spotted while verifying the above.
 
+### Build: capacitor-cordova-android-plugins is now committed
+
+`android/settings.gradle` and `app/capacitor.build.gradle` both reference
+`capacitor-cordova-android-plugins/` unconditionally, but Capacitor's template
+gitignores it, so a fresh clone or a source zip fails at configuration time:
+
+    Could not read script '.../cordova.variables.gradle' as it does not exist.
+
+Same shape as the `app/src/main/assets/public` problem: Capacitor ignores
+scaffolding it expects to regenerate, and anyone who obtains the project any
+other way gets a broken build. It is five static files and about 2 KB — this
+project carries no Cordova plugins — so it is committed, and
+`npm run vendor:capacitor` recreates it if it ever goes missing.
+
+`vendor-capacitor.mjs` also had a destructive ordering bug: it deleted
+`android/capacitor-modules/` *before* checking that node_modules had the
+sources to refill it. Running it without `npm install` first therefore
+destroyed the only working copy and left the Android project unbuildable —
+the exact failure the script exists to prevent. It now verifies every source
+up front and exits without touching anything if any are missing.
+
 ### Coverage
 
 `npm run test:layout` sweeps 24 in-app routes and all 11 onboarding steps
