@@ -49,7 +49,9 @@ export default function Onboarding() {
   return (
     <PhoneShell experience={exp}>
       <div className="viewport">
-        <div className="screen">
+        {/* The welcome step pins its buttons to the bottom edge, so its screen
+            has to be told to fill the viewport rather than shrink-wrap. */}
+        <div className={`screen${step === 'welcome' ? ' screen--fill' : ''}`}>
           {step !== 'welcome' && (
             <>
               <div className="row between" style={{ padding: '2px 0 14px' }}>
@@ -90,25 +92,31 @@ export default function Onboarding() {
 function Welcome({ onNext }: { onNext: () => void }) {
   const nav = useNavigate()
   return (
-    <div className="stack gap-24" style={{ paddingTop: 56 }}>
-      <div className="center stack gap-24">
-        <Wordmark />
-        <p className="dim">One platform, two experiences.</p>
+    <div className="welcome">
+      <div className="welcome__top stack gap-24">
+        <div className="center stack gap-24">
+          <Wordmark />
+          <p className="dim">One platform, two experiences.</p>
+        </div>
+        <Card className="card--quiet">
+          <p className="small dim">
+            Synaptix adapts to how you use it. Tell us who you are and the whole app —
+            navigation, language, and priorities — shapes itself around that.
+          </p>
+        </Card>
+        <FillIn>
+          <strong>To fill in:</strong> product name lock-up / logo asset, App Store copy,
+          and the legal entity operating Synaptix (needed on consent screens).
+        </FillIn>
       </div>
-      <Card className="card--quiet">
-        <p className="small dim">
-          Synaptix adapts to how you use it. Tell us who you are and the whole app —
-          navigation, language, and priorities — shapes itself around that.
-        </p>
-      </Card>
-      <div className="stack gap-10">
+
+      {/* Actions sit on the bottom edge, in thumb reach. margin-top: auto on
+          .welcome__actions does the pushing, so a long or scaled-up block above
+          simply scrolls instead of colliding with them. */}
+      <div className="welcome__actions">
         <Button onClick={onNext}>Get started</Button>
         <Button variant="quiet" onClick={() => nav('/login')}>I already have an account</Button>
       </div>
-      <FillIn>
-        <strong>To fill in:</strong> product name lock-up / logo asset, App Store copy,
-        and the legal entity operating Synaptix (needed on consent screens).
-      </FillIn>
     </div>
   )
 }
@@ -404,7 +412,9 @@ function PasswordStep({ draft, set, onNext }: StepProps) {
       </div>
 
       <Card className={draft.passkey ? 'card--accent' : ''}>
-        <div className="row gap-12">
+        {/* wrap: at the largest text size the icon, copy and Add button do not
+            fit one line, and none of the three can shrink further. */}
+        <div className="row gap-12 wrap">
           <span className="listrow__icon"><Icon.key width={18} height={18} /></span>
           <div className="grow">
             <div className="strong small">Create a passkey</div>

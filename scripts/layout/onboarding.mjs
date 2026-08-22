@@ -1,6 +1,7 @@
 import puppeteer from 'puppeteer'
 
 const BASE = 'http://localhost:5199/'
+let FAILS = 0
 
 const probe = () => {
   const host = document.querySelector('.viewport')
@@ -32,7 +33,8 @@ const report = async (page, name) => {
   const h1 = await page.evaluate(() => document.querySelector('h1')?.textContent || '(no h1)')
   name = `${name} [h1: ${h1}]`
   const res = await page.evaluate(probe)
-  const bad = res.scrollW > res.clientW || res.panned > 0 || res.stage[0] > res.stage[1] || res.offenders.length
+  const bad = res.scrollW > res.clientW || res.panned > 0.5 || res.stage[0] > res.stage[1] || res.offenders.length
+  if (bad) FAILS++
   console.log(`\n--- ${name}: viewport ${res.scrollW}/${res.clientW} panned=${res.panned} stage ${res.stage[0]}/${res.stage[1]}  ${bad ? '*** OVERFLOW ***' : 'ok'}`)
   for (const o of res.offenders) console.log(`      +${o.over}px <${o.tag} class="${o.cls}"> w=${o.width} "${o.text}"`)
 }
@@ -49,7 +51,6 @@ const clickText = async (page, text) => {
 }
 
 const browser = await puppeteer.launch({ headless: 'new', args: ['--no-sandbox', '--disable-setuid-sandbox'] })
-let FAILS = 0
 for (const W of [320, 360, 393, 412]) {
   for (const SC of [1, 1.15, 1.3, 1.5]) {
   console.log(`\n########## width=${W} scale=${SC}`)

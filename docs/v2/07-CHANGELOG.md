@@ -67,9 +67,21 @@ Form controls now opt into `border-box` and the OTP boxes share the row. A
 global reset was deliberately not used — it would resize the phone bezel,
 switches, avatars, timeline nodes and the tray's 9-slice border.
 
+### Welcome screen
+
+`Get started` and `I already have an account` now sit on the bottom edge, in
+thumb reach, 14 px apart. `margin-top: auto` does the pushing, so when the
+content above is tall enough to scroll — the largest text size, or a short
+screen — the pair falls back into normal flow and the screen scrolls instead
+of the buttons colliding with the copy.
+
 ### Also fixed
 
 - Status pills (`Information required`) overflowed at the largest text size.
+- MFA option chips overflowed at the largest text size: the tier badge is a
+  single word (`Preferred`) so it cannot shrink. `.chip--block` now wraps, and
+  the badge drops to a second line.
+- The passkey row on the password step overflowed the same way; it wraps too.
 - `.metric` rows could not wrap, so a long email pushed the Account screen out.
 - Accessibility swatch labels rendered as `DayWhite background` — both spans
   needed `display: block`. Pre-existing, spotted while verifying the above.

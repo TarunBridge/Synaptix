@@ -302,6 +302,36 @@ body {
   animation: rise .34s var(--ease) both;
 }
 .screen--flush { padding: 0; }
+
+/*
+ * A screen that fills the viewport so a child can sit on the bottom edge.
+ * border-box because the 100% resolves against the viewport's content box and
+ * .screen's own padding would otherwise push it into overflow.
+ */
+.screen--fill {
+  box-sizing: border-box;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── Onboarding welcome ──────────────────────────────────── */
+.welcome {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  padding-top: 56px;
+}
+.welcome__top { display: flex; flex-direction: column; }
+.welcome__actions {
+  /* Pushes the pair down; collapses to normal flow once the content above is
+     tall enough to scroll, so nothing ever overlaps at the largest text size. */
+  margin-top: auto;
+  padding-top: 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
 @keyframes fade { from { opacity: 0; } }
 
@@ -388,7 +418,10 @@ p { margin: 0; line-height: 1.55; }
   font-family: inherit;
 }
 .chip:hover { border-color: var(--line); }
-.chip--block { width: 100%; }
+/* Wraps only when it must: at the largest text size the icon, label and tier
+   badge together exceed the row, and "Preferred" is one word so the badge
+   cannot shrink. The badge drops to a second line instead of overflowing. */
+.chip--block { width: 100%; box-sizing: border-box; flex-wrap: wrap; }
 
 /* Unselected cards inside the slate panel sit borderless on white. */
 .panel-slate .chip { border-color: transparent; }
