@@ -182,6 +182,24 @@ candidate directory and lists every `package.json`, `node_modules`, `android`,
 `dist` and built bundle under the workspace, with timestamps and the CSS hash
 that identifies the version.
 
+### Build: fail only when the bundle is actually stale
+
+The task had grown three independent failure conditions — npm not found,
+`node_modules` missing, npm exited non-zero — each of which aborted the build
+on its own. That is the wrong test. The task exists to guarantee the APK
+contains the current UI, so the only thing worth failing over is a bundle that
+is genuinely behind the source.
+
+The distinction is not academic: a build was blocked while a correct, current
+bundle sat in `assets/public` and Gradle refused to package it, because
+`node_modules` had gone missing. Nothing about the APK would have been wrong.
+
+All three paths now route through one question — is `assets/public` newer than
+everything in `src/`, `index.html`, `package.json` and `vite.config.ts`? If yes,
+warn and continue. If no, fail with the specific reason. Verified across four
+states: current bundle with no node_modules, stale bundle with no node_modules,
+node_modules restored, and nothing on disk at all.
+
 ### Coverage
 
 `npm run test:layout` sweeps 24 in-app routes and all 11 onboarding steps

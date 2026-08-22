@@ -84,69 +84,80 @@ tasks.register('syncWebAssets') {
         }
 
         def root = resolveWebRoot()
-        logger.lifecycle("[synaptix] web project root: ${root}")
         def bundled = new File(projectDir, 'src/main/assets/public/index.html')
-        def npm = resolveNpm()
+        logger.lifecycle("[synaptix] web project root: ${root}")
 
-        if (npm == null) {
-            // Never block the build over a missing toolchain. If a bundle is
-            // already present, package it and say plainly that it may be old;
-            // only fail when there is nothing to package at all.
-            if (bundled.isFile()) {
-                logger.warn('')
-                logger.warn('  ' + '='.multiply(64))
-                logger.warn('  [synaptix] npm not found — the web bundle was NOT rebuilt.')
-                logger.warn('  The APK will contain whatever was last synced, which may be old.')
-                logger.warn('')
-                logger.warn('  To refresh it, run this yourself from the project root:')
-                logger.warn("      cd ${root}")
-                logger.warn('      npm run sync:web')
-                logger.warn('')
-                logger.warn('  Check the build stamp at the bottom of Profile in the app to')
-                logger.warn('  confirm which build you are looking at.')
-                logger.warn('  ' + '='.multiply(64))
-                logger.warn('')
-                return
+        /*
+         * The contract, stated once.
+         *
+         * This task exists to guarantee the APK contains the CURRENT UI. It
+         * follows that the only thing worth failing over is a bundle that is
+         * genuinely behind the source. A missing toolchain, an absent
+         * node_modules, an npm error — none of those matter if the bundle
+         * sitting in assets/public is already up to date, because the APK will
+         * be correct either way.
+         *
+         * Earlier versions failed on each of those conditions independently,
+         * which blocked a build whose output would have been perfectly fine —
+         * a current bundle was on disk and Gradle refused to package it. Every
+         * failure path now routes through this one question.
+         */
+        def bundleIsCurrent = {
+            if (!bundled.isFile()) return false
+            long newest = 0L
+            ['src', 'index.html', 'package.json', 'vite.config.ts'].each { rel ->
+                def f = new File(root, rel)
+                if (!f.exists()) return
+                if (f.isFile()) { newest = Math.max(newest, f.lastModified()); return }
+                f.eachFileRecurse { if (it.isFile()) newest = Math.max(newest, it.lastModified()) }
             }
-            throw new GradleException(
-                "No web bundle to package, and npm could not be found.\n\n" +
-                "  Run this once from the project root, then build again:\n\n" +
-                "      cd ${root}\n      npm install\n      npm run sync:web\n\n" +
-                "  Or install Node.js from https://nodejs.org and restart Android\n" +
-                "  Studio so it inherits the updated PATH.\n")
+            return bundled.lastModified() >= newest
         }
 
-        // A missing node_modules is a common reason the web build fails here,
-        // and npm's own error for it is not obvious. Say it plainly before
-        // spending 20 seconds on a build that cannot work.
+        def continueWithCurrentBundle = { String why ->
+            logger.warn('')
+            logger.warn('  ' + '='.multiply(70))
+            logger.warn("  [synaptix] ${why}")
+            logger.warn('  assets/public is already newer than every source file, so the')
+            logger.warn('  bundle is current and the build continues.')
+            logger.warn("      ${bundled}")
+            logger.warn('  ' + '='.multiply(70))
+            logger.warn('')
+        }
+
+        def staleFailure = { String why, String detail ->
+            new GradleException(
+                "${why}\n\n" +
+                "  assets/public is older than your source, so the APK would ship a\n" +
+                "  stale UI.\n\n" +
+                detail +
+                "\n  Already built the bundle yourself? Pass -PskipWebBuild.\n")
+        }
+
+        // ── Is there a toolchain at all? ─────────────────────────
+        def npm = resolveNpm()
+        if (npm == null) {
+            if (bundleIsCurrent()) { continueWithCurrentBundle('npm not found.'); return }
+            throw staleFailure('npm could not be found, and the bundle is out of date.',
+                "  Install Node.js from https://nodejs.org, then:\n\n" +
+                "      cd ${root}\n      npm install\n      npm run sync:web\n\n" +
+                "  If Node is already installed, Android Studio inherited a PATH from\n" +
+                "  before it existed. Stop the daemon and reopen:\n\n" +
+                "      cd ${rootProject.projectDir}\n      .\\gradlew --stop\n")
+        }
+
         def nodeModules = new File(root, 'node_modules')
         if (!nodeModules.isDirectory()) {
-            // Log the evidence too — the exception text alone leaves no way to
-            // tell "wrong folder" from "genuinely not installed".
-            logger.error("[synaptix] looked for: ${nodeModules}")
-            logger.error("[synaptix] android project dir: ${rootProject.projectDir}")
-            logger.error("[synaptix] resolved web root:   ${root}  (exists=${root?.isDirectory()})")
-            logger.error("[synaptix] package.json there:  ${new File(root, 'package.json').isFile()}")
-            throw new GradleException(
-                "node_modules is missing from ${root} — the web build cannot run.\n\n" +
+            if (bundleIsCurrent()) { continueWithCurrentBundle("node_modules is missing from ${root}."); return }
+            throw staleFailure("node_modules is missing from ${root}, and the bundle is out of date.",
                 "  Looked for: ${nodeModules}\n\n" +
-                "  Fix it from the web project root:\n\n" +
-                "      cd ${root}\n      npm install\n      npm run sync:web\n\n" +
-                "  If that path looks wrong, this task found it by walking up from\n" +
-                "  ${rootProject.projectDir} looking for package.json.\n\n" +
-                "  Already built the bundle yourself? Pass -PskipWebBuild.\n")
+                "      cd ${root}\n      npm install\n      npm run sync:web\n")
         }
 
+        // ── Build ────────────────────────────────────────────────
         logger.lifecycle("[synaptix] building web bundle with ${npm}")
-
-        // Remember the bundle's timestamp so we can prove afterwards that THIS
-        // android project is the one Capacitor wrote to.
         def stampBefore = bundled.isFile() ? bundled.lastModified() : -1L
 
-        // Capture the output. Android Studio's Build panel collapses task
-        // output, so when this failed the actual npm/compiler error was
-        // invisible and all that survived was this task's own message, which
-        // said nothing useful. The tail now travels with the exception.
         def out = new ByteArrayOutputStream()
         def result = exec {
             workingDir root
@@ -154,27 +165,17 @@ tasks.register('syncWebAssets') {
             ignoreExitValue true
 
             /*
-             * Put Node's directory on PATH for the child process.
+             * Put Node's directory on PATH for the child.
              *
-             * resolveNpm() finds npm.cmd by searching known install locations,
-             * so npm launches even when the Gradle daemon's PATH predates the
-             * Node install — npm.cmd resolves node.exe relative to itself.
-             *
-             * The scripts npm then runs do not. tsc.cmd, vite.cmd and cap.cmd
-             * in node_modules/.bin all invoke a bare "node", which is resolved
-             * from PATH. On a daemon started before Node existed, that fails
-             * and npm exits non-zero — while the identical command works fine
-             * in a freshly opened terminal, because that terminal has the
-             * current PATH.
-             *
-             * Long-lived daemons make this sticky: restarting Android Studio is
-             * often not enough if the daemon survives. Setting it explicitly
-             * removes the dependency on how the IDE happened to be launched.
+             * resolveNpm() locates npm.cmd by searching install directories and
+             * npm.cmd finds node.exe relative to itself, so npm starts even on a
+             * daemon whose PATH predates the Node install. The shims npm then
+             * runs — tsc.cmd, vite.cmd, cap.cmd — invoke a bare "node" resolved
+             * from PATH, and those fail. Setting it here removes the dependency
+             * on how Android Studio happened to be launched.
              */
             def nodeDir = new File(npm.toString()).parentFile?.absolutePath
             if (nodeDir) {
-                // Windows env vars are case-insensitive; reuse whichever key
-                // is already there rather than adding a second one.
                 def pathKey = environment.keySet().find { it.equalsIgnoreCase('PATH') } ?: 'PATH'
                 environment[pathKey] = nodeDir + File.pathSeparator + (environment[pathKey] ?: '')
             }
@@ -183,85 +184,39 @@ tasks.register('syncWebAssets') {
             errorOutput = out
         }
 
-        if (result.exitValue == 0) {
-            /*
-             * Success is not enough — it has to have landed HERE.
-             *
-             * npm resolves its package.json by walking up from the working
-             * directory. If the web project actually lives above this android
-             * folder rather than beside it, npm builds happily and Capacitor
-             * copies the bundle into a *different* android/ directory. Gradle
-             * then zips whatever stale assets this project already had, and
-             * nothing anywhere reports a problem — the silent-stale-UI failure
-             * this task exists to prevent, wearing a disguise.
-             */
-            if (!bundled.isFile()) {
-                throw new GradleException(
-                    "npm run sync:web succeeded but produced no bundle here.\n\n" +
-                    "  Expected: ${bundled}\n" +
-                    "  Web root: ${root}\n\n" +
-                    "  Capacitor copied the build somewhere else. Check that ${root}\n" +
-                    "  is really the project that owns ${rootProject.projectDir}.\n")
-            }
-            if (bundled.lastModified() == stampBefore) {
-                throw new GradleException(
-                    "npm run sync:web succeeded but did not update this project.\n\n" +
-                    "  Unchanged: ${bundled}\n" +
-                    "  Web root:  ${root}\n\n" +
-                    "  Capacitor wrote the bundle to a different android/ folder, so\n" +
-                    "  the APK would contain a stale UI. This happens when package.json\n" +
-                    "  sits above the folder you think is the project root — npm walks\n" +
-                    "  up to find it, and Capacitor then resolves android/ relative to\n" +
-                    "  that. Check where ${root}/android actually is.\n")
-            }
-            logger.lifecycle("[synaptix] bundle updated: ${bundled}")
-        }
-
         if (result.exitValue != 0) {
             def text = out.toString()
             logger.error(text)
-
-            // Is the bundle already current? Compare it against the newest
-            // source file. If someone ran "npm run sync:web" by hand a moment
-            // ago — the documented flow — a failure here changes nothing about
-            // what ships, and blocking the build is pure friction. If the
-            // bundle really is behind the source, fail loudly: shipping a
-            // stale UI is the bug this whole task exists to prevent.
-            def newestSource = 0L
-            ['src', 'index.html', 'package.json', 'vite.config.ts'].each { rel ->
-                def f = new File(root, rel)
-                if (!f.exists()) return
-                if (f.isFile()) { newestSource = Math.max(newestSource, f.lastModified()); return }
-                f.eachFileRecurse { if (it.isFile()) newestSource = Math.max(newestSource, it.lastModified()) }
-            }
-            def fresh = bundled.isFile() && bundled.lastModified() >= newestSource
-
+            if (bundleIsCurrent()) { continueWithCurrentBundle("npm run sync:web failed (exit ${result.exitValue})."); return }
             def lines = text.readLines().findAll { it.trim() }
             def tail = lines.size() > 30 ? lines[-30..-1] : lines
-
-            if (fresh) {
-                logger.warn('')
-                logger.warn('  ' + '='.multiply(66))
-                logger.warn('  [synaptix] npm run sync:web failed, but assets/public is already')
-                logger.warn('  newer than every source file — so the bundle is current and the')
-                logger.warn('  build continues. Fix the npm error before your next source change.')
-                logger.warn('  ' + '='.multiply(66))
-                logger.warn('')
-                return
-            }
-
-            throw new GradleException(
-                "The web build failed and assets/public is older than your source,\n" +
-                "  so the APK would contain a stale UI.\n\n" +
-                "  npm exited with ${result.exitValue}. Last ${tail.size()} line(s):\n\n" +
-                tail.collect { "      ${it}" }.join('\n') +
-                "\n\n  Reproduce it directly for the full output:\n\n" +
-                "      cd ${root}\n      npm install\n      npm run sync:web\n\n" +
-                "  If you would rather build the bundle yourself and have Gradle\n" +
-                "  leave it alone, pass -PskipWebBuild.\n")
+            throw staleFailure("The web build failed (npm exit ${result.exitValue}).",
+                "  Last ${tail.size()} line(s):\n\n" +
+                tail.collect { "      ${it}" }.join('\n') + "\n\n" +
+                "  Reproduce it directly:\n\n" +
+                "      cd ${root}\n      npm install\n      npm run sync:web\n")
         }
+
+        /*
+         * npm exiting 0 does not prove the bundle landed HERE. npm resolves
+         * package.json by walking up, so a web project above this android
+         * folder builds fine while Capacitor copies into a different android/.
+         * Gradle would then zip stale assets with nothing reporting a problem.
+         */
+        if (!bundled.isFile() || bundled.lastModified() == stampBefore) {
+            throw new GradleException(
+                "npm run sync:web succeeded but did not update this project.\n\n" +
+                "  Expected: ${bundled}\n" +
+                "  Web root: ${root}\n\n" +
+                "  Capacitor wrote the bundle somewhere else, so the APK would ship a\n" +
+                "  stale UI. Check that ${root} is really the project that owns\n" +
+                "  ${rootProject.projectDir}.\n")
+        }
+
+        logger.lifecycle("[synaptix] bundle updated: ${bundled}")
     }
 }
+
 
 afterEvaluate {
     tasks.named('preBuild').configure { dependsOn 'syncWebAssets' }
