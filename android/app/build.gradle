@@ -97,17 +97,76 @@ tasks.register('syncWebAssets') {
                 "  Studio so it inherits the updated PATH.\n")
         }
 
+        // A missing root node_modules is the most common reason the web build
+        // fails here, and npm's own error for it is not obvious. Say it plainly
+        // before spending 20 seconds on a build that cannot work.
+        def nodeModules = new File(root, 'node_modules')
+        if (!nodeModules.isDirectory()) {
+            throw new GradleException(
+                "\n\n  ${root}\\node_modules does not exist.\n\n" +
+                "  The web build cannot run without it. Note that running\n" +
+                "  \"npm install\" inside android/ installs the WRONG package.json —\n" +
+                "  it has to be the project root:\n\n" +
+                "      cd ${root}\n      npm install\n      npm run sync:web\n")
+        }
+
         logger.lifecycle("[synaptix] building web bundle with ${npm}")
+
+        // Capture the output. Android Studio's Build panel collapses task
+        // output, so when this failed the actual npm/compiler error was
+        // invisible and all that survived was this task's own message, which
+        // said nothing useful. The tail now travels with the exception.
+        def out = new ByteArrayOutputStream()
         def result = exec {
             workingDir root
             commandLine npm, 'run', 'sync:web'
             ignoreExitValue true
+            standardOutput = out
+            errorOutput = out
         }
+
         if (result.exitValue != 0) {
+            def text = out.toString()
+            logger.error(text)
+
+            // Is the bundle already current? Compare it against the newest
+            // source file. If someone ran "npm run sync:web" by hand a moment
+            // ago — the documented flow — a failure here changes nothing about
+            // what ships, and blocking the build is pure friction. If the
+            // bundle really is behind the source, fail loudly: shipping a
+            // stale UI is the bug this whole task exists to prevent.
+            def newestSource = 0L
+            ['src', 'index.html', 'package.json', 'vite.config.ts'].each { rel ->
+                def f = new File(root, rel)
+                if (!f.exists()) return
+                if (f.isFile()) { newestSource = Math.max(newestSource, f.lastModified()); return }
+                f.eachFileRecurse { if (it.isFile()) newestSource = Math.max(newestSource, it.lastModified()) }
+            }
+            def fresh = bundled.isFile() && bundled.lastModified() >= newestSource
+
+            def lines = text.readLines().findAll { it.trim() }
+            def tail = lines.size() > 30 ? lines[-30..-1] : lines
+
+            if (fresh) {
+                logger.warn('')
+                logger.warn('  ' + '='.multiply(66))
+                logger.warn('  [synaptix] npm run sync:web failed, but assets/public is already')
+                logger.warn('  newer than every source file — so the bundle is current and the')
+                logger.warn('  build continues. Fix the npm error before your next source change.')
+                logger.warn('  ' + '='.multiply(66))
+                logger.warn('')
+                return
+            }
+
             throw new GradleException(
-                "\n\n  The web build failed, so the APK would contain a stale UI.\n" +
-                "  Run it directly to see the error:\n\n" +
-                "      cd ${root}\n      npm run sync:web\n")
+                "\n\n  The web build failed and assets/public is older than your\n" +
+                "  source, so the APK would contain a stale UI.\n\n" +
+                "  npm exited with ${result.exitValue}. Last ${tail.size()} line(s):\n\n" +
+                tail.collect { "      ${it}" }.join('\n') +
+                "\n\n  Reproduce it directly for the full output:\n\n" +
+                "      cd ${root}\n      npm install\n      npm run sync:web\n\n" +
+                "  If you would rather build the bundle yourself and have Gradle\n" +
+                "  leave it alone, pass -PskipWebBuild.\n")
         }
     }
 }

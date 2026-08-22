@@ -107,6 +107,28 @@ destroyed the only working copy and left the Android project unbuildable —
 the exact failure the script exists to prevent. It now verifies every source
 up front and exits without touching anything if any are missing.
 
+### Build: syncWebAssets now reports why it failed
+
+The task ran `npm run sync:web` without capturing its output. Android Studio's
+Build panel collapses task output, so a failure showed only:
+
+    Execution failed for task ':app:syncWebAssets'
+    build.gradle line: 108
+
+— the line number of the `throw`, with the actual npm error nowhere on screen.
+It now captures the stream and puts the last 30 lines into the exception.
+
+It also no longer fails when the failure does not matter. If npm dies but
+`assets/public` is already newer than every file in `src/`, `index.html`,
+`package.json` and `vite.config.ts`, the bundle is current — someone ran
+`npm run sync:web` by hand, which is the documented flow — so it warns and
+continues. If the bundle really is behind the source it still fails hard,
+because shipping a stale UI is the bug this task exists to prevent.
+
+Missing root `node_modules` is now its own message, since running
+`npm install` inside `android/` installs the wrong `package.json` and the
+resulting npm error does not say so.
+
 ### Coverage
 
 `npm run test:layout` sweeps 24 in-app routes and all 11 onboarding steps
