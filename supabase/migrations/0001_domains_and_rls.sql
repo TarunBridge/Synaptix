@@ -128,12 +128,15 @@ create table if not exists health.subjects (
   created_at timestamptz not null default now()
 );
 
+-- 64 KiB is generous for a lab panel and small enough that a client cannot
+-- use jsonb as free storage or exhaust the row limit. Postgres would happily
+-- accept ~1GB here, which is not a useful default for a public API.
 create table if not exists health.lab_panels (
   id         uuid primary key default gen_random_uuid(),
   subject_id uuid not null references health.subjects(subject_id) on delete cascade,
-  panel      text not null,
+  panel      text not null check (length(panel) <= 64),
   collected_at timestamptz not null,
-  payload    jsonb not null,
+  payload    jsonb not null check (pg_column_size(payload) <= 65536),
   created_at timestamptz not null default now()
 );
 
@@ -141,14 +144,14 @@ create table if not exists health.breathing_recordings (
   id         uuid primary key default gen_random_uuid(),
   subject_id uuid not null references health.subjects(subject_id) on delete cascade,
   recorded_at timestamptz not null,
-  payload    jsonb not null
+  payload    jsonb not null check (pg_column_size(payload) <= 65536)
 );
 
 create table if not exists health.symptom_checkins (
   id         uuid primary key default gen_random_uuid(),
   subject_id uuid not null references health.subjects(subject_id) on delete cascade,
   recorded_at timestamptz not null,
-  payload    jsonb not null
+  payload    jsonb not null check (pg_column_size(payload) <= 65536)
 );
 
 -- ─────────────────────────────────────────────────────────────
@@ -172,7 +175,7 @@ create table if not exists training.sessions (
   id          uuid primary key default gen_random_uuid(),
   training_id uuid not null references training.identities(training_id) on delete cascade,
   started_at  timestamptz not null,
-  payload     jsonb not null
+  payload     jsonb not null check (pg_column_size(payload) <= 65536)
 );
 
 -- ─────────────────────────────────────────────────────────────
@@ -330,11 +333,19 @@ begin
   end loop;
 end $$;
 
--- training — own row read/write; the leaderboard is a separate view.
+-- training — read your own row; you may NOT write it.
+--
+-- An earlier version of this file allowed `for update ... using (user_id =
+-- auth.uid())`, which let anyone run
+--
+--     update training.identities set edge_score = 1000
+--
+-- and top the leaderboard. Same class of mistake as the localStorage
+-- promotion this whole migration exists to fix: a competitive score is
+-- something the system concludes, not something the user asserts. It is now
+-- derived from sessions by a trigger and has no user-writable path.
 create policy training_identity_select_own on training.identities
   for select to authenticated using (user_id = auth.uid());
-create policy training_identity_update_own on training.identities
-  for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
 
 create policy training_sessions_select_own on training.sessions
   for select to authenticated using (training_id = app.my_training_id());
@@ -346,6 +357,74 @@ create policy training_sessions_insert_own on training.sessions
 -- that is what makes the trail worth having.
 create policy audit_select_own on audit.events
   for select to authenticated using (user_id = auth.uid());
+
+-- ─────────────────────────────────────────────────────────────
+-- Edge Score is derived, never assigned.
+--
+-- Rolling mean of the last 10 sessions, clamped to the column's 0..1000
+-- range. Runs as definer because the caller has no write access to
+-- training.identities, which is the point.
+--
+-- RESIDUAL RISK, stated plainly: session payloads are still submitted by the
+-- client, so a determined user can POST fabricated sessions. Deriving the
+-- score closes the one-line cheat; it does not make the leaderboard
+-- trustworthy. That needs the session to be scored server-side from raw
+-- telemetry, which is a product decision, not a schema one.
+-- ─────────────────────────────────────────────────────────────
+create or replace function training.recompute_edge_score()
+returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+declare avg_score numeric;
+begin
+  select avg(score) into avg_score from (
+    select coalesce((payload ->> 'score')::numeric, 0) as score
+    from training.sessions
+    where training_id = new.training_id
+    order by started_at desc
+    limit 10
+  ) recent;
+
+  update training.identities
+     set edge_score = greatest(0, least(1000, coalesce(round(avg_score), 0)::int))
+   where training_id = new.training_id;
+
+  return new;
+end $$;
+
+drop trigger if exists sessions_recompute_edge_score on training.sessions;
+create trigger sessions_recompute_edge_score
+  after insert on training.sessions
+  for each row execute function training.recompute_edge_score();
+
+-- ─────────────────────────────────────────────────────────────
+-- Audit writes.
+--
+-- The table has no INSERT policy on purpose, so the app cannot write to it
+-- directly. Everything goes through this definer function, which pins
+-- user_id to the caller — otherwise an INSERT policy permissive enough for
+-- the app to log its own events is also permissive enough to forge someone
+-- else's history, which is worse than having no log.
+-- ─────────────────────────────────────────────────────────────
+create or replace function app.audit_record(
+  p_event text, p_result text default 'SUCCESS',
+  p_detail text default null, p_device text default null)
+returns void
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  if auth.uid() is null then
+    raise exception 'audit_record requires an authenticated caller'
+      using errcode = 'insufficient_privilege';
+  end if;
+  if p_result not in ('SUCCESS','FAILURE','DENIED') then
+    raise exception 'invalid audit result %', p_result using errcode = 'check_violation';
+  end if;
+  insert into audit.events (user_id, event, result, detail, device)
+  values (auth.uid(), left(p_event, 64), p_result, left(p_detail, 256), left(p_device, 128));
+end $$;
+
+grant execute on function app.audit_record(text, text, text, text) to authenticated;
 
 -- ─────────────────────────────────────────────────────────────
 -- Leaderboard: handle and score only. SECURITY INVOKER would apply the
@@ -446,7 +525,7 @@ alter default privileges in schema identity, health, training, audit
 
 -- Reads and writes for account holders are still filtered by the policies above.
 grant select, insert, update, delete on all tables in schema identity, health, training to authenticated;
-grant select, insert on audit.events to authenticated;
+grant select on audit.events to authenticated;  -- writes go through app.audit_record
 grant usage on all sequences in schema identity, health, training, audit to authenticated;
 
 -- NOTE: PostgREST only serves schemas listed as "Exposed schemas" under

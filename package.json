@@ -27,7 +27,8 @@
     "test:moderation": "node scripts/test-moderation.mjs",
     "assets:instruments": "node scripts/process-instruments.mjs",
     "sync:web": "npm run build && cap copy android",
-    "test:layout": "node scripts/layout/run.mjs"
+    "test:layout": "node scripts/layout/run.mjs",
+    "test:db": "bash supabase/tests/run.sh"
   },
   "dependencies": {
     "@capacitor/app": "^7.1.2",
