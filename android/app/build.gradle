@@ -139,6 +139,10 @@ tasks.register('syncWebAssets') {
 
         logger.lifecycle("[synaptix] building web bundle with ${npm}")
 
+        // Remember the bundle's timestamp so we can prove afterwards that THIS
+        // android project is the one Capacitor wrote to.
+        def stampBefore = bundled.isFile() ? bundled.lastModified() : -1L
+
         // Capture the output. Android Studio's Build panel collapses task
         // output, so when this failed the actual npm/compiler error was
         // invisible and all that survived was this task's own message, which
@@ -177,6 +181,40 @@ tasks.register('syncWebAssets') {
 
             standardOutput = out
             errorOutput = out
+        }
+
+        if (result.exitValue == 0) {
+            /*
+             * Success is not enough — it has to have landed HERE.
+             *
+             * npm resolves its package.json by walking up from the working
+             * directory. If the web project actually lives above this android
+             * folder rather than beside it, npm builds happily and Capacitor
+             * copies the bundle into a *different* android/ directory. Gradle
+             * then zips whatever stale assets this project already had, and
+             * nothing anywhere reports a problem — the silent-stale-UI failure
+             * this task exists to prevent, wearing a disguise.
+             */
+            if (!bundled.isFile()) {
+                throw new GradleException(
+                    "npm run sync:web succeeded but produced no bundle here.\n\n" +
+                    "  Expected: ${bundled}\n" +
+                    "  Web root: ${root}\n\n" +
+                    "  Capacitor copied the build somewhere else. Check that ${root}\n" +
+                    "  is really the project that owns ${rootProject.projectDir}.\n")
+            }
+            if (bundled.lastModified() == stampBefore) {
+                throw new GradleException(
+                    "npm run sync:web succeeded but did not update this project.\n\n" +
+                    "  Unchanged: ${bundled}\n" +
+                    "  Web root:  ${root}\n\n" +
+                    "  Capacitor wrote the bundle to a different android/ folder, so\n" +
+                    "  the APK would contain a stale UI. This happens when package.json\n" +
+                    "  sits above the folder you think is the project root — npm walks\n" +
+                    "  up to find it, and Capacitor then resolves android/ relative to\n" +
+                    "  that. Check where ${root}/android actually is.\n")
+            }
+            logger.lifecycle("[synaptix] bundle updated: ${bundled}")
         }
 
         if (result.exitValue != 0) {

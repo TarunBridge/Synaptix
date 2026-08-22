@@ -164,6 +164,24 @@ task also logs what it looked for, the Android project dir, the resolved root
 and whether `package.json` is there — enough to tell "wrong folder" from
 "genuinely not installed" without another round trip.
 
+### Build: prove the bundle landed in THIS android project
+
+`npm run sync:web` succeeding does not mean the bundle arrived where Gradle is
+about to look. npm resolves `package.json` by walking up from the working
+directory, so if the web project actually sits above the android folder rather
+than beside it, npm builds happily and Capacitor copies into a *different*
+`android/`. Gradle then zips whatever stale assets the project already had and
+nothing reports a problem — the silent-stale-UI failure this task exists to
+prevent, wearing a disguise.
+
+The task now records `assets/public/index.html`'s timestamp before the build
+and fails if it did not change, naming both paths.
+
+`scripts/where-is-everything.ps1` reports `npm prefix` and `npm root` from each
+candidate directory and lists every `package.json`, `node_modules`, `android`,
+`dist` and built bundle under the workspace, with timestamps and the CSS hash
+that identifies the version.
+
 ### Coverage
 
 `npm run test:layout` sweeps 24 in-app routes and all 11 onboarding steps
