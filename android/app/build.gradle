@@ -55,6 +55,24 @@ def resolveNpm() {
     return null
 }
 
+/**
+ * Locates the JavaScript project root — the directory holding package.json.
+ *
+ * Previously this was hard-coded as rootProject.projectDir.parentFile, which
+ * assumes Android Studio opened android/ and that the web project is exactly
+ * one level above it. Walking up until package.json is found states the actual
+ * requirement instead of assuming a layout, and gives a precise error when it
+ * genuinely is not there.
+ */
+def resolveWebRoot() {
+    def dir = rootProject.projectDir
+    for (int i = 0; i < 4 && dir != null; i++) {
+        dir = dir.parentFile
+        if (dir != null && new File(dir, 'package.json').isFile()) return dir
+    }
+    return rootProject.projectDir.parentFile
+}
+
 tasks.register('syncWebAssets') {
     group = 'synaptix'
     description = 'Builds the web bundle and copies it into the native project.'
@@ -65,7 +83,8 @@ tasks.register('syncWebAssets') {
             return
         }
 
-        def root = rootProject.projectDir.parentFile
+        def root = resolveWebRoot()
+        logger.lifecycle("[synaptix] web project root: ${root}")
         def bundled = new File(projectDir, 'src/main/assets/public/index.html')
         def npm = resolveNpm()
 
@@ -90,24 +109,32 @@ tasks.register('syncWebAssets') {
                 return
             }
             throw new GradleException(
-                "\n\n  No web bundle to package, and npm could not be found.\n\n" +
+                "No web bundle to package, and npm could not be found.\n\n" +
                 "  Run this once from the project root, then build again:\n\n" +
                 "      cd ${root}\n      npm install\n      npm run sync:web\n\n" +
                 "  Or install Node.js from https://nodejs.org and restart Android\n" +
                 "  Studio so it inherits the updated PATH.\n")
         }
 
-        // A missing root node_modules is the most common reason the web build
-        // fails here, and npm's own error for it is not obvious. Say it plainly
-        // before spending 20 seconds on a build that cannot work.
+        // A missing node_modules is a common reason the web build fails here,
+        // and npm's own error for it is not obvious. Say it plainly before
+        // spending 20 seconds on a build that cannot work.
         def nodeModules = new File(root, 'node_modules')
         if (!nodeModules.isDirectory()) {
+            // Log the evidence too — the exception text alone leaves no way to
+            // tell "wrong folder" from "genuinely not installed".
+            logger.error("[synaptix] looked for: ${nodeModules}")
+            logger.error("[synaptix] android project dir: ${rootProject.projectDir}")
+            logger.error("[synaptix] resolved web root:   ${root}  (exists=${root?.isDirectory()})")
+            logger.error("[synaptix] package.json there:  ${new File(root, 'package.json').isFile()}")
             throw new GradleException(
-                "\n\n  ${root}\\node_modules does not exist.\n\n" +
-                "  The web build cannot run without it. Note that running\n" +
-                "  \"npm install\" inside android/ installs the WRONG package.json —\n" +
-                "  it has to be the project root:\n\n" +
-                "      cd ${root}\n      npm install\n      npm run sync:web\n")
+                "node_modules is missing from ${root} — the web build cannot run.\n\n" +
+                "  Looked for: ${nodeModules}\n\n" +
+                "  Fix it from the web project root:\n\n" +
+                "      cd ${root}\n      npm install\n      npm run sync:web\n\n" +
+                "  If that path looks wrong, this task found it by walking up from\n" +
+                "  ${rootProject.projectDir} looking for package.json.\n\n" +
+                "  Already built the bundle yourself? Pass -PskipWebBuild.\n")
         }
 
         logger.lifecycle("[synaptix] building web bundle with ${npm}")
@@ -186,8 +213,8 @@ tasks.register('syncWebAssets') {
             }
 
             throw new GradleException(
-                "\n\n  The web build failed and assets/public is older than your\n" +
-                "  source, so the APK would contain a stale UI.\n\n" +
+                "The web build failed and assets/public is older than your source,\n" +
+                "  so the APK would contain a stale UI.\n\n" +
                 "  npm exited with ${result.exitValue}. Last ${tail.size()} line(s):\n\n" +
                 tail.collect { "      ${it}" }.join('\n') +
                 "\n\n  Reproduce it directly for the full output:\n\n" +

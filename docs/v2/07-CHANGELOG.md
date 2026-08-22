@@ -146,6 +146,24 @@ Restarting the IDE is unreliable here because the Gradle daemon can outlive
 it. The task now prepends Node's directory to PATH for the child process, so
 the outcome no longer depends on how Android Studio happened to be launched.
 
+### Build: readable Gradle errors, and a web root that is found not assumed
+
+Every `GradleException` in `app/build.gradle` opened with `\n\n`. Gradle
+prints the message after `> `, so the leading blank lines pushed the actual
+text below the visible area of Android Studio's Build panel — the pane showed
+`Execution failed for task ':app:syncWebAssets'`, a `>`, and nothing else.
+Diagnosing anything meant scrolling to find the sentence. Messages now lead
+with the sentence.
+
+The web project root was hard-coded as `rootProject.projectDir.parentFile`,
+which assumes Android Studio opened `android/` and that `package.json` sits
+exactly one level above. It is now found by walking up until `package.json`
+appears, which states the real requirement instead of assuming a layout, and
+the resolved path is logged on every run. When `node_modules` is missing the
+task also logs what it looked for, the Android project dir, the resolved root
+and whether `package.json` is there — enough to tell "wrong folder" from
+"genuinely not installed" without another round trip.
+
 ### Coverage
 
 `npm run test:layout` sweeps 24 in-app routes and all 11 onboarding steps
