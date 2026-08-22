@@ -1,0 +1,17 @@
+-- Minimal stand-in for the parts of Supabase this migration touches.
+create schema if not exists auth;
+create table if not exists auth.users (
+  id uuid primary key default gen_random_uuid(),
+  email text unique,
+  phone text,
+  raw_user_meta_data jsonb default '{}'::jsonb,
+  created_at timestamptz default now()
+);
+create or replace function auth.uid() returns uuid
+  language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+do $$ begin create role anon nologin; exception when duplicate_object then null; end $$;
+do $$ begin create role authenticated nologin; exception when duplicate_object then null; end $$;
+do $$ begin create role service_role nologin bypassrls; exception when duplicate_object then null; end $$;
+do $$ begin create role supabase_auth_admin nologin; exception when duplicate_object then null; end $$;
+grant usage on schema auth to authenticated, anon, service_role;
+grant all on auth.users to service_role, supabase_auth_admin;
