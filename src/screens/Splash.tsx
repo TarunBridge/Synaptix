@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 /**
  * Splash — matched to the reference screen.
  *
- *   background  #F4F4F4      wordmark  #0F766E, 700, ~0.16em tracking
+ *   background  #FFFFFF      wordmark  #0F766E, 700, ~0.16em tracking
  *   subtitle    #0F766E, ~0.22em tracking, near the lower edge
  *
  * Colours are literal rather than tokenised: a splash paints before the
