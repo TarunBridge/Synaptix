@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Button, Card, Icon, Metric, Sheet, fmtDateTime, timeAgo, FillIn } from '../components/ui'
 import { NavBar } from '../components/shell'
 import {
@@ -8,12 +8,35 @@ import { audit, store } from '../lib/store'
 import { ACCESS_TOKEN_TTL_MS, IDLE_TIMEOUT_MS, REFRESH_TOKEN_TTL_MS, can } from '../lib/rbac'
 import { PASSWORD_ALGO } from '../lib/crypto'
 import { useStepUp } from './Profile'
+import { useRealBackend } from '../lib/auth/provider'
+import { totpFactors, unenrollTotp } from '../lib/auth/supabaseAuth'
+import { TotpSetupSheet } from './TotpSetup'
 
 // ── Sign-in and MFA ──────────────────────────────────────────
 export function Security() {
   const s = useApp()
   const { require, modal } = useStepUp()
   const [codes, setCodes] = useState(false)
+  const real = useRealBackend()
+  const [totpSetup, setTotpSetup] = useState(false)
+  // Real, server-held authenticator factors (Supabase mode only).
+  const [factors, setFactors] = useState<{ id: string; createdAt: string }[]>([])
+
+  const refreshFactors = () => {
+    if (!real) return
+    totpFactors().then(setFactors).catch(() => setFactors([]))
+  }
+  useEffect(refreshFactors, [real])
+
+  const removeAuthenticator = () => {
+    require('DISABLE_MFA', () => {
+      void (async () => {
+        for (const f of factors) { try { await unenrollTotp(f.id) } catch { /* best effort */ } }
+        audit('MFA_DISABLED', 'SUCCESS', 'AUTHENTICATOR')
+        refreshFactors()
+      })()
+    })
+  }
 
   const toggleMfa = () => {
     require('DISABLE_MFA', () => {
@@ -42,7 +65,12 @@ export function Security() {
         <div className="eyebrow mt-8">Your factors</div>
         <Card className="stack gap-2">
           {(['PASSKEY', 'AUTHENTICATOR', 'EMAIL_OTP', 'SMS_OTP'] as const).map((m) => {
-            const on = s.auth?.mfa.methods.includes(m)
+            // In Supabase mode the authenticator factor is real and lives
+            // server-side, so its state comes from Supabase, not local store.
+            const isAuth = m === 'AUTHENTICATOR'
+            const on = real && isAuth
+              ? factors.length > 0
+              : s.auth?.mfa.methods.includes(m)
             const label = { PASSKEY: 'Passkey', AUTHENTICATOR: 'Authenticator app', EMAIL_OTP: 'Email code', SMS_OTP: 'SMS code' }[m]
             const tier = { PASSKEY: 'Preferred', AUTHENTICATOR: 'Preferred', EMAIL_OTP: 'Secondary', SMS_OTP: 'Fallback' }[m]
             return (
@@ -52,11 +80,16 @@ export function Security() {
                   <span className="tiny faint">{tier}</span>
                 </span>
                 {on
-                  ? <span className="badge badge--good">Active</span>
-                  : <Button size="sm" variant="ghost" onClick={() => require('CHANGE_PASSWORD', () => {
-                      store.set((st) => ({ ...st, auth: st.auth ? { ...st.auth, mfa: { ...st.auth.mfa, enabled: true, methods: [...st.auth.mfa.methods, m] } } : null }))
-                      audit('MFA_ENABLED', 'SUCCESS', m)
-                    })}>Add</Button>}
+                  ? (real && isAuth
+                      ? <Button size="sm" variant="ghost" onClick={removeAuthenticator}>Remove</Button>
+                      : <span className="badge badge--good">Active</span>)
+                  : <Button size="sm" variant="ghost" onClick={() => {
+                      if (real && isAuth) { setTotpSetup(true); return }
+                      require('CHANGE_PASSWORD', () => {
+                        store.set((st) => ({ ...st, auth: st.auth ? { ...st.auth, mfa: { ...st.auth.mfa, enabled: true, methods: [...st.auth.mfa.methods, m] } } : null }))
+                        audit('MFA_ENABLED', 'SUCCESS', m)
+                      })
+                    }}>Add</Button>}
               </div>
             )
           })}
@@ -105,6 +138,12 @@ export function Security() {
           </Card>
           <div className="mt-16"><Button variant="ghost" onClick={() => setCodes(false)}>Done</Button></div>
         </Sheet>
+      )}
+      {totpSetup && (
+        <TotpSetupSheet
+          onClose={() => setTotpSetup(false)}
+          onDone={() => { setTotpSetup(false); refreshFactors() }}
+        />
       )}
       {modal}
     </div>
