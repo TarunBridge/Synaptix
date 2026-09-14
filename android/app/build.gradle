@@ -266,6 +266,13 @@ android {
         }
     }
 
+    buildFeatures {
+        // Generates BuildConfig, which MainActivity reads to disable
+        // FLAG_SECURE in debug builds only (so the app can be screenshotted
+        // for the report/demo). AGP 8 no longer generates this by default.
+        buildConfig true
+    }
+
     buildTypes {
         debug {
             // Suffixed so a debug build can sit alongside a release build on the
