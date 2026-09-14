@@ -744,7 +744,9 @@ html[data-native='true'] .statusbar { visibility: hidden; height: env(safe-area-
   position: absolute;
   inset: 0;
   z-index: 200;
-  background: #F4F4F4;
+  /* White for now, matching the native splash, while the neuron/synaptic
+     firing mark is designed. Was #F4F4F4, which read as grey on device. */
+  background: #FFFFFF;
   display: flex;
   flex-direction: column;
   align-items: center;

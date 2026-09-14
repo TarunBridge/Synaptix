@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">SYNAPTIX</string>
-    <string name="title_activity_main">SYNAPTIX</string>
+    <string name="app_name">Synaptix</string>
+    <string name="title_activity_main">Synaptix</string>
     <string name="package_name">za.co.synaptix.app</string>
     <string name="custom_url_scheme">za.co.synaptix.app</string>
 </resources>

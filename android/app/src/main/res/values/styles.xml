@@ -16,7 +16,15 @@
     </style>
 
 
+    <!-- Android 12+ (API 31) draws the splash from the SplashScreen theme and
+         IGNORES android:background, falling back to a system grey. The
+         windowSplashScreen* items below are the ones that actually apply, so
+         both are set: the legacy background for API < 31, and the new
+         attributes for API >= 31. -->
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
-        <item name="android:background">@drawable/splash</item>
+        <item name="android:background">@color/splashBackground</item>
+        <item name="windowSplashScreenBackground">@color/splashBackground</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
+        <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
     </style>
 </resources>

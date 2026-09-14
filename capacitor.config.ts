@@ -32,6 +32,14 @@ const config: CapacitorConfig = {
       backgroundColor: '#05070c',
       overlaysWebView: false,
     },
+    SplashScreen: {
+      // White while the new neuron/synaptic mark is designed. The native
+      // splash and the web splash must agree or the launch flashes.
+      backgroundColor: '#FFFFFF',
+      androidSplashResourceName: 'splash',
+      showSpinner: false,
+      launchAutoHide: true,
+    },
   },
 }
 
