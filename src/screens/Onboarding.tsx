@@ -4,6 +4,8 @@ import { Button, Card, Field, Icon, Steps, FillIn, Metric } from '../components/
 import { PhoneShell } from '../components/shell'
 import { Wordmark } from './Splash'
 import { scorePassword, issueOtp, validateOtp, OTP_MAX_RESENDS, OTP_RESEND_COOLDOWN_MS, type OtpChallenge } from '../lib/crypto'
+import { useRealBackend } from '../lib/auth/provider'
+import { sendEmailOtp, verifyEmailOtp, fetchErrorMessage } from '../lib/auth/supabaseAuth'
 import { createAccount, emptyDraft, roleFromIntent, experienceForRole, type DraftAccount } from '../lib/app'
 import { screenText } from '../lib/moderation'
 import {
@@ -41,9 +43,28 @@ export default function Onboarding() {
   const next = () => setI((n) => n + 1)
   const back = () => (i === 0 ? nav('/') : setI((n) => n - 1))
 
+  const [finishing, setFinishing] = useState(false)
+  const [finishErr, setFinishErr] = useState('')
+
+  // A throw in here used to escape the click handler, so "Enter Synaptix"
+  // silently did nothing and left a half-built account behind. Always
+  // surface the reason.
   const finish = async () => {
-    await createAccount(draft)
-    nav('/app/home', { replace: true })
+    if (finishing) return
+    setFinishing(true); setFinishErr('')
+    try {
+      await createAccount(draft)
+      nav('/app/home', { replace: true })
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e)
+      console.error('[synaptix] createAccount failed:', e)
+      setFinishErr(
+        msg === 'confirm_email'
+          ? 'Please confirm your email address, then try again.'
+          : msg || 'Could not finish creating your account.',
+      )
+      setFinishing(false)
+    }
   }
 
   return (
@@ -79,8 +100,8 @@ export default function Onboarding() {
           {step === 'studentMethod' && <StudentMethodStep draft={draft} set={set} onNext={next} />}
           {step === 'registration' && <RegistrationStep draft={draft} set={set} onNext={next} />}
           {step === 'documents' && <DocumentsStep draft={draft} set={set} onNext={next} />}
-          {step === 'consent' && <ConsentStep draft={draft} set={set} onNext={steps.includes('review') ? next : finish} isLast={!steps.includes('review')} />}
-          {step === 'review' && <ReviewStep draft={draft} onFinish={finish} />}
+          {step === 'consent' && <ConsentStep draft={draft} set={set} onNext={steps.includes('review') ? next : finish} isLast={!steps.includes('review')} busy={finishing} error={finishErr} />}
+          {step === 'review' && <ReviewStep draft={draft} onFinish={finish} busy={finishing} error={finishErr} />}
         </div>
       </div>
     </PhoneShell>
@@ -469,6 +490,80 @@ function PasswordStep({ draft, set, onNext }: StepProps) {
 export function OtpStep({ channel, destination, onNext, title }: {
   channel: 'EMAIL' | 'SMS'; destination: string; onNext: () => void; title?: string
 }) {
+  const real = useRealBackend()
+  return real && channel === 'EMAIL'
+    ? <SupabaseOtp destination={destination} onNext={onNext} title={title} />
+    : <DemoOtp channel={channel} destination={destination} onNext={onNext} title={title} />
+}
+
+/** Real Supabase email-OTP step: no dev code, server-issued, server-verified. */
+function SupabaseOtp({ destination, onNext, title }: {
+  destination: string; onNext: () => void; title?: string
+}) {
+  const [sent, setSent] = useState(false)
+  const [code, setCode] = useState(['', '', '', '', '', ''])
+  const [err, setErr] = useState('')
+  const refs = useRef<(HTMLInputElement | null)[]>([])
+
+  useEffect(() => {
+    sendEmailOtp({ email: destination }).then((r) => {
+      if (!r.ok) setErr(r.error)
+      else setSent(true)
+    }).catch((e) => {
+      console.error('[synaptix] sendEmailOtp threw:', e)
+      setErr(fetchErrorMessage(e))
+    })
+  }, [destination])
+
+  const submit = async (value: string) => {
+    setErr('')
+    const r = await verifyEmailOtp(destination, value)
+    if (r.ok) { onNext(); return }
+    setErr(r.error)
+    setCode(['', '', '', '', '', ''])
+    refs.current[0]?.focus()
+  }
+
+  const onChange = (idx: number, v: string) => {
+    const digits = v.replace(/\D/g, '')
+    if (!digits) { setCode((c) => c.map((x, k) => (k === idx ? '' : x))); return }
+    setErr('')
+    const arr = [...code]
+    digits.split('').forEach((d, k) => { if (idx + k < 6) arr[idx + k] = d })
+    setCode(arr)
+    const nextIdx = Math.min(5, idx + digits.length)
+    refs.current[nextIdx]?.focus()
+    if (arr.every(Boolean)) submit(arr.join(''))
+  }
+
+  const filled = code.join('')
+  return (
+    <div className="stack gap-20">
+      <div>
+        <h1>{title ?? 'Check your email'}</h1>
+        <p className="dim small mt-8">
+          We sent a 6-digit code to <span className="strong" style={{ color: 'var(--text)' }}>{destination || '—'}</span>.
+        </p>
+      </div>
+      <div className="otp-boxes">
+        {code.map((c, k) => (
+          <input key={k} ref={(el) => { refs.current[k] = el }} className="otp-box" data-filled={!!c}
+            inputMode="numeric" maxLength={6} value={c} autoFocus={k === 0}
+            onChange={(e) => onChange(k, e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Backspace' && !c && k > 0) refs.current[k - 1]?.focus() }} />
+        ))}
+      </div>
+      {err && <div className="tiny center" style={{ color: 'var(--urgent)' }}>{err}</div>}
+      {!sent && !err && <div className="tiny center dim">Sending code…</div>}
+      <Button disabled={filled.length !== 6} onClick={() => submit(filled)}>Verify</Button>
+    </div>
+  )
+}
+
+/** Prototype OTP step (demo fallback) — shows the dev code for testing. */
+function DemoOtp({ channel, destination, onNext, title }: {
+  channel: 'EMAIL' | 'SMS'; destination: string; onNext: () => void; title?: string
+}) {
   const [ch, setCh] = useState<OtpChallenge | null>(null)
   const [code, setCode] = useState(['', '', '', '', '', ''])
   const [err, setErr] = useState('')
@@ -841,7 +936,9 @@ const CONSENTS = [
   { id: 'marketing', label: 'Send me product updates', required: false },
 ]
 
-function ConsentStep({ draft, set, onNext, isLast }: StepProps & { isLast: boolean }) {
+function ConsentStep({ draft, set, onNext, isLast, busy, error }: StepProps & {
+  isLast: boolean; busy?: boolean; error?: string
+}) {
   const ok = CONSENTS.filter((c) => c.required).every((c) => draft.consents[c.id])
   return (
     <div className="stack gap-20">
@@ -872,12 +969,21 @@ function ConsentStep({ draft, set, onNext, isLast }: StepProps & { isLast: boole
         health-information consent wording, each with a version number recorded against
         the user's acceptance.
       </FillIn>
-      <Button disabled={!ok} onClick={onNext}>{isLast ? 'Create account' : 'Continue'}</Button>
+      {error && (
+        <Card className="card--quiet">
+          <div className="tiny" style={{ color: 'var(--urgent)' }}>{error}</div>
+        </Card>
+      )}
+      <Button disabled={!ok || busy} onClick={onNext}>
+        {busy ? 'Creating your account…' : isLast ? 'Create account' : 'Continue'}
+      </Button>
     </div>
   )
 }
 
-function ReviewStep({ draft, onFinish }: { draft: DraftAccount; onFinish: () => void }) {
+function ReviewStep({ draft, onFinish, busy, error }: {
+  draft: DraftAccount; onFinish: () => void; busy?: boolean; error?: string
+}) {
   const student = draft.intent === 'MEDICAL_TRAINING'
   return (
     <div className="stack gap-20">
@@ -919,7 +1025,14 @@ function ReviewStep({ draft, onFinish }: { draft: DraftAccount; onFinish: () => 
         (e.g. "usually within 2 business days") and who staffs the review queue.
       </FillIn>
 
-      <Button onClick={onFinish}>Enter Synaptix</Button>
+      {error && (
+        <Card className="card--quiet">
+          <div className="tiny" style={{ color: 'var(--urgent)' }}>{error}</div>
+        </Card>
+      )}
+      <Button onClick={onFinish} disabled={busy}>
+        {busy ? 'Creating your account…' : 'Enter Synaptix'}
+      </Button>
     </div>
   )
 }

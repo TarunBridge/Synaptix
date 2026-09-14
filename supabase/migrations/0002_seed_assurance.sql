@@ -1,0 +1,34 @@
+-- ─────────────────────────────────────────────────────────────
+-- 0002 — NEUTRALISED (was: seed assurance via a profiles trigger).
+--
+-- HISTORY / WHY THIS FILE IS EMPTY OF LOGIC:
+--   The original 0002 added `identity.seed_assurance()` + the
+--   `pseed_assurance` trigger on identity.profiles. It inserted bare
+--   text literals into enum columns:
+--       case when new.experience = 'MEDICAL_TRAINEE' then 'MEDICAL' ... end
+--   PostgreSQL does not implicitly coerce a CASE-of-text into an enum, so
+--   every sign-up aborted with:
+--       42804 column "user_type" is of type identity.user_type
+--             but expression is of type text
+--   which GoTrue reported to the client as a bare 500:
+--       {"code":500,"error_code":"unexpected_failure",
+--        "msg":"Database error saving new user"}
+--   No user was ever written, so Authentication → Users stayed empty.
+--
+--   Provisioning is now done in ONE place — identity.handle_new_user(),
+--   defined in 0003 — which fires on auth.users insert, casts every enum
+--   value explicitly, and guards each insert so a failure can never block
+--   a sign-up.
+--
+--   This file is intentionally left as a no-op rather than deleted, so the
+--   migration sequence stays contiguous and re-running the full set from
+--   scratch reproduces the CURRENT working schema, not the broken one.
+--
+--   DO NOT reintroduce a trigger on identity.profiles that writes
+--   identity.assurance. Role/verification is system-concluded; the
+--   defaults in 0001 plus 0003's provisioner are the only writers.
+-- ─────────────────────────────────────────────────────────────
+
+-- Defensive: if a database still carries the old objects, remove them.
+drop trigger if exists pseed_assurance on identity.profiles;
+drop function if exists identity.seed_assurance();

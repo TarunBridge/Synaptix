@@ -3,6 +3,12 @@ import { store, audit, notify, deviceLabel, seedHealth, seedTraining } from './s
 import {
   hashPassword, randomSalt, verifyPassword, generateRecoveryCodes,
 } from './crypto'
+import { useRealBackend } from './auth/provider'
+import { hydrateFromSupabase } from './auth/backend'
+import {
+  signInWithPassword, changePassword as sbChangePassword,
+  signOut as sbSignOut,
+} from './auth/supabaseAuth'
 import type {
   AppState, ExperienceProfile, IdentityRecord, MfaMethod, ProfessionalIdentity,
   Role, Session, VerificationStatus,
@@ -66,6 +72,10 @@ function makeHandle(): string {
 }
 
 export async function createAccount(draft: DraftAccount): Promise<void> {
+  if (useRealBackend()) {
+    await createAccountSupabase(draft)
+    return
+  }
   const role = draft.role ?? roleFromIntent(draft.intent)
   const experience = experienceForRole(role)
   const salt = randomSalt()
@@ -171,8 +181,107 @@ export async function createAccount(draft: DraftAccount): Promise<void> {
   })
 }
 
+// ── Backend sign-up (Supabase) ───────────────────────────────
+async function createAccountSupabase(draft: DraftAccount): Promise<void> {
+  const { getSupabase } = await import('./supabase')
+  const sb = getSupabase()
+  const role = draft.role ?? roleFromIntent(draft.intent)
+  const isMedical = role !== 'PATIENT'
+  const email = draft.email.trim().toLowerCase()
+
+  // The email-OTP step (Onboarding → OtpStep) has ALREADY created and
+  // signed in this auth user via signInWithOtp({ shouldCreateUser: true }).
+  // Calling signUp() again on a live session errors ("already registered")
+  // and would wipe the session. So: if a session exists, adopt it and just
+  // attach the password. Only fall back to signUp() when there is none
+  // (e.g. a flow that skipped the OTP step).
+  const { data: existing } = await sb.auth.getSession()
+
+  if (existing?.session?.user) {
+    // The OTP step created this user BEFORE the role was known, so the
+    // provisioning trigger defaulted them to PATIENT. Attach the password
+    // and the real metadata now; the assurance row is corrected below.
+    const { error: uErr } = await sb.auth.updateUser({
+      ...(draft.password ? { password: draft.password } : {}),
+      data: signupMetadata(draft, role),
+    })
+    if (uErr) throw new Error(backendMessage(uErr.message))
+  } else {
+    const { error: err } = await sb.auth.signUp({
+      email,
+      password: draft.password,
+      options: { data: signupMetadata(draft, role) },
+    })
+    if (err) throw new Error(backendMessage(err.message))
+  }
+
+  const { data: user } = await sb.auth.getUser()
+  if (!user?.user) throw new Error('confirm_email')
+  const uid = user.user.id
+
+  // The OTP step provisioned this user as PATIENT before the role was
+  // known. Declare it now. The RPC caps a self-declared medical role at
+  // PENDING and cannot escalate — see migration 0004.
+  const { error: rErr } = await sb.rpc('declare_role', { claim: role })
+  if (rErr) console.warn('[synaptix] declare_role failed:', rErr.message)
+
+  // The on_auth_user_created trigger already inserted a default profile row
+  // (legal_name 'Synaptix User'). Upsert so the real details overwrite it
+  // instead of tripping the primary-key conflict an insert would cause.
+  const { error: pErr } = await sb.schema('identity').from('profiles').upsert({
+    user_id: uid,
+    legal_name: draft.legalName || draft.displayName || 'Synaptix User',
+    display_name: draft.displayName || (draft.legalName || 'User').split(' ')[0],
+    date_of_birth: draft.dateOfBirth || null,
+    avatar_url: draft.avatar,
+    experience: experienceForRole(role),
+  }, { onConflict: 'user_id' })
+  if (pErr) throw new Error(backendMessage(pErr.message))
+
+  if (isMedical && draft.institution) {
+    const { error: prErr } = await sb.schema('identity').from('professional').upsert({
+      user_id: uid,
+      category: role,
+      institution: draft.institution || null,
+      registry_body: draft.registryBody || null,
+    }, { onConflict: 'user_id' })
+    if (prErr) throw new Error(backendMessage(prErr.message))
+  }
+
+  await hydrateFromSupabase()
+}
+
+/** Metadata the provisioning trigger reads to set role/experience. */
+function signupMetadata(draft: DraftAccount, role: Role): Record<string, unknown> {
+  return {
+    displayName: draft.displayName,
+    display_name: draft.displayName || (draft.legalName || 'User').split(' ')[0],
+    legal_name: draft.legalName || draft.displayName || 'Synaptix User',
+    avatar: draft.avatar,
+    // Read by identity.handle_new_user(). Self-selection can only ever
+    // reach PENDING — never a verified state. See migration 0004.
+    role,
+  }
+}
+
+function backendMessage(msg: string): string {
+  if (/already registered|already been registered/i.test(msg)) return 'A user with that email already exists.'
+  if (/password should be|password is too|at least/i.test(msg)) return 'That password is too weak. Use at least 8 characters.'
+  if (/rate limit/i.test(msg)) return 'Too many attempts. Wait a moment and try again.'
+  return msg
+}
+
 // ── Login ────────────────────────────────────────────────────
 export async function checkPassword(email: string, password: string): Promise<boolean> {
+  if (useRealBackend()) {
+    const res = await signInWithPassword(email, password)
+    if (!res.ok) {
+      audit('LOGIN_FAILURE', 'FAILURE', res.error)
+      return false
+    }
+    await hydrateFromSupabase()
+    return true
+  }
   const s = store.get()
   if (!s.auth) return false
   if (s.auth.email.toLowerCase() !== email.trim().toLowerCase()) {
@@ -185,6 +294,13 @@ export async function checkPassword(email: string, password: string): Promise<bo
 }
 
 export function completeLogin() {
+  // In Supabase mode the session is already established and hydrated by
+  // checkPassword / OTP; nothing local to do. In demo mode, keep the old UI.
+  if (useRealBackend()) {
+    void hydrateFromSupabase()
+    audit('LOGIN_SUCCESS')
+    return
+  }
   const now = Date.now()
   store.set((s) => ({
     ...s,
@@ -211,6 +327,9 @@ export function completeLogin() {
 
 export function logout() {
   audit('LOGOUT')
+  if (useRealBackend()) {
+    void sbSignOut()
+  }
   store.set((s) => ({
     ...s,
     authenticated: false,
@@ -318,6 +437,21 @@ export async function changePassword(
   currentPassword: string,
   nextPassword: string,
 ): Promise<{ ok: true } | { ok: false; reason: string }> {
+  if (useRealBackend()) {
+    // Supabase re-authenticates with the current password server-side.
+    const reauth = await signInWithPassword(
+      store.get().auth?.email ?? '',
+      currentPassword,
+    )
+    if (!reauth.ok) {
+      audit('PASSWORD_CHANGED', 'FAILURE', 'current password incorrect')
+      return { ok: false, reason: 'That is not your current password.' }
+    }
+    const res = await sbChangePassword(nextPassword)
+    if (!res.ok) return { ok: false, reason: res.error }
+    audit('PASSWORD_CHANGED')
+    return { ok: true }
+  }
   const s = store.get()
   if (!s.auth) return { ok: false, reason: 'No account on this device.' }
 
@@ -354,6 +488,17 @@ export async function changePassword(
  * prototype has no server to enforce it.
  */
 export async function resetPasswordAfterRecovery(nextPassword: string): Promise<void> {
+  if (useRealBackend()) {
+    // A recovery reset is a fresh sign-in with the new password; Supabase
+    // revokes other sessions when the password changes.
+    const res = await sbChangePassword(nextPassword)
+    if (res.ok) {
+      audit('PASSWORD_RESET')
+      audit('ALL_SESSIONS_REVOKED', 'SUCCESS', 'after recovery')
+    }
+    store.set((s) => ({ ...s, authenticated: false, sessions: [] }))
+    return
+  }
   const salt = randomSalt()
   const passwordHash = await hashPassword(nextPassword, salt)
   store.set((s) => ({
