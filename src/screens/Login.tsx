@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button, Card, Field, Icon, FillIn } from '../components/ui'
 import { PhoneShell } from '../components/shell'
@@ -7,17 +7,32 @@ import { Wordmark } from './Splash'
 import { checkPassword, completeLogin, resetPasswordAfterRecovery, useApp } from '../lib/app'
 import { scorePassword } from '../lib/crypto'
 import { audit } from '../lib/store'
+import { useRealBackend } from '../lib/auth/provider'
+import { hydrateFromSupabase } from '../lib/auth/backend'
 
 export default function Login() {
   const nav = useNavigate()
   const s = useApp()
+  const real = useRealBackend()
   const [stage, setStage] = useState<'credentials' | 'mfa' | 'otp'>('credentials')
   const [email, setEmail] = useState(s.auth?.email ?? '')
   const [password, setPassword] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
 
-  if (!s.auth) {
+  // Restore any persisted Supabase session so returning users land signed-in.
+  useEffect(() => {
+    if (real) {
+      hydrateFromSupabase().then((h) => {
+        const u = (h as boolean | undefined)
+        if (u) nav('/app/home', { replace: true })
+      }).catch(() => {})
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [real])
+
+  // In demo (prototype) mode a local account must exist to log in.
+  if (!real && !s.auth) {
     return (
       <PhoneShell experience="PATIENT">
         <div className="viewport">
@@ -34,7 +49,7 @@ export default function Login() {
     )
   }
 
-  const preferred = s.auth.mfa.preferred
+  const preferred = s.auth?.mfa.preferred ?? null
   const exp = s.identity?.experience ?? 'PATIENT'
 
   const submit = async () => {
@@ -58,7 +73,7 @@ export default function Login() {
                 <h1 style={{ color: 'var(--accent-strong)' }}>Welcome Back</h1>
                 <p className="dim small mt-8">Sign in to continue</p>
               </div>
-              {s.auth.passkeyRegistered && (
+              {s.auth?.passkeyRegistered && (
                 <>
                   <Button onClick={() => { audit('MFA_SUCCESS', 'SUCCESS', 'passkey'); completeLogin(); nav('/app/home', { replace: true }) }}>
                     <Icon.key width={17} height={17} /> Sign in with passkey
@@ -104,7 +119,7 @@ export default function Login() {
                 <p className="dim small mt-8">Your password was correct. One more step.</p>
               </div>
               <div className="stack gap-10">
-                {s.auth.mfa.methods.map((m) => {
+                {(s.auth?.mfa.methods ?? []).map((m) => {
                   const meta = {
                     PASSKEY: { label: 'Use your passkey', icon: 'key' as const },
                     AUTHENTICATOR: { label: 'Authenticator app', icon: 'shield' as const },
@@ -133,7 +148,7 @@ export default function Login() {
           )}
 
           {stage === 'otp' && (
-            <OtpStep channel="EMAIL" destination={s.auth.email} title="Enter your code"
+            <OtpStep channel="EMAIL" destination={s.auth?.email ?? ''} title="Enter your code"
               onNext={() => { completeLogin(); nav('/app/home', { replace: true }) }} />
           )}
         </div>
