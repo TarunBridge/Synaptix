@@ -201,11 +201,18 @@ async function createAccountSupabase(draft: DraftAccount): Promise<void> {
     // The OTP step created this user BEFORE the role was known, so the
     // provisioning trigger defaulted them to PATIENT. Attach the password
     // and the real metadata now; the assurance row is corrected below.
+    //
+    // This whole function must be safely RE-RUNNABLE: if a later step fails
+    // the user presses the button again, and the password is by then already
+    // set. Supabase answers a repeat with "New password should be different
+    // from the old password", which is not an error worth surfacing here.
     const { error: uErr } = await sb.auth.updateUser({
       ...(draft.password ? { password: draft.password } : {}),
       data: signupMetadata(draft, role),
     })
-    if (uErr) throw new Error(backendMessage(uErr.message))
+    if (uErr && !isPasswordUnchanged(uErr.message)) {
+      throw new Error(backendMessage(uErr.message))
+    }
   } else {
     const { error: err } = await sb.auth.signUp({
       email,
@@ -245,7 +252,17 @@ async function createAccountSupabase(draft: DraftAccount): Promise<void> {
       institution: draft.institution || null,
       registry_body: draft.registryBody || null,
     }, { onConflict: 'user_id' })
-    if (prErr) throw new Error(backendMessage(prErr.message))
+    // A failure here must NOT strand the user outside the app. The account,
+    // the profile and the role are already committed; this row only records
+    // an unverified institution claim that the review desk re-collects
+    // anyway. Most commonly it fails because migration 0004 (which adds the
+    // professional insert policy) has not been applied to the project yet.
+    if (prErr) {
+      console.warn('[synaptix] professional claim not saved:', prErr.message)
+      if (/row-level security|violates/i.test(prErr.message)) {
+        console.warn('[synaptix] run supabase/migrations/0004_role_on_signup.sql')
+      }
+    }
   }
 
   await hydrateFromSupabase()
@@ -264,9 +281,23 @@ function signupMetadata(draft: DraftAccount, role: Role): Record<string, unknown
   }
 }
 
+/** Supabase's answer when the password is being re-set to its current value. */
+function isPasswordUnchanged(msg: string): boolean {
+  return /should be different from the old password|same.*(as|to).*(old|current) password/i.test(msg)
+}
+
 function backendMessage(msg: string): string {
   if (/already registered|already been registered/i.test(msg)) return 'A user with that email already exists.'
-  if (/password should be|password is too|at least/i.test(msg)) return 'That password is too weak. Use at least 8 characters.'
+  // Narrow. The previous pattern included a bare /at least/, which matched
+  // unrelated server messages and reported a row-level-security failure as
+  // "That password is too weak" — sending the user to fix a password that
+  // was never the problem.
+  if (/password.*(at least|too short|too weak|should be at least)|weak.?password/i.test(msg)) {
+    return 'That password is too weak. Use at least 8 characters.'
+  }
+  if (/row-level security|violates row-level/i.test(msg)) {
+    return 'The server refused to save part of your profile. Your account was created — sign in to continue.'
+  }
   if (/rate limit/i.test(msg)) return 'Too many attempts. Wait a moment and try again.'
   return msg
 }
