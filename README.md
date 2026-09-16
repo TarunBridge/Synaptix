@@ -1,7 +1,7 @@
 # Synaptix
 
-**Version 2.0.0** — light medical palette, Surgical Tray navigation, accessibility layer.
-v1.0.0 (the dark prototype) is tagged and archived.
+**Version 2.3.0** — real Supabase authentication, authenticator-app MFA, and a
+role model enforced by the database rather than the client.
 
 A working mobile app built to the blueprint: **one platform, two experiences.**
 
@@ -12,22 +12,55 @@ persona.
 ```bash
 npm install
 npm run dev                  # http://localhost:5173
+npm run sync:web             # build and copy the bundle into the Android project
 npm run doctor               # native build prerequisites
 npm run apk                  # installable Android APK
-npm run assets:instruments   # reprocess the instrument photographs
-npm run test:moderation      # content filter regression suite
+npm run test:db              # RLS and privilege-escalation suite
 ```
+
+Then open `android/` in Android Studio and Run. Gradle JDK must be **21**.
+
+## Stack
+
+React 19 · TypeScript · Vite 8 · Capacitor 7 · Supabase (PostgreSQL 17, GoTrue,
+Row Level Security) · Resend SMTP. Full detail in
+**[docs/TECH-STACK.md](docs/TECH-STACK.md)**.
 
 ## Documentation
 
 | | |
 | --- | --- |
-| **[docs/v2](docs/v2/)** | Current — overview, design system, navigation, asset pipeline, screens, content and security, open items, changelog, modification guide |
-| [docs/v1](docs/v1/) | The dark prototype. Architecture, data domains, RBAC, safety gate and training engine still describe v2 accurately. |
+| **[docs/TECH-STACK.md](docs/TECH-STACK.md)** | Every technology used, and what was deliberately avoided |
+| **[docs/GIT-WORKFLOW.md](docs/GIT-WORKFLOW.md)** | Branching model, commit style, release procedure |
+| **[docs/v3](docs/v3/)** | Auth plan, adversarial testing, AI plan |
+| [docs/v2](docs/v2/) | Design system, navigation, asset pipeline, screens, content and security |
+| [docs/v1](docs/v1/) | The dark prototype. Architecture, data domains, RBAC, safety gate and training engine still describe the current build accurately. |
 | [BUILD.md](BUILD.md) | Compiling and installing, with troubleshooting |
 
-Start at [docs/v2/00-OVERVIEW](docs/v2/00-OVERVIEW.md), or
-[docs/v2/08-MODIFICATION-GUIDE](docs/v2/08-MODIFICATION-GUIDE.md) before changing anything.
+## Backend
+
+The client holds only the Supabase **anon** key (`src/lib/auth/config.ts`). That
+key is a public identifier, not a secret: every table is guarded by Row Level
+Security, so authorisation is enforced by the database on every query regardless
+of what the client asks for. The `service_role` key appears nowhere in this
+repository.
+
+Schema lives in `supabase/migrations/`, applied in order:
+
+| Migration | Purpose |
+| --- | --- |
+| `0001_domains_and_rls.sql` | Five schemas, enums, tables, RLS policies, audit, JWT claims hook |
+| `0002_seed_assurance.sql` | Neutralised. Its trigger cast text into enum columns and aborted every signup with `42804`, surfacing as a bare 500 *"Database error saving new user"*. Kept as a no-op so the sequence stays contiguous. |
+| `0003_defensive_provision.sql` | Fail-safe user provisioning with explicit enum casts and guarded steps |
+| `0004_role_on_signup.sql` | Self-declared role, capped at `PENDING`; professional-record insert policy |
+
+**Self-asserted vs system-concluded** is the organising principle.
+`identity.profiles` is the user's to edit. `identity.assurance` carries role and
+verification status, so the client has a SELECT policy and **no write policy at
+all** — its only writers are the signup trigger, the verification service, and
+one narrow capped RPC. A self-selected medical role can reach `PENDING` and
+nothing further; promotion is the exclusive preserve of the verification
+service, with `identity.reject_self_promotion()` as the backstop.
 
 ---
 
@@ -38,18 +71,18 @@ Not mocked. Real state machines, real persistence, real enforcement.
 | Area | Implementation |
 | --- | --- |
 | Persona bifurcation | Tab bar, theme tokens, density and copy all re-bind off `identity.experience`. Route guards prevent cross-persona access. |
-| Password storage | PBKDF2-SHA256, 210k iterations, unique 16-byte salt, via WebCrypto. No plaintext exists anywhere. |
-| OTP | Cryptographically generated, hashed at rest, 5-min TTL, single-use, 5-attempt limit, 3-resend limit, 30s resend cooldown, invalidated on success. |
-| MFA | Passkey / authenticator / email / SMS with the preferred–secondary–fallback hierarchy enforced when picking the primary factor. |
+| Password storage | Server-side in Supabase (bcrypt). The prototype's client-side PBKDF2-SHA256 path remains in `lib/crypto.ts` for demo mode only — production must never hash client-side. |
+| OTP | Real email OTP issued and verified by Supabase GoTrue, delivered via Resend SMTP. The prototype's local OTP engine (hashed at rest, 5-min TTL, single-use, attempt and resend limits) still backs demo mode. |
+| MFA | **Authenticator app is real** — Supabase TOTP factors, enrolled by QR, verified before activation, unenrolled server-side on removal. Passkey / SMS rows remain prototype state pending Capacitor 8 and a registered domain. |
 | Verification lifecycle | `PENDING → UNDER_REVIEW → VERIFIED / INFO_REQUIRED / REJECTED / EXPIRED`, with a review-note history. Every state reachable from Profile → Professional Verification. |
-| RBAC | Policy matrix in `lib/rbac.ts`, evaluated per permission. Admins explicitly hold **no** health-data permission. |
+| RBAC | Policy matrix in `lib/rbac.ts` for the UI, and Row Level Security in PostgreSQL as the real boundary. Admins explicitly hold **no** health-data permission. |
 | Step-up auth | 10 sensitive operations gated behind re-authentication with a 5-minute validity window. |
 | Safety gate | Runs **before** the reassurance engine. When triggered, the reassurance path is unreachable — not hidden, unreachable. |
 | Reassurance cooldown | Overlapping symptom within 6 hours diverts to a "what changed / what didn't" screen instead of re-analysing. |
 | Sensor pipeline | DeviceMotion + DeviceOrientation with a pointer fallback; real baseline calibration with a quality threshold and a failure path that does not blame the user. |
 | Scoring | Stability, accuracy, control, consistency and precision derived from actual captured samples. Tremor frequency via zero-crossing estimate. Edge delta is fully attributable. |
 | Data domains | Health vault and training identity are separate structures with no join path. Leaderboards carry a pseudonymous handle and a score — nothing else. |
-| Audit trail | Append-only, 40+ event types, no delete path in the UI. |
+| Audit trail | Append-only, 40+ event types, no delete path in the UI. `audit.events` exists server-side with RLS. |
 
 ### Flows you can walk end to end
 
@@ -90,9 +123,9 @@ affects, so nothing gets lost between this document and the build.
 11. Verification SLA to display, who staffs the queue, and the appeal path for rejections.
 
 ### Security and platform
-12. **Managed identity platform** (Auth0 / Entra External ID / Cognito / Keycloak). Building auth, recovery, MFA and session management in-house is not recommended. Once chosen, `lib/crypto.ts` and `lib/app.ts` become adapters.
-13. Server-side Argon2id parameters (the browser can only offer PBKDF2 — production must not hash client-side).
-14. Transactional email/SMS provider, sender identity, message templates.
+12. ~~Managed identity platform.~~ **Resolved — Supabase (GoTrue).** `lib/crypto.ts` and `lib/app.ts` are now adapters, with demo mode retained behind `VITE_AUTH_MODE`.
+13. ~~Server-side Argon2id parameters.~~ **Resolved** — hashing is Supabase's, server-side.
+14. Transactional email — **Resend** over SMTP, currently on the shared `onboarding@resend.dev` sender, which only delivers to the account owner and is spam-filed. A verified domain is still needed. SMS provider still open.
 15. WebAuthn relying-party ID and origin; TOTP issuer name.
 16. Credential storage bucket, KMS key, and the retention period agreed with legal.
 17. Audit-log shipping target (WORM store or SIEM), retention period, and which events page on-call.
@@ -134,7 +167,10 @@ src/
                    MedicalHome · Train · Scores · Profile · SecurityScreens
 ```
 
-State persists to `localStorage`. Reset from the inspector or Profile → Reset prototype data.
+Auth and identity persist in Supabase. The health vault and training content are
+still seeded illustrative data held in `localStorage` — the schema and RLS for
+them exist in `0001`, but nothing writes to those tables yet. Reset from the
+inspector or Profile → Reset prototype data, which also signs out of Supabase.
 
 ---
 
