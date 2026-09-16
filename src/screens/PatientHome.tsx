@@ -21,6 +21,7 @@ export default function PatientHome() {
   const latestLab = s.health.labs[0]
   const summary = latestLab ? panelSummary(latestLab) : null
   const anythingFlagged = (summary?.flagged.length ?? 0) > 0
+  const lastBreathing = s.health.breathing[0]
 
   return (
     <div className="screen stack gap-14">
@@ -80,6 +81,35 @@ export default function PatientHome() {
         <div className="mt-16">
           <Button variant="ghost" onClick={() => nav('/app/calm/check')}>Check it calmly</Button>
         </div>
+      </Card>
+
+      {/* Health tools — the patient equivalent of the exercise catalogue.
+          These already exist as screens; they were simply unreachable from
+          Home, which left the tab looking emptier than the app really is. */}
+      <div className="eyebrow mt-8">Health tools</div>
+      <Card style={{ padding: '2px 16px' }}>
+        {[
+          { icon: 'lung' as const, label: 'Breathing check', note: lastBreathing
+              ? `Last ${timeAgo(lastBreathing.recordedAt)} · ${lastBreathing.breathsPerMin} breaths/min`
+              : 'Record a 30-second pattern', to: '/app/tests/breathing' },
+          { icon: 'trend' as const, label: 'Trends', note: 'How your results move over time', to: '/app/tests/trends' },
+          { icon: 'lab' as const, label: 'All results', note: `${s.health.labs.length} panel${s.health.labs.length === 1 ? '' : 's'} on file`, to: '/app/tests/labs' },
+          { icon: 'spark' as const, label: 'Learn', note: 'Plain-language explanations', to: '/app/tests/learn' },
+        ].map((r, i, arr) => {
+          const I = Icon[r.icon]
+          return (
+            <button key={r.label} className="listrow"
+              style={i === arr.length - 1 ? { borderBottom: 0 } : undefined}
+              onClick={() => nav(r.to)}>
+              <span className="listrow__icon"><I width={17} height={17} /></span>
+              <span className="grow stack gap-2" style={{ minWidth: 0 }}>
+                <span className="small strong">{r.label}</span>
+                <span className="tiny faint">{r.note}</span>
+              </span>
+              <Icon.chev width={15} height={15} style={{ color: 'var(--text-faint)', flex: 'none' }} />
+            </button>
+          )
+        })}
       </Card>
 
       {/* Level 4 — history */}
