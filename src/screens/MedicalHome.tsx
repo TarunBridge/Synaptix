@@ -28,9 +28,27 @@ export default function MedicalHome() {
   const rows = ti ? leaderboard(ti) : []
   const myRank = rows.length ? rankOf(rows) : 0
   const window3 = rows.slice(Math.max(0, myRank - 2), myRank + 1)
-  const weekDelta = s.training.sessions
-    .filter((x) => Date.now() - x.startedAt < 7 * 864e5)
-    .reduce((n, x) => n + x.edgeDelta, 0)
+  const weekSessions = s.training.sessions.filter((x) => Date.now() - x.startedAt < 7 * 864e5)
+  const weekDelta = weekSessions.reduce((n, x) => n + x.edgeDelta, 0)
+  const weekMinutes = Math.round(
+    weekSessions.reduce((n, x) => n + ((x.completedAt ?? x.startedAt) - x.startedAt), 0) / 60000,
+  )
+
+  // Consecutive days ending today or yesterday. A gap of more than one day
+  // ends the run, so the number never overstates recent effort.
+  const streak = (() => {
+    const days = new Set(
+      s.training.sessions.map((x) => new Date(x.startedAt).toDateString()),
+    )
+    let n = 0
+    const cursor = new Date()
+    if (!days.has(cursor.toDateString())) cursor.setDate(cursor.getDate() - 1)
+    while (days.has(cursor.toDateString())) {
+      n += 1
+      cursor.setDate(cursor.getDate() - 1)
+    }
+    return n
+  })()
 
   return (
     <div className="screen stack gap-12">
@@ -74,6 +92,74 @@ export default function MedicalHome() {
         <div className="mt-16">
           <Button variant="ghost" onClick={() => nav('/app/train/edge?challenge=1')}>Start challenge</Button>
         </div>
+      </Card>
+
+      {/* Available exercises — the catalogue, reachable without a detour
+          through the Train tab. Each card carries enough to choose with:
+          what it trains, how long it takes, and where you are in it. */}
+      <div className="eyebrow mt-8">Training exercises</div>
+      <Card style={{ padding: '2px 16px' }}>
+        {EXERCISES.map((e, i) => {
+          const done = s.training.sessions.filter((t) => t.exerciseId === e.exerciseId)
+          const best = done.reduce((n, t) => Math.max(n, t.level), 0)
+          const pct = Math.round((best / e.levels) * 100)
+          return (
+            <button
+              key={e.exerciseId}
+              className="listrow"
+              style={i === EXERCISES.length - 1 ? { borderBottom: 0 } : undefined}
+              onClick={() => nav(`/app/train/edge?ex=${e.exerciseId}`)}
+            >
+              <span className="listrow__icon"><Icon.train width={17} height={17} /></span>
+              <span className="grow stack gap-4" style={{ minWidth: 0 }}>
+                <span className="row between gap-8">
+                  <span className="small strong">{e.name}</span>
+                  <span className="tiny faint" style={{ flex: 'none' }}>{e.minutes} min</span>
+                </span>
+                <span className="tiny faint">{e.blurb}</span>
+                <span className="row gap-8" style={{ alignItems: 'center', marginTop: 2 }}>
+                  <span className="bar" style={{ flex: 1, height: 5 }}>
+                    <span className="bar__fill" style={{ width: `${pct}%`, display: 'block' }} />
+                  </span>
+                  <span className="tiny faint mono" style={{ flex: 'none' }}>
+                    {best > 0 ? `L${best}/${e.levels}` : 'New'}
+                  </span>
+                </span>
+              </span>
+              <Icon.chev width={15} height={15} style={{ color: 'var(--text-faint)', flex: 'none' }} />
+            </button>
+          )
+        })}
+      </Card>
+      <Button variant="quiet" onClick={() => nav('/app/train')}>See all training</Button>
+
+      {/* This week — a reason to come back, built from real session data. */}
+      <div className="eyebrow mt-8">This week</div>
+      <Card>
+        <div className="row between" style={{ gap: 12 }}>
+          <div className="stack gap-2 center" style={{ flex: 1 }}>
+            <div className="strong" style={{ fontSize: 20 }}>{weekSessions.length}</div>
+            <div className="tiny faint">sessions</div>
+          </div>
+          <div className="stack gap-2 center" style={{ flex: 1 }}>
+            <div className="strong" style={{ fontSize: 20 }}>{weekMinutes}</div>
+            <div className="tiny faint">minutes</div>
+          </div>
+          <div className="stack gap-2 center" style={{ flex: 1 }}>
+            <div className="strong" style={{ fontSize: 20, color: weekDelta >= 0 ? 'var(--good)' : undefined }}>
+              {weekDelta >= 0 ? '+' : ''}{weekDelta}
+            </div>
+            <div className="tiny faint">edge</div>
+          </div>
+        </div>
+        {streak > 0 && (
+          <div className="row gap-8 mt-16" style={{ alignItems: 'center' }}>
+            <Icon.flame width={14} height={14} style={{ color: 'var(--accent)', flex: 'none' }} />
+            <span className="tiny">
+              {streak} day{streak === 1 ? '' : 's'} in a row
+            </span>
+          </div>
+        )}
       </Card>
 
       {/* Leaderboard peek */}
