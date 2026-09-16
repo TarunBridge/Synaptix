@@ -124,18 +124,14 @@ create trigger on_auth_user_created
 -- 4) An account created BEFORE this migration has role=PATIENT frozen in.
 --    Re-align assurance to whatever the profile says, so existing test
 --    users are not stuck in the wrong experience.
-update identity.assurance a
-set    experience = p.experience,
-       user_type  = case when p.experience = 'MEDICAL_TRAINEE'
-                         then 'MEDICAL'::identity.user_type
-                         else 'PATIENT'::identity.user_type end,
-       verification_status = case
-         when p.experience = 'MEDICAL_TRAINEE' and a.verification_status = 'UNVERIFIED'
-         then 'PENDING'::identity.verification_status
-         else a.verification_status end
-from   identity.profiles p
-where  p.user_id = a.user_id
-  and  a.experience is distinct from p.experience;
+--    ORDERING NOTE: this backfill is deliberately DEFERRED to the very end
+--    of the file (section 7). identity.reject_self_promotion() blocks any
+--    non-service_role write to role/user_type/verification_status, and it
+--    does not learn about the legitimate self-declaration path until
+--    section 6 redefines it. Running the backfill here raised:
+--        42501: assurance fields are set by the verification service,
+--               not the account holder
+--    See section 7.
 
 -- ─────────────────────────────────────────────────────────────
 -- 5) Declaring a role AFTER the auth user already exists.
@@ -297,3 +293,45 @@ end $$;
 
 revoke execute on function public.declare_role(text) from public, anon;
 grant  execute on function public.declare_role(text) to authenticated;
+
+
+-- ─────────────────────────────────────────────────────────────
+-- 7) Backfill, now that the backstop understands the safe envelope.
+--
+--    An account created BEFORE this migration has role=PATIENT frozen into
+--    identity.assurance even though identity.profiles may say
+--    MEDICAL_TRAINEE. Re-align the two so existing test users are not stuck
+--    in the wrong experience.
+--
+--    This must run AFTER section 6, otherwise reject_self_promotion() sees
+--    a plain UPDATE from a non-service_role session and raises 42501.
+--    The same safe envelope applies: PATIENT/UNVERIFIED or MEDICAL/PENDING,
+--    never identity_verified, never a concluded status.
+-- ─────────────────────────────────────────────────────────────
+do $$
+begin
+  perform set_config('synaptix.declaring_role', 'on', true);
+
+  update identity.assurance a
+  set    experience = p.experience,
+         user_type  = case when p.experience = 'MEDICAL_TRAINEE'
+                           then 'MEDICAL'::identity.user_type
+                           else 'PATIENT'::identity.user_type end,
+         role       = case when p.experience = 'MEDICAL_TRAINEE'
+                           then case when a.role = 'PATIENT'
+                                     then 'MEDICAL_STUDENT'::identity.role
+                                     else a.role end
+                           else 'PATIENT'::identity.role end,
+         verification_status = case
+           when p.experience = 'MEDICAL_TRAINEE' then 'PENDING'::identity.verification_status
+           else 'UNVERIFIED'::identity.verification_status end,
+         updated_at = now()
+  from   identity.profiles p
+  where  p.user_id = a.user_id
+    and  a.experience is distinct from p.experience
+    -- Never touch an account the verification service has already ruled on.
+    and  a.identity_verified = false
+    and  a.verification_status in ('UNVERIFIED','PENDING');
+
+  perform set_config('synaptix.declaring_role', 'off', true);
+end $$;
