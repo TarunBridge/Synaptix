@@ -424,29 +424,22 @@ function ContactStep({ draft, set, onNext }: StepProps) {
 function PasswordStep({ draft, set, onNext }: StepProps) {
   const [show, setShow] = useState(false)
   const st = scorePassword(draft.password)
-  const canPasskey = typeof window !== 'undefined' && 'PublicKeyCredential' in window
   return (
     <div className="stack gap-20">
       <div>
         <h1>Secure your account</h1>
-        <p className="dim small mt-8">A passkey is stronger than a password. You can set up both.</p>
+        <p className="dim small mt-8">
+          Your password protects the account. You can add a second factor next.
+        </p>
       </div>
 
-      <Card className={draft.passkey ? 'card--accent' : ''}>
-        {/* wrap: at the largest text size the icon, copy and Add button do not
-            fit one line, and none of the three can shrink further. */}
-        <div className="row gap-12 wrap">
-          <span className="listrow__icon"><Icon.key width={18} height={18} /></span>
-          <div className="grow">
-            <div className="strong small">Create a passkey</div>
-            <div className="tiny faint">Face, fingerprint or device PIN. Recommended.</div>
-          </div>
-          <Button size="sm" variant={draft.passkey ? 'ghost' : 'primary'}
-            onClick={() => set({ passkey: !draft.passkey, preferredMfa: !draft.passkey ? 'PASSKEY' : draft.preferredMfa })}>
-            {draft.passkey ? 'Added' : canPasskey ? 'Add' : 'Simulate'}
-          </Button>
-        </div>
-      </Card>
+      {/* The "Create a passkey" card that stood here has been removed.
+          It set a local boolean and nothing else - no WebAuthn ceremony, no
+          credential, no server record. A passkey is bound to a registered
+          domain, and this app runs from https://localhost in a WebView, so
+          one cannot be created. Fingerprint unlock, which IS real on the
+          installed app, is offered in Security as "Device unlock" and is
+          described there as a local lock rather than an account credential. */}
 
       <Field label="Password">
         <div style={{ position: 'relative' }}>
@@ -652,11 +645,31 @@ function DemoOtp({ channel, destination, onNext, title }: {
   )
 }
 
-const MFA_OPTIONS: { id: MfaMethod; label: string; body: string; tier: string; icon: keyof typeof Icon }[] = [
-  { id: 'PASSKEY', label: 'Passkey', body: 'Device biometrics or PIN', tier: 'Preferred', icon: 'key' },
-  { id: 'AUTHENTICATOR', label: 'Authenticator app', body: 'Time-based codes', tier: 'Preferred', icon: 'shield' },
+/**
+ * The factors actually on offer.
+ *
+ * PASSKEY is gone. A passkey is a WebAuthn credential bound to a registered
+ * domain; this app is served from https://localhost inside a WebView, so
+ * there is no origin to bind one to. Offering the word "passkey" over
+ * biometric device unlock would misdescribe where the trust lives. The
+ * fingerprint capability that IS real lives in Security as "Device unlock",
+ * and it is a local convenience lock, not an account credential.
+ *
+ * SMS_OTP is listed but disabled: the Send SMS hook is written
+ * (supabase/functions/send-sms) and not yet deployed against a paid
+ * provider, so the button would fail if pressed.
+ */
+const MFA_OPTIONS: {
+  id: MfaMethod; label: string; body: string; tier: string
+  icon: keyof typeof Icon; disabled?: boolean; note?: string
+}[] = [
+  { id: 'AUTHENTICATOR', label: 'Authenticator app', body: 'Time-based codes from Google Authenticator, Authy or 1Password', tier: 'Preferred', icon: 'shield' },
   { id: 'EMAIL_OTP', label: 'Email code', body: 'Sent to your inbox', tier: 'Secondary', icon: 'doc' },
-  { id: 'SMS_OTP', label: 'SMS code', body: 'Recovery fallback only', tier: 'Fallback', icon: 'device' },
+  {
+    id: 'SMS_OTP', label: 'SMS code', body: 'Recovery fallback only',
+    tier: 'Fallback', icon: 'device', disabled: true,
+    note: 'Not yet available - awaiting an SMS provider account.',
+  },
 ]
 
 function MfaStep({ draft, set, onNext }: StepProps) {
@@ -664,11 +677,11 @@ function MfaStep({ draft, set, onNext }: StepProps) {
     const has = draft.mfaMethods.includes(m)
     const methods = has ? draft.mfaMethods.filter((x) => x !== m) : [...draft.mfaMethods, m]
     // Preferred factor = the strongest method selected, per the §9 hierarchy.
-    const order: MfaMethod[] = ['PASSKEY', 'AUTHENTICATOR', 'EMAIL_OTP', 'SMS_OTP']
+    const order: MfaMethod[] = ['AUTHENTICATOR', 'EMAIL_OTP', 'SMS_OTP']
     const preferred = order.find((o) => methods.includes(o)) ?? null
     set({ mfaMethods: methods, preferredMfa: preferred })
   }
-  const strong = draft.mfaMethods.some((m) => m === 'PASSKEY' || m === 'AUTHENTICATOR')
+  const strong = draft.mfaMethods.includes('AUTHENTICATOR')
   return (
     <div className="stack gap-20">
       <div>
@@ -680,14 +693,17 @@ function MfaStep({ draft, set, onNext }: StepProps) {
           const I = Icon[o.icon]
           const on = draft.mfaMethods.includes(o.id)
           return (
-            <button key={o.id} className="chip chip--block" aria-pressed={on} style={{ padding: 14 }}
-              onClick={() => toggle(o.id)}>
+            <button key={o.id} className="chip chip--block" aria-pressed={on} style={{ padding: 14, opacity: o.disabled ? .55 : 1 }}
+              disabled={o.disabled}
+              onClick={() => !o.disabled && toggle(o.id)}>
               <span className="listrow__icon"><I width={17} height={17} /></span>
               <span className="stack gap-2 grow">
                 <span className="strong" style={{ color: 'var(--text)', fontSize: 14.5 }}>{o.label}</span>
-                <span className="tiny faint">{o.body}</span>
+                <span className="tiny faint">{o.note ?? o.body}</span>
               </span>
-              <span className={`badge ${o.tier === 'Preferred' ? 'badge--good' : o.tier === 'Fallback' ? 'badge--watch' : ''}`}>{o.tier}</span>
+              <span className={`badge ${o.disabled ? '' : o.tier === 'Preferred' ? 'badge--good' : o.tier === 'Fallback' ? 'badge--watch' : ''}`}>
+                {o.disabled ? 'Soon' : o.tier}
+              </span>
             </button>
           )
         })}
@@ -695,8 +711,8 @@ function MfaStep({ draft, set, onNext }: StepProps) {
       {!strong && draft.mfaMethods.length > 0 && (
         <Card className="card--quiet">
           <p className="tiny" style={{ color: 'var(--watch)' }}>
-            SMS and email codes can be intercepted. We recommend adding a passkey or
-            authenticator app as your primary factor.
+            Email codes can be intercepted. An authenticator app is the stronger
+            choice for your primary factor.
           </p>
         </Card>
       )}
@@ -869,7 +885,11 @@ function DocumentsStep({ draft, set, onNext }: StepProps) {
   const optional = student && ['UNIVERSITY_EMAIL', 'INSTITUTION_CONFIRM'].includes(draft.verificationMethod)
 
   const add = (f: File) => {
-    set({ documents: [...draft.documents, { kind, filename: f.name, sizeBytes: f.size, mime: f.type || 'application/octet-stream' }] })
+    set({ documents: [...draft.documents, {
+      kind, filename: f.name, sizeBytes: f.size,
+      mime: f.type || 'application/octet-stream',
+      file: f,   // retained so createAccountSupabase can upload it
+    }] })
   }
 
   return (

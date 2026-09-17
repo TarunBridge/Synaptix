@@ -28,6 +28,7 @@ export interface ReviewApplicant {
   institution: string | null
   registryBody: string | null
   category: Role | null
+  registrationNumber: string | null
   submittedAt: string | null
   documentCount: number
   triageScore: number | null
@@ -110,6 +111,7 @@ export async function reviewQueue(): Promise<ReviewApplicant[]> {
       institution: (r.institution as string) ?? null,
       registryBody: (r.registry_body as string) ?? null,
       category: (r.category as Role) ?? null,
+      registrationNumber: (r.registration_number as string) ?? null,
       submittedAt: (r.submitted_at as string) ?? null,
       documentCount: Number(r.document_count ?? 0),
       triageScore: r.triage_score === null || r.triage_score === undefined
@@ -225,6 +227,49 @@ export async function bulkDecide(
   })
   if (error) return { ok: false, error: adminMessage(error.message) }
   return { ok: true, count: Number(data ?? 0) }
+}
+
+export interface CredentialDoc {
+  documentId: string
+  kind: string
+  filename: string
+  mime: string
+  sizeBytes: number
+  uploadedAt: string
+}
+
+/** Documents attached to one application. Reviewer-only. */
+export async function applicantDocuments(subject: string): Promise<CredentialDoc[]> {
+  const sb = getSupabase()
+  const { data, error } = await sb.rpc('applicant_documents_rpc', { subject })
+  if (error || !data) return []
+  return data as CredentialDoc[]
+}
+
+/**
+ * Open a credential document.
+ *
+ * Two server round-trips on purpose. The RPC checks desk membership and
+ * writes a CREDENTIAL_VIEWED audit row before handing back the path; only
+ * then is a short-lived signed URL minted. Viewing someone's ID leaves a
+ * trace naming the reviewer who did it.
+ */
+export async function openCredential(
+  documentId: string,
+): Promise<{ ok: true; url: string; filename: string } | { ok: false; error: string }> {
+  const sb = getSupabase()
+  const { data, error } = await sb.rpc('open_credential_rpc', { document: documentId })
+  if (error || !data) {
+    return { ok: false, error: adminMessage(error?.message ?? 'Could not open that document.') }
+  }
+  const d = data as { path: string; filename: string }
+  const { data: signed, error: sErr } = await sb.storage
+    .from('credentials')
+    .createSignedUrl(d.path, 120)   // two minutes is ample to view or save
+  if (sErr || !signed?.signedUrl) {
+    return { ok: false, error: 'The document could not be retrieved from storage.' }
+  }
+  return { ok: true, url: signed.signedUrl, filename: d.filename }
 }
 
 function adminMessage(msg: string): string {
