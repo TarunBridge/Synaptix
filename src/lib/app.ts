@@ -457,6 +457,30 @@ export function completeLogin() {
  * the network call is in flight, and `signingOut` blocks any concurrent
  * hydrate for the duration.
  */
+/**
+ * Does the server require a second factor before this session is fully
+ * authenticated?
+ *
+ * Asks Supabase rather than the local store. `nextLevel` is what the
+ * account's enrolled factors demand; `currentLevel` is what this session
+ * has actually satisfied. When they differ, aal2 is owed.
+ *
+ * Deciding this client-side from a boolean would be meaningless: the
+ * interesting case is an attacker who has the password and edits the app.
+ * The real enforcement is that Supabase issues an aal1 session, and every
+ * RLS policy that matters can require aal2.
+ */
+export async function mfaRequired(): Promise<boolean> {
+  if (!useRealBackend()) return !!store.get().auth?.mfa.enabled
+  try {
+    const { getSupabase } = await import('./supabase')
+    const { data } = await getSupabase().auth.mfa.getAuthenticatorAssuranceLevel()
+    return !!data && data.nextLevel === 'aal2' && data.currentLevel !== 'aal2'
+  } catch {
+    return false
+  }
+}
+
 export async function logout(): Promise<void> {
   audit('LOGOUT')
   // Persisted, not a transient boolean. The previous version set a flag and
