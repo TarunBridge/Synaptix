@@ -48,10 +48,11 @@ export function TotpSetupSheet({ onClose, onDone }: {
     onClose()
   }
 
-  const submit = async () => {
-    if (!enrollment || code.replace(/\D/g, '').length !== 6) return
+  const submit = async (value: string = code) => {
+    const digits = value.replace(/\D/g, '')
+    if (!enrollment || digits.length !== 6 || busy) return
     setBusy(true); setErr('')
-    const r = await verifyTotp(enrollment.factorId, code)
+    const r = await verifyTotp(enrollment.factorId, digits)
     setBusy(false)
     if (r.ok) {
       audit('MFA_ENABLED', 'SUCCESS', 'AUTHENTICATOR')
@@ -120,11 +121,21 @@ export function TotpSetupSheet({ onClose, onDone }: {
               className="input mono"
               inputMode="numeric"
               autoComplete="one-time-code"
-              maxLength={6}
+              maxLength={12}
               placeholder="000000"
               value={code}
-              onChange={(e) => { setErr(''); setCode(e.target.value.replace(/\D/g, '').slice(0, 6)) }}
-              onKeyDown={(e) => { if (e.key === 'Enter') submit() }}
+              // maxLength is 12, not 6, deliberately. Google Authenticator
+              // copies the code formatted as "855 636"; with maxLength={6}
+              // the browser clamped that to "855 63" BEFORE this handler
+              // ran, so stripping non-digits left five and Activate could
+              // never enable. Take the wider string, then strip.
+              onChange={(e) => {
+                setErr('')
+                const digits = e.target.value.replace(/\D/g, '').slice(0, 6)
+                setCode(digits)
+                if (digits.length === 6) void submit(digits)
+              }}
+              onKeyDown={(e) => { if (e.key === 'Enter') void submit(code) }}
               style={{ letterSpacing: 6, textAlign: 'center', fontSize: 20 }}
             />
           </div>
@@ -132,7 +143,7 @@ export function TotpSetupSheet({ onClose, onDone }: {
           {err && <div className="tiny" style={{ color: 'var(--urgent)' }}>{err}</div>}
 
           <div className="stack gap-10">
-            <Button disabled={code.length !== 6 || busy} onClick={submit}>
+            <Button disabled={code.length !== 6 || busy} onClick={() => submit(code)}>
               {busy ? 'Verifying…' : 'Activate'}
             </Button>
             <Button variant="quiet" onClick={cancel}>Cancel</Button>

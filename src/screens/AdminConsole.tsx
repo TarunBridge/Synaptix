@@ -157,7 +157,7 @@ function AdminGate({ real, onIn, onBack }: {
                 6-digit code from your authenticator app
               </label>
               <input id="admin-totp" className="input mono" inputMode="numeric" autoFocus
-                autoComplete="one-time-code" maxLength={6} placeholder="000000" value={totp}
+                autoComplete="one-time-code" maxLength={12} placeholder="000000" value={totp}
                 style={{ letterSpacing: 6, textAlign: 'center', fontSize: 20 }}
                 onChange={(e) => {
                   const v = e.target.value.replace(/\D/g, '').slice(0, 6)
