@@ -88,7 +88,6 @@ export default function SidePanel() {
             ['Verification', '/app/profile/verification'],
             ['Data domains', '/app/profile/domains'],
             ['Audit log', '/app/profile/audit'],
-            ['Review desk', '/app/admin'],
           ].map(([t, p]) => (
             <button key={p} className="chip" style={{ padding: '7px 10px', fontSize: 11 }}
               onClick={() => nav(p)}>{t}</button>

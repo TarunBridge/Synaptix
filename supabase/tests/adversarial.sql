@@ -262,13 +262,17 @@ insert into identity.admins (user_id, note)
 values ('dddddddd-0000-0000-0000-000000000002', 'test reviewer')
 on conflict (user_id) do nothing;
 
--- Put the applicant in the state a real sign-up would produce.
-select set_config('synaptix.declaring_role', 'on', true);
+-- Put the applicant in the state a real sign-up would produce. Done as
+-- service_role, which is how the verification service itself writes, rather
+-- than by forging the declare_role flag: that flag's safe envelope covers
+-- role/user_type/status only, so including `experience` in the same
+-- statement is (correctly) refused by reject_self_promotion().
+set role service_role;
 update identity.assurance
    set user_type = 'MEDICAL', role = 'NURSE', verification_status = 'PENDING',
        experience = 'MEDICAL_TRAINEE'
  where user_id = 'dddddddd-0000-0000-0000-000000000001';
-select set_config('synaptix.declaring_role', 'off', true);
+reset role;
 
 set role authenticated;
 set request.jwt.claim.sub = 'dddddddd-0000-0000-0000-000000000001';
@@ -282,6 +286,8 @@ begin
   begin
     insert into identity.admins (user_id) values ('dddddddd-0000-0000-0000-000000000001');
     perform assert(false, 'applicant must not be able to join the review desk');
+  -- insufficient_privilege covers both the RLS refusal and the stricter
+  -- table-grant refusal, depending on how the role was provisioned.
   exception when insufficient_privilege or check_violation then null;
   end;
 end $$;
