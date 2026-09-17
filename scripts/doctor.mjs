@@ -148,17 +148,6 @@ if (adb && existsSync(adb)) {
     : warn('No device connected', 'Enable USB debugging, or start an emulator')
 }
 
-// ── iOS ──────────────────────────────────────────────────────
-console.log('\n\x1b[1miOS\x1b[0m')
-if (os !== 'darwin') {
-  warn('iOS builds require macOS — Xcode does not exist for Windows or Linux',
-    'Use a Mac, a cloud Mac (MacStadium / Scaleway), or CI (Codemagic / GitHub Actions macOS runner)')
-} else {
-  sh('xcodebuild -version') ? ok('Xcode') : bad('Xcode not found', 'Install from the Mac App Store')
-  sh('pod --version') ? ok('CocoaPods') : bad('CocoaPods not found', 'sudo gem install cocoapods')
-  existsSync(join(ROOT, 'ios')) ? ok('ios/ project generated') : bad('ios/ missing', 'npx cap add ios')
-}
-
 // ── Summary ──────────────────────────────────────────────────
 console.log('')
 if (failed === 0) {

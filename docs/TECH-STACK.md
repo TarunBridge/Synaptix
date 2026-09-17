@@ -164,6 +164,37 @@ before every Android build, so the APK can never ship a stale bundle.
 
 ---
 
+## Platform scope
+
+**Android only.** The `ios/` project was removed in v2.7.2 along with
+`@capacitor/ios`, the `npm run ios` scripts and the `ios` block in
+`capacitor.config.ts`.
+
+Nothing was lost: building for iOS needs macOS and Xcode, which this project
+has no access to, so the folder was 15 files of scaffolding that could never be
+compiled or tested. Capacitor can regenerate it with `npx cap add ios` if a Mac
+ever becomes available.
+
+## Is this a web app?
+
+No. It is an installed Android application. The confusion is worth addressing
+because `capacitor.config.ts` sets `androidScheme: 'https'`.
+
+Capacitor packages the compiled React bundle **inside the APK**, at
+`android/app/src/main/assets/public/`. At launch, `MainActivity` opens a WebView
+pointed at those local files. The `https://localhost` origin is internal to the
+WebView: nothing is fetched over the network to render the interface, and the
+app runs with no connection beyond the calls Supabase needs.
+
+The scheme matters only because WebCrypto, the motion sensors and WebAuthn all
+refuse to run outside a **secure context**, and `file://` does not qualify.
+
+The practical consequence is for passkeys. WebAuthn binds a credential to a
+domain, and `localhost` is not a domain anyone owns, so no passkey can be
+registered against it. That is a property of WebAuthn, not of Capacitor - a
+fully native Kotlin app would face the same requirement, because a passkey is
+by definition a credential tied to a verifiable origin.
+
 ## Deliberately not used
 
 | Not used | Why |
