@@ -244,5 +244,108 @@ select assert((select edge_score from training.identities) <= 1000,
   'inflated session score is clamped to the 0..1000 range');
 
 reset role;
+
+\echo ''
+\echo '── review desk: the applicant must never decide their own case ──'
+
+-- Two actors: an applicant with a medical claim, and a reviewer.
+insert into auth.users (id, email) values
+  ('dddddddd-0000-0000-0000-000000000001', 'applicant@test'),
+  ('dddddddd-0000-0000-0000-000000000002', 'reviewer@test')
+on conflict (id) do nothing;
+
+insert into identity.professional (user_id, category, institution, registry_body)
+values ('dddddddd-0000-0000-0000-000000000001', 'NURSE', 'Test University', 'SANC')
+on conflict (user_id) do nothing;
+
+insert into identity.admins (user_id, note)
+values ('dddddddd-0000-0000-0000-000000000002', 'test reviewer')
+on conflict (user_id) do nothing;
+
+-- Put the applicant in the state a real sign-up would produce.
+select set_config('synaptix.declaring_role', 'on', true);
+update identity.assurance
+   set user_type = 'MEDICAL', role = 'NURSE', verification_status = 'PENDING',
+       experience = 'MEDICAL_TRAINEE'
+ where user_id = 'dddddddd-0000-0000-0000-000000000001';
+select set_config('synaptix.declaring_role', 'off', true);
+
+set role authenticated;
+set request.jwt.claim.sub = 'dddddddd-0000-0000-0000-000000000001';
+
+-- 1. The applicant is not a reviewer.
+select assert(not identity.is_admin(), 'an applicant is not on the review desk');
+
+-- 2. They cannot add themselves to the desk.
+do $$
+begin
+  begin
+    insert into identity.admins (user_id) values ('dddddddd-0000-0000-0000-000000000001');
+    perform assert(false, 'applicant must not be able to join the review desk');
+  exception when insufficient_privilege or check_violation then null;
+  end;
+end $$;
+select assert(
+  (select count(*) from identity.admins
+    where user_id = 'dddddddd-0000-0000-0000-000000000001') = 0,
+  'applicant is still not on the review desk');
+
+-- 3. They cannot approve themselves through the RPC.
+do $$
+begin
+  begin
+    perform identity.decide_review(
+      'dddddddd-0000-0000-0000-000000000001', 'PROFESSIONAL_VERIFIED', 'self');
+    perform assert(false, 'self-approval must be refused');
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+
+-- 4. They cannot write the status directly, even forging the flag.
+select set_config('synaptix.reviewing', 'on', true);
+update identity.assurance set verification_status = 'PROFESSIONAL_VERIFIED'
+ where user_id = 'dddddddd-0000-0000-0000-000000000001';
+select set_config('synaptix.reviewing', 'off', true);
+
+select assert(
+  (select verification_status from identity.assurance
+    where user_id = 'dddddddd-0000-0000-0000-000000000001') = 'PENDING',
+  'forging the reviewing flag does not verify the applicant');
+
+-- 5. A reviewer CAN decide someone else's case.
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = 'dddddddd-0000-0000-0000-000000000002';
+
+select assert(identity.is_admin(), 'the reviewer is on the review desk');
+
+select identity.decide_review(
+  'dddddddd-0000-0000-0000-000000000001', 'PROFESSIONAL_VERIFIED',
+  'Registration confirmed');
+
+select assert(
+  (select verification_status from identity.assurance
+    where user_id = 'dddddddd-0000-0000-0000-000000000001')
+    = 'PROFESSIONAL_VERIFIED',
+  'a reviewer can verify another user');
+
+select assert(
+  (select count(*) from identity.review_events
+    where user_id = 'dddddddd-0000-0000-0000-000000000001'
+      and actor = 'dddddddd-0000-0000-0000-000000000002') = 1,
+  'the decision is recorded against the deciding reviewer');
+
+-- 6. Separation of duties: a reviewer may not decide their OWN case.
+do $$
+begin
+  begin
+    perform identity.decide_review(
+      'dddddddd-0000-0000-0000-000000000002', 'PROFESSIONAL_VERIFIED', 'self');
+    perform assert(false, 'a reviewer must not decide their own application');
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+
+reset role;
 \echo ''
 \echo 'Adversarial suite passed.'

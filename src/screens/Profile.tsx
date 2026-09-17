@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Button, Card, Icon, Metric, Sheet, fmtDate, fmtDateTime, FillIn } from '../components/ui'
 import { NavBar } from '../components/shell'
 import {
-  advanceVerification, changeExperience, expireCredential, logout, useApp,
+  advanceVerification, changeExperience, logout, useApp,
 } from '../lib/app'
 import { audit, markStepUp, currentSession } from '../lib/store'
 import { maskCredential } from '../lib/crypto'
@@ -258,8 +258,6 @@ export function ExperienceSettings() {
 }
 
 // ── Professional verification dashboard (§22, §23) ───────────
-const FLOW: VerificationStatus[] = ['PENDING', 'UNDER_REVIEW', 'PROFESSIONAL_VERIFIED']
-
 export function ProfessionalVerification() {
   const s = useApp()
   const p = s.professional
@@ -290,7 +288,11 @@ export function ProfessionalVerification() {
               </div>
             </div>
             <div className="mt-16">
-              <Button onClick={() => advanceVerification('UNDER_REVIEW', 'Re-verification submitted')}>Reverify</Button>
+              {/* A request to be looked at again, not a grant. UNDER_REVIEW
+                  confers nothing; only the review desk can verify. */}
+              <Button onClick={() => advanceVerification('UNDER_REVIEW', 'Re-verification requested by applicant')}>
+                Request re-verification
+              </Button>
             </div>
           </Card>
         )}
@@ -376,19 +378,26 @@ export function ProfessionalVerification() {
           the SLA shown to users, and the appeal path for a rejected application.
         </FillIn>
 
-        {/* Prototype controls so every state is reachable */}
-        <Card className="card--flat stack gap-10">
-          <div className="eyebrow">Prototype — simulate review outcome</div>
-          <div className="row gap-8 wrap">
-            {FLOW.filter((f) => f !== status).map((f) => (
-              <Button key={f} size="sm" variant="ghost"
-                onClick={() => advanceVerification(f === 'PROFESSIONAL_VERIFIED' && isStudent ? 'INSTITUTION_VERIFIED' : f, 'simulated')}>
-                {f.replace(/_/g, ' ').toLowerCase()}
-              </Button>
-            ))}
-            <Button size="sm" variant="ghost" onClick={() => advanceVerification('INFO_REQUIRED', 'Document unreadable')}>info required</Button>
-            <Button size="sm" variant="ghost" onClick={() => advanceVerification('REJECTED', 'No matching registration found')}>rejected</Button>
-            <Button size="sm" variant="ghost" onClick={expireCredential}>expire</Button>
+        {/* The applicant cannot decide their own application.
+            These controls used to live here, which meant a trainee could
+            press "professional verified" and promote themselves — exactly
+            what §3 forbids. Decisions now happen only on the review desk
+            (/app/admin), and the database refuses any other route: see
+            identity.reject_self_promotion() and identity.decide_review()
+            in migration 0005. Removing the buttons is the cosmetic half;
+            the enforcement is server-side and holds even if the client
+            is tampered with. */}
+        <Card className="card--quiet stack gap-8">
+          <div className="row gap-10">
+            <Icon.shield width={16} height={16} style={{ color: 'var(--text-faint)', flex: 'none', marginTop: 1 }} />
+            <div>
+              <div className="small strong">Decided by the review desk</div>
+              <p className="tiny faint mt-4">
+                Your status can only be changed by a Synaptix reviewer, never by
+                you and never by this app. You will be notified when a decision
+                is recorded.
+              </p>
+            </div>
           </div>
         </Card>
       </div>
