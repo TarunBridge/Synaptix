@@ -32,6 +32,9 @@ try {
   console.error('\n  puppeteer is not installed.\n')
   console.error('    npm i -D puppeteer\n')
   console.error('  Then start the dev server on port 5199 and run this again.\n')
+  console.error('  It is intentionally NOT a saved dependency: it downloads a')
+  console.error('  ~300 MB headless Chrome, which everyone cloning the repo would')
+  console.error('  otherwise pull on npm install for a suite they may never run.\n')
   process.exit(1)
 }
 
