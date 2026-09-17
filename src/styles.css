@@ -667,7 +667,10 @@ p { margin: 0; line-height: 1.55; }
 .sheet {
   width: 100%; background: var(--ink-2); border-radius: 26px 26px 0 0;
   border-top: 1px solid var(--line);
-  padding: 4px 20px calc(26px + env(safe-area-inset-bottom));
+  /* No top padding: the sticky bar supplies its own, and 4px here left a
+     gap the bar could not cover, so scrolling content showed through above
+     it. */
+  padding: 0 20px calc(26px + env(safe-area-inset-bottom));
   animation: slideup .3s var(--ease);
   /* Cap against the scrim, and scroll internally. 88% leaves the scrim
      visible above, so it is obvious there is a page behind to dismiss to. */
@@ -680,9 +683,16 @@ p { margin: 0; line-height: 1.55; }
    Previously the only way out of a tall sheet was to scroll back up and
    find the scrim, which on the TOTP screen was not reachable at all. */
 .sheet__bar {
-  position: sticky; top: 0; z-index: 2;
+  position: sticky;
+  /* -1px, not 0. A sticky element pinned at exactly 0 can leave a sub-pixel
+     seam on fractional-density screens, which is what let content bleed
+     through above the handle. */
+  top: -1px; z-index: 2;
   background: var(--ink-2);
-  margin: 0 -20px; padding: 10px 20px 8px;
+  /* Full-bleed and rounded to match the sheet, so nothing can scroll past
+     it in the corners either. */
+  margin: 0 -20px; padding: 11px 20px 9px;
+  border-radius: 26px 26px 0 0;
   display: grid; grid-template-columns: 34px 1fr 34px; align-items: center;
 }
 .sheet__close {
