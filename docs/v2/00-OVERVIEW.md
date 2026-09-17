@@ -1,4 +1,4 @@
-# Synaptix v2.0.0 — Documentation
+# Synaptix v2.0.0 - Documentation
 
 Frozen **21 August 2026**, after the navigation replacement and UI overhaul.
 
@@ -15,7 +15,7 @@ instruments, and a full accessibility layer.
 | --- | --- | --- |
 | 00 | **This file** | What changed from v1, the file map, how to run it |
 | 01 | [Design system](01-DESIGN-SYSTEM.md) | Palette, day/night, high contrast, type, splash |
-| 02 | [Navigation](02-NAVIGATION.md) | The Surgical Tray — structure, morph, editing tabs |
+| 02 | [Navigation](02-NAVIGATION.md) | The Surgical Tray - structure, morph, editing tabs |
 | 03 | [Asset pipeline](03-ASSET-PIPELINE.md) | How the instrument photographs are processed |
 | 04 | [Screens](04-SCREENS.md) | Every screen added or restructured since v1 |
 | 05 | [Content and security](05-CONTENT-SECURITY.md) | Moderation, password change, recovery, display names |
@@ -24,7 +24,7 @@ instruments, and a full accessibility layer.
 | 08 | [Modification guide](08-MODIFICATION-GUIDE.md) | **Start here before changing anything** |
 
 v1's documentation is preserved unchanged in [`../v1/`](../v1/). The architecture
-chapters there — data domains, RBAC, the safety gate, the training engine — still
+chapters there - data domains, RBAC, the safety gate, the training engine - still
 describe v2 accurately. Nothing in the domain layer was rewritten.
 
 ---
@@ -49,7 +49,7 @@ describe v2 accurately. Nothing in the domain layer was rewritten.
 The domain layer. `types.ts`, `rbac.ts`, `safety.ts`, `training.ts`, `store.ts` are
 substantially as v1 left them. The red-flag gate, the reassurance cooldown, the
 permission matrix, the verification lifecycle and the audit trail all survived a
-complete visual rebuild untouched — which was the point of keeping logic out of
+complete visual rebuild untouched - which was the point of keeping logic out of
 the components.
 
 ---
@@ -59,26 +59,26 @@ the components.
 ```
 synaptix/
 ├─ src/
-│  ├─ lib/                          2,395 lines — logic, no JSX
+│  ├─ lib/                          2,395 lines - logic, no JSX
 │  │  ├─ app.ts             379   registration, login, verification, account actions
 │  │  ├─ training.ts        336   sensors, calibration, scoring, handle validation
 │  │  ├─ types.ts           273   domain model across five data domains
-│  │  ├─ moderation.ts      225   NEW — content screening for published text
+│  │  ├─ moderation.ts      225   NEW - content screening for published text
 │  │  ├─ platform.ts        217   native vs web: haptics, motion, service worker
 │  │  ├─ store.ts           214   persistence, audit writer, seed data
 │  │  ├─ safety.ts          209   red-flag gate, cooldown, reassurance engine
 │  │  ├─ crypto.ts          166   password hashing, OTP lifecycle
 │  │  ├─ rbac.ts            136   permission matrix, step-up, session policy
-│  │  ├─ theme.ts           128   NEW — theme and accessibility preferences
-│  │  └─ image.ts           112   NEW — avatar processing, name and DOB validation
+│  │  ├─ theme.ts           128   NEW - theme and accessibility preferences
+│  │  └─ image.ts           112   NEW - avatar processing, name and DOB validation
 │  │
-│  ├─ assets/instruments/          NEW — content-hashed instrument photographs
+│  ├─ assets/instruments/          NEW - content-hashed instrument photographs
 │  │  └─ index.ts                  generated barrel
 │  │
 │  ├─ components/
 │  │  ├─ tray/
-│  │  │  ├─ tray.css        411   NEW — the tray, bowl, slots and morph
-│  │  │  ├─ SurgicalTray    236   NEW — spring, reveal clip, choreography
+│  │  │  ├─ tray.css        411   NEW - the tray, bowl, slots and morph
+│  │  │  ├─ SurgicalTray    236   NEW - spring, reveal clip, choreography
 │  │  │  └─ icons.tsx       179   photo icons plus the drawn Profile figure
 │  │  ├─ ui.tsx            139   Card, Button, Field, Sheet, icons, helpers
 │  │  ├─ SidePanel.tsx     112   desktop architecture inspector
@@ -93,19 +93,19 @@ synaptix/
 │  │  ├─ Profile.tsx       402   profile, experience, verification, step-up
 │  │  ├─ Scores.tsx        284   Edge Score, leaderboard, display name
 │  │  ├─ Login.tsx         248   sign-in, MFA, working recovery
-│  │  ├─ Account.tsx       243   NEW — photo, details, password change
-│  │  ├─ Accessibility     225   NEW — theme, contrast, size, typeface, motion
+│  │  ├─ Account.tsx       243   NEW - photo, details, password change
+│  │  ├─ Accessibility     225   NEW - theme, contrast, size, typeface, motion
 │  │  ├─ MedicalHome       140   medical dashboard
 │  │  ├─ PatientHome       111   patient dashboard
-│  │  ├─ Reset.tsx          62   NEW — #/reset test-data tool
-│  │  └─ Splash.tsx         44   NEW — brand lock-up
+│  │  ├─ Reset.tsx          62   NEW - #/reset test-data tool
+│  │  └─ Splash.tsx         44   NEW - brand lock-up
 │  │
 │  ├─ App.tsx              186   router, shell, persona guards, splash gate
 │  └─ styles.css           933   tokens, themes, components
 │
-├─ assets-source/                  NEW — original photographs, for reprocessing
+├─ assets-source/                  NEW - original photographs, for reprocessing
 ├─ scripts/
-│  └─ process-instruments.mjs      NEW — the cutout and silverising pipeline
+│  └─ process-instruments.mjs      NEW - the cutout and silverising pipeline
 ├─ android/ · ios/                 Capacitor projects
 └─ docs/v1 · docs/v2
 ```
@@ -125,7 +125,7 @@ npm run assets:instruments   # reprocess the instrument photographs
 npm run test:moderation      # content filter regression suite
 ```
 
-Test data: **Profile → Reset prototype data**, or navigate to `#/reset`.
+Test data: **Profile -> Reset prototype data**, or navigate to `#/reset`.
 See [08-MODIFICATION-GUIDE](08-MODIFICATION-GUIDE.md) for the variants.
 
 ---

@@ -1,4 +1,4 @@
-# 03 — Security implementation
+# 03 - Security implementation
 
 Everything here genuinely executes. Nothing is a mock-up of security.
 
@@ -8,7 +8,7 @@ Everything here genuinely executes. Nothing is a mock-up of security.
 
 `src/lib/crypto.ts`
 
-**No plaintext password exists anywhere in the application** — not in state, not in `localStorage`, not in the store snapshot.
+**No plaintext password exists anywhere in the application** - not in state, not in `localStorage`, not in the store snapshot.
 
 ```ts
 PBKDF2-SHA256 · 210,000 iterations · 16-byte random salt · 256-bit derived key
@@ -27,7 +27,7 @@ Client-side hashing is a prototype artefact, not a pattern to carry forward.
 
 ### Strength scoring
 
-`scorePassword()` checks length ≥ 12, lower, upper, digit, symbol, and a common-password list; returns 0–4 plus the specific unmet requirements. Registration blocks below 3.
+`scorePassword()` checks length ≥ 12, lower, upper, digit, symbol, and a common-password list; returns 0-4 plus the specific unmet requirements. Registration blocks below 3.
 
 ---
 
@@ -60,7 +60,7 @@ export async function validateOtp(ch: OtpChallenge, input: string): Promise<OtpR
 }
 ```
 
-The UI surfaces a live expiry countdown, remaining attempts, and resend cooldown. `devCode` is displayed in a clearly-labelled prototype card — a real deployment never returns it.
+The UI surfaces a live expiry countdown, remaining attempts, and resend cooldown. `devCode` is displayed in a clearly-labelled prototype card - a real deployment never returns it.
 
 ---
 
@@ -101,7 +101,7 @@ SYNAPTIX_ADMIN: [
 ]
 ```
 
-**An administrator holds no health-data permission.** Per blueprint §16 — an admin should not have unrestricted access to patient health information merely by being an admin.
+**An administrator holds no health-data permission.** Per blueprint §16 - an admin should not have unrestricted access to patient health information merely by being an admin.
 
 Two additional gates:
 
@@ -115,7 +115,7 @@ if (status === 'SUSPENDED' || status === 'REJECTED') return perm === 'profile:re
 
 The Architecture Inspector renders live `ALLOW` / `DENY` for six watched permissions, so the matrix is observable while clicking through.
 
-**In production this table lives server-side.** The client copy exists only to pre-empt the UI — never to grant access.
+**In production this table lives server-side.** The client copy exists only to pre-empt the UI - never to grant access.
 
 ---
 
@@ -128,9 +128,9 @@ ROLE = MEDICAL
 VERIFICATION = PENDING
 ```
 
-States: `UNVERIFIED → PENDING → UNDER_REVIEW → { PROFESSIONAL_VERIFIED | INSTITUTION_VERIFIED | INFO_REQUIRED | REJECTED }`, plus `SUSPENDED` and `EXPIRED`.
+States: `UNVERIFIED -> PENDING -> UNDER_REVIEW -> { PROFESSIONAL_VERIFIED | INSTITUTION_VERIFIED | INFO_REQUIRED | REJECTED }`, plus `SUSPENDED` and `EXPIRED`.
 
-`advanceVerification()` records every transition with timestamp, actor and note, so **Profile → Professional Verification** shows a full review history. Verification sets a one-year expiry; `expireCredential()` exercises the lapse path, which restricts professional features and emits a security notification.
+`advanceVerification()` records every transition with timestamp, actor and note, so **Profile -> Professional Verification** shows a full review history. Verification sets a one-year expiry; `expireCredential()` exercises the lapse path, which restricts professional features and emits a security notification.
 
 ### Student vs professional
 
@@ -175,7 +175,7 @@ Stated in the UI: *"A stolen unlocked phone should not equal a full account take
 | Rotation | On every refresh |
 | Revocation | Server-side |
 
-Sessions carry device, platform, creation and last-active timestamps. **Profile → Logged-in devices** lists active sessions with individual and bulk revocation. Session activity is touched on every route change.
+Sessions carry device, platform, creation and last-active timestamps. **Profile -> Logged-in devices** lists active sessions with individual and bulk revocation. Session activity is touched on every route change.
 
 ---
 
@@ -193,7 +193,7 @@ New login, password change, MFA disabled, and credential updates each raise a no
 { id, userId, event, at, device, result: 'SUCCESS'|'FAILURE'|'DENIED', detail }
 ```
 
-**Append-only.** There is no delete path in the UI — deliberately, including for the account owner. The activity log filters by All / Auth / Health / Credential. Capped at 500 entries in the prototype; production ships to a WORM store or SIEM.
+**Append-only.** There is no delete path in the UI - deliberately, including for the account owner. The activity log filters by All / Auth / Health / Credential. Capped at 500 entries in the prototype; production ships to a WORM store or SIEM.
 
 Notable events: `SAFETY_GATE_TRIGGERED`, `REASSURANCE_COOLDOWN_SHOWN`, `STEP_UP_REQUIRED`, `ACCESS_DENIED`, `CREDENTIAL_VERIFIED`, `EXPERIENCE_CHANGED`.
 
@@ -210,7 +210,7 @@ Edge Score: 847
 
 `TrainingIdentity.handle` is generated from `crypto.getRandomValues` at registration and never derived from the legal name. `LeaderboardRow` has four fields and no user identifier. There is no code path from a leaderboard row to a health record.
 
-**Profile → Where your data lives** shows this to the user directly, including the `X` marking the absent join path.
+**Profile -> Where your data lives** shows this to the user directly, including the `X` marking the absent join path.
 
 ---
 
@@ -218,13 +218,13 @@ Edge Score: 847
 
 | Control | Status |
 | --- | --- |
-| `FLAG_SECURE` on Android | Implemented in `MainActivity.java` — blocks screenshots and task-switcher thumbnails |
+| `FLAG_SECURE` on Android | Implemented in `MainActivity.java` - blocks screenshots and task-switcher thumbnails |
 | HTTPS scheme in WebView | Both platforms, keeping WebCrypto and WebAuthn in a secure context |
 | WebView debugging | Disabled |
 | iOS app-bound domains | `limitsNavigationsToAppBoundDomains: true` |
 | Service worker caching | App shell only; `/api/` explicitly excluded; no health data cached |
 | `noindex` / `no-referrer` | Set in `index.html` |
-| iOS usage strings | Motion, Face ID, microphone — each explains the actual purpose |
+| iOS usage strings | Motion, Face ID, microphone - each explains the actual purpose |
 
 ---
 
@@ -232,10 +232,10 @@ Edge Score: 847
 
 Tracked in [06-OPEN-ITEMS](06-OPEN-ITEMS.md). The ones that matter most:
 
-1. `localStorage` → encrypted native storage → server-side. Health data should not persist on-device beyond a cache.
+1. `localStorage` -> encrypted native storage -> server-side. Health data should not persist on-device beyond a cache.
 2. A managed identity platform. Building auth, recovery, MFA and session management in-house is not recommended.
 3. Server-side Argon2id.
 4. Certificate pinning, jailbreak/root detection.
-5. iOS screenshot protection — no `FLAG_SECURE` equivalent exists; needs a secure-overlay technique.
+5. iOS screenshot protection - no `FLAG_SECURE` equivalent exists; needs a secure-overlay technique.
 6. Biometric step-up wired to Face ID / fingerprint.
 7. **POPIA-first compliance review.** HIPAA is a US framework whose applicability depends on the entities involved; a South African deployment needs its own analysis.

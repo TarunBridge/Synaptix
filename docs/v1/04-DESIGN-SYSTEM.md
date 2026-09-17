@@ -1,4 +1,4 @@
-# 04 — Design system
+# 04 - Design system
 
 All of it lives in `src/styles.css` (505 lines) and `src/components/ui.tsx` (139 lines). No UI library, no CSS framework, no runtime CSS-in-JS.
 
@@ -35,11 +35,11 @@ Base tokens on `:root`, then **re-bound per persona** on a `data-experience` att
 
 The attribute is set once, on `.phone`, by `PhoneShell`. Every descendant inherits. **Switching persona re-themes the entire app without a single component re-render decision.**
 
-Semantic tokens sit alongside: `--calm`, `--watch`, `--urgent`, `--good`. These carry meaning, not decoration — `--urgent` appears only where something genuinely needs urgency.
+Semantic tokens sit alongside: `--calm`, `--watch`, `--urgent`, `--good`. These carry meaning, not decoration - `--urgent` appears only where something genuinely needs urgency.
 
 ### Why two accents
 
-Teal for Patient reads as calm and clinical-adjacent without being alarming. Amber for Medical reads as performance and energy. They are far enough apart that a screenshot is instantly identifiable as one persona or the other — which was the point of the bifurcation.
+Teal for Patient reads as calm and clinical-adjacent without being alarming. Amber for Medical reads as performance and energy. They are far enough apart that a screenshot is instantly identifiable as one persona or the other - which was the point of the bifurcation.
 
 ---
 
@@ -53,7 +53,7 @@ h1 { font-size: 27px; font-weight: 640; letter-spacing: -0.024em; }
 .bignum  { font-size: 62px; font-weight: 700; letter-spacing: -0.045em; font-variant-numeric: tabular-nums; }
 ```
 
-`tabular-nums` on every metric — countdowns and scores do not jitter as digits change.
+`tabular-nums` on every metric - countdowns and scores do not jitter as digits change.
 
 Weights are deliberately non-standard (640, 620, 720 rather than 600/700). It reads as more considered.
 
@@ -73,7 +73,7 @@ Weights are deliberately non-standard (640, 620, 720 rather than 600/700). It re
 | `Bar` | Progress bar, tones accent / calm / watch / urgent |
 | `Blocks` | Segmented meter (stability display) |
 | `Metric` | Label/value row |
-| `FillIn` | **Amber "to fill in" note** — visible, on purpose |
+| `FillIn` | **Amber "to fill in" note** - visible, on purpose |
 | `Sheet` | Bottom sheet with scrim |
 | `timeAgo` `fmtDate` `fmtDateTime` `greeting` | Formatting helpers |
 
@@ -88,7 +88,7 @@ const s = (p) => ({ viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
                     strokeWidth: 1.7, strokeLinecap: 'round', strokeLinejoin: 'round', ...p })
 ```
 
-They inherit colour via `currentColor` and the active tab bumps stroke weight to 2.1 — a subtle weight shift rather than a filled/outline swap.
+They inherit colour via `currentColor` and the active tab bumps stroke weight to 2.1 - a subtle weight shift rather than a filled/outline swap.
 
 ---
 
@@ -120,7 +120,7 @@ export const MEDICAL_TABS: TabDef[] = [
 ]
 ```
 
-Data, not markup. Adding or reordering a tab is a one-line edit — no JSX changes.
+Data, not markup. Adding or reordering a tab is a one-line edit - no JSX changes.
 
 ### The bar itself
 
@@ -146,7 +146,7 @@ export function TabBar({ tabs, alertOnProfile }: { tabs: TabDef[]; alertOnProfil
 }
 ```
 
-Roughly 20 lines. It has exactly three responsibilities: render tabs, mark the active one, navigate. It holds no persona logic — the caller decides which array to pass.
+Roughly 20 lines. It has exactly three responsibilities: render tabs, mark the active one, navigate. It holds no persona logic - the caller decides which array to pass.
 
 ```css
 .tabbar {
@@ -164,7 +164,7 @@ Roughly 20 lines. It has exactly three responsibilities: render tabs, mark the a
 
 ### Where it is mounted
 
-`src/App.tsx`, inside `Shell` — one place:
+`src/App.tsx`, inside `Shell` - one place:
 
 ```tsx
 <PhoneShell experience={exp}>
@@ -196,7 +196,7 @@ On an installed PWA or native build the app is full-bleed with safe-area insets.
 
 ## Motion
 
-Every transition uses one easing curve — `cubic-bezier(0.22, 1, 0.36, 1)`, an expressive ease-out.
+Every transition uses one easing curve - `cubic-bezier(0.22, 1, 0.36, 1)`, an expressive ease-out.
 
 | Animation | Where |
 | --- | --- |
@@ -207,7 +207,7 @@ Every transition uses one easing curve — `cubic-bezier(0.22, 1, 0.36, 1)`, an 
 | `ringpulse` | Calibration target |
 | `spin` | Processing spinner |
 
-Button presses use `transform: scale(.975)` on `:active` — a physical, immediate response.
+Button presses use `transform: scale(.975)` on `:active` - a physical, immediate response.
 
 The breathing exercise sets its transition duration **from the phase length in JavaScript**, so the orb expansion literally lasts four seconds on the inhale and eight on the exhale. The animation is the instruction.
 
@@ -217,4 +217,4 @@ The breathing exercise sets its transition duration **from the phase length in J
 
 Implemented: semantic elements, `aria-pressed` on chips, `role="switch"` with `aria-checked`, `aria-label` on icon buttons, `.sr` visually-hidden class, focus-visible borders, 44 px minimum touch targets, `currentColor` throughout.
 
-**Not yet done:** no focus trap in `Sheet`, no `prefers-reduced-motion` handling, no screen-reader pass, contrast not formally audited (`--text-faint` on `--card` is likely below AA). Worth folding into the v2 revamp — see [06-OPEN-ITEMS](06-OPEN-ITEMS.md).
+**Not yet done:** no focus trap in `Sheet`, no `prefers-reduced-motion` handling, no screen-reader pass, contrast not formally audited (`--text-faint` on `--card` is likely below AA). Worth folding into the v2 revamp - see [06-OPEN-ITEMS](06-OPEN-ITEMS.md).

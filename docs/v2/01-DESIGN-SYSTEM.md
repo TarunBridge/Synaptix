@@ -1,4 +1,4 @@
-# 01 — Design system
+# 01 - Design system
 
 Everything lives in `src/styles.css` (933 lines) and `src/lib/theme.ts`. No UI
 library, no CSS framework, no runtime CSS-in-JS.
@@ -22,7 +22,7 @@ Extended with clinical hues only:
 ```
 --clinical-blue      #0284C7      --clinical-green       #15803D
 --clinical-blue-soft #38BDF8      --clinical-green-soft  #22C55E
---clinical-red       #C0392B      ← emergency and destructive only
+--clinical-red       #C0392B      <- emergency and destructive only
 ```
 
 ### Red is restricted, not removed
@@ -33,8 +33,8 @@ actions such as account deletion.
 Recolouring an emergency escalation to blue or green would be a safety
 regression. When the gate fires, that screen has to read as *different in kind*
 from everything else in the app, instantly, to a frightened person. Everywhere
-red previously appeared decoratively — the monitor state, warning chips,
-secondary alerts — is now clinical blue.
+red previously appeared decoratively - the monitor state, warning chips,
+secondary alerts - is now clinical blue.
 
 ### Persona accents
 
@@ -60,7 +60,7 @@ The hues do not change. Only the ground does.
 | Teal | `#0D9488` | `#14B8A6` |
 | Blue | `#0284C7` | `#38BDF8` |
 
-Night sits between Instagram's `#121212` and WhatsApp's `#0B141A` — a neutral
+Night sits between Instagram's `#121212` and WhatsApp's `#0B141A` - a neutral
 dark grey with a faint cool cast, so the teals stay in family rather than
 floating on pure black.
 
@@ -74,7 +74,7 @@ identity, legible on both grounds.
 
 ## Accessibility
 
-`Profile → Accessibility → Display and text`, plus a day/night toggle in the
+`Profile -> Accessibility -> Display and text`, plus a day/night toggle in the
 Profile header.
 
 | Control | Options | Effect |
@@ -97,7 +97,7 @@ current settings, so a change can be judged before leaving the screen.
 ```
 
 Scaling font-size alone grows the words and leaves buttons, padding and tap
-targets untouched — which for an elderly user solves the smaller half of the
+targets untouched - which for an elderly user solves the smaller half of the
 problem. `zoom` scales the whole layout, so 150% produces genuinely larger
 controls. Supported in Chrome, Safari and Firefox 126+, covering both Capacitor
 WebViews.
@@ -106,16 +106,16 @@ WebViews.
 
 | Choice | Stack | Why |
 | --- | --- | --- |
-| Standard | Inter → system-ui | Compact, the default |
-| **Legible** | Verdana → Tahoma → DejaVu Sans | Wide letterforms, open apertures. The most legible sans available on every platform without a download. |
-| Serif | Georgia → Iowan Old Style | Clear stems, high x-height |
+| Standard | Inter -> system-ui | Compact, the default |
+| **Legible** | Verdana -> Tahoma -> DejaVu Sans | Wide letterforms, open apertures. The most legible sans available on every platform without a download. |
+| Serif | Georgia -> Iowan Old Style | Clear stems, high x-height |
 
 All three are system fonts. Nothing loads over the network, nothing shifts on
 arrival.
 
 ### Reduce motion
 
-The in-app toggle can only *add* reduction — if the OS already asks for it,
+The in-app toggle can only *add* reduction - if the OS already asks for it,
 animation stays off regardless:
 
 ```ts
@@ -144,10 +144,10 @@ Applied in `main.tsx` **before React mounts**, so there is no flash of the wrong
 theme.
 
 No component reads any of this. They read design tokens, which rebind
-underneath — the same mechanism as persona theming, now layered:
+underneath - the same mechanism as persona theming, now layered:
 
 ```
-theme (light/dark) → contrast (normal/high) → persona (patient/medical)
+theme (light/dark) -> contrast (normal/high) -> persona (patient/medical)
 ```
 
 Each layer overrides only what it must.
@@ -160,7 +160,7 @@ Each layer overrides only what it must.
 0.115em tracking in `#0F766E`, tagline near the lower edge at 0.215em.
 
 Tracking adds trailing space after the final letter, which shifts a centred word
-visibly left. A matching `text-indent` corrects it — the wordmark is *optically*
+visibly left. A matching `text-indent` corrects it - the wordmark is *optically*
 centred, not merely mathematically.
 
 Colours here are literal rather than tokenised. A splash paints before the theme
@@ -179,7 +179,7 @@ panel show through and dragged the label below readable contrast. Every
 descendant flips to on-accent ink with `!important`, because several carry inline
 colours, and `opacity` is reset or `.faint` text stays washed out on the fill.
 
-**Selected chips never change border width.** Growing 1.5px → 2px shrank the
+**Selected chips never change border width.** Growing 1.5px -> 2px shrank the
 content box by 1px, which rewrapped the label. Only colour changes; the heavier
 edge is an inset shadow, which costs no layout.
 

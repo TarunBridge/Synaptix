@@ -1,9 +1,9 @@
-# 07 — Changelog
+# 07 - Changelog
 
-## v2.0.1 — 22 August 2026
+## v2.0.1 - 22 August 2026
 
 Three device-testing defects. All three were diagnosed by measuring real layout
-in a headless browser rather than by reading the CSS — see
+in a headless browser rather than by reading the CSS - see
 `scripts/layout/` and `npm run test:layout`.
 
 ---
@@ -19,9 +19,9 @@ one frame before setting `open`, so the reveal has a zero state to animate
 from; closing waits 420 ms before unmounting, so the tray finishes retracting
 first. Tapping faster than either delay interleaved them:
 
-- close, then reopen inside 420 ms — the stale unmount timer fired and set
+- close, then reopen inside 420 ms - the stale unmount timer fired and set
   `mounted = false` while `open` was still true;
-- open, then close inside one frame — the queued frame set `open = true` after
+- open, then close inside one frame - the queued frame set `open = true` after
   the close had already been handled.
 
 Either way the tray was unmounted while `open` was true, and the button is
@@ -41,9 +41,9 @@ wider than the handset.
 
 **Cause.** `.stage` used `grid-template-columns: 1fr`. A `1fr` track is
 `minmax(auto, 1fr)`, and that automatic minimum is the item's *min-content*
-width. One `white-space: nowrap` run — an ellipsised filename in "Submitted
+width. One `white-space: nowrap` run - an ellipsised filename in "Submitted
 documents", the same one on the upload step, a long email address on the OTP
-step — therefore set a floor of 484 px under the phone shell on a 360 px
+step - therefore set a floor of 484 px under the phone shell on a 360 px
 device. Ellipsis and `min-width: 0` do not help: they govern how the flex row
 lays out, not the intrinsic min-content size the grid track reads.
 
@@ -64,15 +64,15 @@ Six fixed 46 px OTP boxes likewise came to 333 px, which does not fit the
 280 px of usable width on a 320 dp handset.
 
 Form controls now opt into `border-box` and the OTP boxes share the row. A
-global reset was deliberately not used — it would resize the phone bezel,
+global reset was deliberately not used - it would resize the phone bezel,
 switches, avatars, timeline nodes and the tray's 9-slice border.
 
 ### Welcome screen
 
 `Get started` and `I already have an account` now sit on the bottom edge, in
 thumb reach, 14 px apart. `margin-top: auto` does the pushing, so when the
-content above is tall enough to scroll — the largest text size, or a short
-screen — the pair falls back into normal flow and the screen scrolls instead
+content above is tall enough to scroll - the largest text size, or a short
+screen - the pair falls back into normal flow and the screen scrolls instead
 of the buttons colliding with the copy.
 
 ### Also fixed
@@ -83,7 +83,7 @@ of the buttons colliding with the copy.
   the badge drops to a second line.
 - The passkey row on the password step overflowed the same way; it wraps too.
 - `.metric` rows could not wrap, so a long email pushed the Account screen out.
-- Accessibility swatch labels rendered as `DayWhite background` — both spans
+- Accessibility swatch labels rendered as `DayWhite background` - both spans
   needed `display: block`. Pre-existing, spotted while verifying the above.
 
 ### Build: capacitor-cordova-android-plugins is now committed
@@ -96,14 +96,14 @@ gitignores it, so a fresh clone or a source zip fails at configuration time:
 
 Same shape as the `app/src/main/assets/public` problem: Capacitor ignores
 scaffolding it expects to regenerate, and anyone who obtains the project any
-other way gets a broken build. It is five static files and about 2 KB — this
-project carries no Cordova plugins — so it is committed, and
+other way gets a broken build. It is five static files and about 2 KB - this
+project carries no Cordova plugins - so it is committed, and
 `npm run vendor:capacitor` recreates it if it ever goes missing.
 
 `vendor-capacitor.mjs` also had a destructive ordering bug: it deleted
 `android/capacitor-modules/` *before* checking that node_modules had the
 sources to refill it. Running it without `npm install` first therefore
-destroyed the only working copy and left the Android project unbuildable —
+destroyed the only working copy and left the Android project unbuildable -
 the exact failure the script exists to prevent. It now verifies every source
 up front and exits without touching anything if any are missing.
 
@@ -115,13 +115,13 @@ Build panel collapses task output, so a failure showed only:
     Execution failed for task ':app:syncWebAssets'
     build.gradle line: 108
 
-— the line number of the `throw`, with the actual npm error nowhere on screen.
+- the line number of the `throw`, with the actual npm error nowhere on screen.
 It now captures the stream and puts the last 30 lines into the exception.
 
 It also no longer fails when the failure does not matter. If npm dies but
 `assets/public` is already newer than every file in `src/`, `index.html`,
-`package.json` and `vite.config.ts`, the bundle is current — someone ran
-`npm run sync:web` by hand, which is the documented flow — so it warns and
+`package.json` and `vite.config.ts`, the bundle is current - someone ran
+`npm run sync:web` by hand, which is the documented flow - so it warns and
 continues. If the bundle really is behind the source it still fails hard,
 because shipping a stale UI is the bug this task exists to prevent.
 
@@ -135,7 +135,7 @@ resulting npm error does not say so.
 same source on the same machine. The difference is PATH.
 
 `resolveNpm()` locates `npm.cmd` by searching known install directories, so
-npm launches even when the Gradle daemon's PATH predates the Node install —
+npm launches even when the Gradle daemon's PATH predates the Node install -
 `npm.cmd` resolves `node.exe` relative to itself. The scripts npm then runs do
 not: `tsc.cmd`, `vite.cmd` and `cap.cmd` in `node_modules/.bin` each invoke a
 bare `node`, resolved from PATH. On a daemon started before Node existed those
@@ -150,7 +150,7 @@ the outcome no longer depends on how Android Studio happened to be launched.
 
 Every `GradleException` in `app/build.gradle` opened with `\n\n`. Gradle
 prints the message after `> `, so the leading blank lines pushed the actual
-text below the visible area of Android Studio's Build panel — the pane showed
+text below the visible area of Android Studio's Build panel - the pane showed
 `Execution failed for task ':app:syncWebAssets'`, a `>`, and nothing else.
 Diagnosing anything meant scrolling to find the sentence. Messages now lead
 with the sentence.
@@ -161,7 +161,7 @@ exactly one level above. It is now found by walking up until `package.json`
 appears, which states the real requirement instead of assuming a layout, and
 the resolved path is logged on every run. When `node_modules` is missing the
 task also logs what it looked for, the Android project dir, the resolved root
-and whether `package.json` is there — enough to tell "wrong folder" from
+and whether `package.json` is there - enough to tell "wrong folder" from
 "genuinely not installed" without another round trip.
 
 ### Build: prove the bundle landed in THIS android project
@@ -171,7 +171,7 @@ about to look. npm resolves `package.json` by walking up from the working
 directory, so if the web project actually sits above the android folder rather
 than beside it, npm builds happily and Capacitor copies into a *different*
 `android/`. Gradle then zips whatever stale assets the project already had and
-nothing reports a problem — the silent-stale-UI failure this task exists to
+nothing reports a problem - the silent-stale-UI failure this task exists to
 prevent, wearing a disguise.
 
 The task now records `assets/public/index.html`'s timestamp before the build
@@ -184,8 +184,8 @@ that identifies the version.
 
 ### Build: fail only when the bundle is actually stale
 
-The task had grown three independent failure conditions — npm not found,
-`node_modules` missing, npm exited non-zero — each of which aborted the build
+The task had grown three independent failure conditions - npm not found,
+`node_modules` missing, npm exited non-zero - each of which aborted the build
 on its own. That is the wrong test. The task exists to guarantee the APK
 contains the current UI, so the only thing worth failing over is a bundle that
 is genuinely behind the source.
@@ -194,7 +194,7 @@ The distinction is not academic: a build was blocked while a correct, current
 bundle sat in `assets/public` and Gradle refused to package it, because
 `node_modules` had gone missing. Nothing about the APK would have been wrong.
 
-All three paths now route through one question — is `assets/public` newer than
+All three paths now route through one question - is `assets/public` newer than
 everything in `src/`, `index.html`, `package.json` and `vite.config.ts`? If yes,
 warn and continue. If no, fail with the specific reason. Verified across four
 states: current bundle with no node_modules, stale bundle with no node_modules,
@@ -209,7 +209,7 @@ install it with `npm i -D puppeteer` when you want to run the suite.
 
 ---
 
-## v2.0.0 — 21 August 2026
+## v2.0.0 - 21 August 2026
 
 Light medical palette, photographic instrument-tray navigation, accessibility
 layer. Frozen after the UI overhaul.
@@ -238,7 +238,7 @@ Text scaling uses `zoom` so touch targets grow with the type.
 ### Navigation
 
 Replaced the four-tab bar with the Surgical Tray Kit supplied as Android
-source — every icon path, colour value, duration and spring constant ported
+source - every icon path, colour value, duration and spring constant ported
 exactly, then progressively rebuilt around real photographs.
 
 Structure changed to Home · Tests · Calm/Train · Profile. Labs was promoted and
@@ -276,8 +276,8 @@ Recorded because each cost real time and the class recurs.
 
 **`1fr` is `minmax(auto, 1fr)`, and `auto` means min-content.** A grid track
 declared `1fr` cannot shrink below the min-content width of what is in it. One
-`white-space: nowrap` element anywhere inside — an ellipsised filename, an email
-address — therefore pins the whole track wider than the screen, and the symptom
+`white-space: nowrap` element anywhere inside - an ellipsised filename, an email
+address - therefore pins the whole track wider than the screen, and the symptom
 appears at the top of the tree rather than at the element responsible. Use
 `minmax(0, 1fr)` for any track that must be allowed to shrink. `min-width: 0` on
 the flex item does not help: it changes how the row lays out, not the intrinsic
@@ -285,7 +285,7 @@ min-content size the track reads.
 
 **Two deferred transitions need mutual cancellation.** An open deferred by a
 frame and a close deferred by 420 ms will interleave if the user taps faster
-than either delay, and can leave contradictory state — here, unmounted while
+than either delay, and can leave contradictory state - here, unmounted while
 open, which hid both the tray and the button that would reopen it. Cancel the
 other side's pending work at each entry point, then assert the invariant in an
 effect rather than trusting the ordering.
@@ -315,7 +315,7 @@ decided. Feature blocks appended later kept winning. Selected-chip rules now sit
 at the end of the sheet with a doubled `.chip.chip` selector.
 
 **Two layout-shift bugs in one component.** A selected chip grew its border
-1.5px → 2px, shrinking the content box and rewrapping the label; and the
+1.5px -> 2px, shrinking the content box and rewrapping the label; and the
 selection tick was rendered conditionally, so selecting a card inserted 25px of
 flex item. Border width is now pinned and the tick always occupies its space.
 
@@ -324,13 +324,13 @@ far end of the scalpel swung down ~25px, so it sat below the tray regardless of
 `bottom`. Pivoting about the centre splits the travel evenly.
 
 **Clip-path clips an element's shadow too.** The tray's cast shadow was cut off
-during the reveal and appeared all at once when the clip released — a visible
+during the reveal and appeared all at once when the clip released - a visible
 flash. The shadow moved to its own unclipped layer.
 
 **Three ways to find a disc edge, two of which fail.** Alpha extent includes the
 fringe; mean ring luminance cannot separate a bright rolled rim from bright
 paper. Ring *coverage* separates them cleanly. Verification must composite on
-mid-grey — a pale fringe is invisible against a white preview.
+mid-grey - a pale fringe is invisible against a white preview.
 
 **sharp orders `extract` before `composite`** within one pipeline regardless of
 call order.
@@ -359,7 +359,7 @@ with no way back. Escape hatches belong on the unauthenticated side.
 
 ## Next
 
-1. Backend — the app has no server; everything persists to `localStorage`
+1. Backend - the app has no server; everything persists to `localStorage`
 2. Clinical governance sign-off on the safety gate
 3. A managed identity platform
 4. POPIA compliance review

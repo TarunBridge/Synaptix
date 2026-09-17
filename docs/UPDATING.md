@@ -1,10 +1,11 @@
 # Updating from a new zip
 
-The rule that matters: **never replace the whole folder.** Your `.git` folder
-lives inside it, and that is your entire history plus the `origin` remote. Wiping
-it is what cost you the remote last time.
+Note to self: **never replace the whole project folder.** The `.git` folder
+lives inside it, and that is the entire history plus the `origin` remote. I lost
+the remote once doing exactly that.
 
-Instead you copy the source files *in*, and let Git tell you what changed.
+The safe way is to copy the source files *in*, on top of the existing repo, and
+let Git report what actually changed.
 
 ---
 
@@ -13,12 +14,12 @@ Instead you copy the source files *in*, and let Git tell you what changed.
 ```powershell
 # 1. Unzip the new zip somewhere ELSE (Downloads is fine). Never into the repo.
 
-# 2. From your repo, commit or stash anything you were working on
+# 2. From the repo, commit or stash anything in progress
 cd "C:\Users\Tarun\Desktop\Synaptix\synaptix"
 git status
 
 # 3. Copy the new source in
-powershell -ExecutionPolicy Bypass -File scripts\update-from-zip.ps1 -Source "C:\Users\Tarun\Downloads\synaptix-v2.4.0\synaptix"
+powershell -ExecutionPolicy Bypass -File scripts\update-from-zip.ps1 -Source "C:\Users\Tarun\Downloads\synaptix-v2.5.0\synaptix"
 
 # 4. See exactly what arrived
 git status
@@ -43,20 +44,18 @@ npm install
 npm run sync:web
 ```
 
-Then Android Studio → Run.
+Then Android Studio -> Run.
 
 ---
 
-## Why you should not ask "which files do I move"
+## Why there is no hand-written file list
 
-You should never need a hand-written file list, and one would be dangerous —
-miss a file and you get a half-applied update that fails in a confusing way.
+A manual list of "files to move" is a trap: miss one and the result is a
+half-applied update that fails in a confusing way.
 
-`git status` and `git diff` compute the answer exactly, from the actual content.
-Trust those over any list I could write.
-
-After running the script, `git status` shows precisely what differs. That *is*
-the file list, and it is guaranteed correct.
+`git status` and `git diff` compute the answer exactly, from actual file
+content. After running the script, `git status` *is* the file list, and it is
+guaranteed correct.
 
 ---
 
@@ -64,75 +63,71 @@ the file list, and it is guaranteed correct.
 
 It copies everything **except**:
 
-| Never copied | Why |
+| Never copied | Reason |
 |---|---|
-| `.git/` | Your history and remote. The whole point. |
+| `.git/` | The history and the remote. The whole point. |
 | `node_modules/` | Reinstalled by `npm install`. |
 | `dist/`, `android/build/`, `android/app/build/`, `android/.gradle/` | Build output. Regenerated. |
-| `android/local.properties` | Your machine's SDK path. Would break on another machine. |
+| `android/local.properties` | Machine-specific SDK path. Breaks other clones. |
 | `.env`, `*.keystore`, `*.jks` | Local config and signing material. |
 
-It also **refuses to run** if you have uncommitted changes, because once the copy
-lands there is no way to tell your edits apart from the incoming ones.
+It also **refuses to run** against a dirty working tree, because once the copy
+lands there is no way to separate my own edits from the incoming ones.
 
-It never deletes. If a file was removed upstream it will still be sitting in your
-folder; `git status` will not flag it. That is rare, and safer than the
-alternative.
+It never deletes. If a file was removed upstream it stays in the folder and
+`git status` will not flag it. Rare, and safer than the alternative.
 
 ---
 
 ## Doing it by hand instead
 
-If you would rather not run a script:
-
 1. Unzip to `Downloads\synaptix-vX.Y.Z\synaptix`.
 2. Select everything **inside** that folder **except** `.git`, `node_modules`
    and `dist`.
-3. Copy → paste into `Desktop\Synaptix\synaptix` → **Replace the files in the
+3. Copy -> paste into `Desktop\Synaptix\synaptix` -> **Replace the files in the
    destination**.
 4. `git status` to see what changed.
 
-The one thing you must not do is delete or overwrite `.git`. Windows Explorer
-hides it by default, so it is easy to drag the whole folder and lose it without
-noticing.
+The one thing never to do is delete or overwrite `.git`. Windows Explorer hides
+it by default, so it is easy to drag the whole folder and lose it unnoticed.
 
 ---
 
 ## After every update, check two things
 
-**Migrations.** Compare `supabase/migrations/` against what you have already run
-in Supabase. Any new numbered file must be run — paste the **entire** file into a
-new SQL Editor query.
+**Migrations.** Compare `supabase/migrations/` against what has already been run
+in Supabase. Any new numbered file must be run - paste the **entire** file into
+a new SQL Editor query.
 
 ```powershell
 Get-ChildItem supabase\migrations\*.sql | Select-Object Name
 ```
 
-Currently: `0001`, `0002`, `0003`, `0004`.
+Currently: `0001`, `0002`, `0003`, `0004`, `0005`.
 
-**Version.** After rebuilding, Profile → bottom of the screen should show the new
-version. If it shows the old one, the bundle did not rebuild — run
-`npm run sync:web` again and do **Build → Clean Project** in Android Studio.
+**Version.** After rebuilding, Profile -> bottom of the screen should show the
+new version. If it shows the old one the bundle did not rebuild: run
+`npm run sync:web` again and do **Build -> Clean Project** in Android Studio.
 
 ---
 
-## If you get into a mess
+## Recovering from a mess
 
-Nothing is lost as long as you have committed. To throw away everything since
-your last commit:
+Nothing is lost as long as it was committed. To discard everything since the
+last commit:
 
 ```powershell
 git reset --hard HEAD
-git clean -fd          # also removes new untracked files — check first with: git clean -nd
+git clean -fd          # also removes untracked files - preview with: git clean -nd
 ```
 
 To go back to a known-good release:
 
 ```powershell
-git checkout v2.3.0
+git checkout v2.5.0
 ```
 
-To get back to where you were:
+And back to current work:
 
 ```powershell
 git checkout develop
