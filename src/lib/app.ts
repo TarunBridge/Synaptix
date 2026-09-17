@@ -5,6 +5,7 @@ import {
 } from './crypto'
 import { useRealBackend } from './auth/provider'
 import { hydrateFromSupabase } from './auth/backend'
+import { isAdmin as sbIsAdmin } from './auth/admin'
 import {
   signInWithPassword, changePassword as sbChangePassword,
   signOut as sbSignOut,
@@ -16,6 +17,35 @@ import type {
 
 export function useApp(): AppState {
   return useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
+}
+
+/**
+ * Review-desk membership, cached in module scope for the session.
+ *
+ * The UI needs a synchronous answer to decide whether to draw the Admin
+ * tab. This is a HINT ONLY — the server re-checks on every read and every
+ * decision (migration 0005). Flipping it client-side reveals an empty tab.
+ */
+let adminFlag = false
+const adminListeners = new Set<() => void>()
+
+export function isAdminCached(): boolean { return adminFlag }
+
+export function onAdminChange(fn: () => void): () => void {
+  adminListeners.add(fn)
+  return () => { adminListeners.delete(fn) }
+}
+
+export async function refreshAdminFlag(): Promise<boolean> {
+  let next = false
+  try {
+    next = useRealBackend() ? await sbIsAdmin() : false
+  } catch { next = false }
+  if (next !== adminFlag) {
+    adminFlag = next
+    adminListeners.forEach((l) => l())
+  }
+  return next
 }
 
 export function experienceOf(s: AppState): ExperienceProfile {
@@ -358,6 +388,8 @@ export function completeLogin() {
 
 export function logout() {
   audit('LOGOUT')
+  adminFlag = false
+  adminListeners.forEach((l) => l())
   if (useRealBackend()) {
     void sbSignOut()
   }
@@ -385,7 +417,26 @@ export function revokeAllOther() {
 }
 
 // ── Verification lifecycle (§3, §23) ─────────────────────────
+/**
+ * Move the LOCAL verification state.
+ *
+ * In Supabase mode the server is the only authority, so this refuses to
+ * write a verified state: it would paint an unlocked UI over a status the
+ * database never granted, and every RLS-guarded read would still fail.
+ * The applicant may only ever move themselves toward being looked at
+ * again (UNDER_REVIEW), which confers nothing. Real decisions arrive via
+ * hydrateFromSupabase() after a reviewer records them.
+ *
+ * In demo mode it stays fully simulatable so the prototype can still
+ * exercise every state offline.
+ */
 export function advanceVerification(to: VerificationStatus, note?: string) {
+  const grantsTrust = to === 'PROFESSIONAL_VERIFIED' || to === 'INSTITUTION_VERIFIED'
+  if (useRealBackend() && grantsTrust) {
+    console.warn('[synaptix] refused: verification is granted by the review desk, not the client')
+    audit('VERIFICATION_STATUS_CHANGED', 'FAILURE', `client attempted ${to}`)
+    return
+  }
   store.set((s) => {
     if (!s.identity) return s
     const from = s.identity.verificationStatus
