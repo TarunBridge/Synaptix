@@ -5,12 +5,13 @@ import { PhoneShell } from '../components/shell'
 import { OtpStep } from './Onboarding'
 import { Wordmark } from './Splash'
 import {
-  checkPassword, completeLogin, consumeSignedOutIntent, refreshAdminFlag,
-  resetPasswordAfterRecovery, useApp,
+  checkPassword, completeLogin, consumeSignedOutIntent, mfaRequired,
+  refreshAdminFlag, resetPasswordAfterRecovery, useApp,
 } from '../lib/app'
 import { scorePassword } from '../lib/crypto'
 import { audit } from '../lib/store'
 import { useRealBackend } from '../lib/auth/provider'
+import { signInTotp, signOut as sbSignOut } from '../lib/auth/supabaseAuth'
 import { hydrateFromSupabase } from '../lib/auth/backend'
 
 export default function Login() {
@@ -22,6 +23,7 @@ export default function Login() {
   const [password, setPassword] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
+  const [totp, setTotp] = useState('')
 
   // Restore any persisted Supabase session so returning users land signed-in.
   //
@@ -60,17 +62,36 @@ export default function Login() {
     )
   }
 
-  const preferred = s.auth?.mfa.preferred ?? null
   const exp = s.identity?.experience ?? 'PATIENT'
 
   const submit = async () => {
     setBusy(true); setErr('')
     const ok = await checkPassword(email, password)
+    if (!ok) { setBusy(false); setErr('That email and password do not match.'); return }
+
+    // Ask Supabase whether this session still owes a second factor, rather
+    // than trusting a local boolean. A password alone yields an aal1
+    // session; an account with a verified TOTP factor needs aal2.
+    const needs = await mfaRequired()
     setBusy(false)
-    if (!ok) { setErr('That email and password do not match.'); return }
+    if (!needs) { completeLogin(); nav('/app/home', { replace: true }); return }
     audit('MFA_CHALLENGE')
-    if (!s.auth?.mfa.enabled) { completeLogin(); nav('/app/home', { replace: true }); return }
     setStage('mfa')
+  }
+
+  const submitTotp = async (code: string) => {
+    if (code.length !== 6 || busy) return
+    setBusy(true); setErr('')
+    const r = await signInTotp(code)
+    setBusy(false)
+    if (!r.ok) {
+      audit('MFA_FAILURE', 'FAILURE', 'AUTHENTICATOR')
+      setErr(r.error); setTotp('')
+      return
+    }
+    audit('MFA_SUCCESS', 'SUCCESS', 'AUTHENTICATOR')
+    completeLogin()
+    nav('/app/home', { replace: true })
   }
 
   return (
@@ -84,14 +105,11 @@ export default function Login() {
                 <h1 style={{ color: 'var(--accent-strong)' }}>Welcome Back</h1>
                 <p className="dim small mt-8">Sign in to continue</p>
               </div>
-              {s.auth?.passkeyRegistered && (
-                <>
-                  <Button onClick={() => { audit('MFA_SUCCESS', 'SUCCESS', 'passkey'); completeLogin(); nav('/app/home', { replace: true }) }}>
-                    <Icon.key width={17} height={17} /> Sign in with passkey
-                  </Button>
-                  <div className="row gap-12"><div className="grow" style={{ height: 1, background: 'var(--line)' }} /><span className="tiny faint">or</span><div className="grow" style={{ height: 1, background: 'var(--line)' }} /></div>
-                </>
-              )}
+              {/* A "Sign in with passkey" button stood here. It called
+                  completeLogin() directly - no credential, no challenge, no
+                  server check - so it was an unauthenticated way into any
+                  account that had the local passkeyRegistered flag set.
+                  Removed with the rest of the passkey stub in v2.7.0. */}
               <Field label="Email">
                 <input className="input" type="email" autoCapitalize="off" value={email} onChange={(e) => setEmail(e.target.value)} />
               </Field>
@@ -146,38 +164,55 @@ export default function Login() {
                 <h1>Verify it&rsquo;s you</h1>
                 <p className="dim small mt-8">Your password was correct. One more step.</p>
               </div>
-              <div className="stack gap-10">
-                {(s.auth?.mfa.methods ?? []).map((m) => {
-                  const meta = {
-                    PASSKEY: { label: 'Use your passkey', icon: 'key' as const },
-                    AUTHENTICATOR: { label: 'Authenticator app', icon: 'shield' as const },
-                    EMAIL_OTP: { label: 'Email me a code', icon: 'doc' as const },
-                    SMS_OTP: { label: 'SMS me a code', icon: 'device' as const },
-                  }[m]
-                  const I = Icon[meta.icon]
-                  return (
-                    <button key={m} className="chip chip--block" style={{ padding: 15 }}
-                      onClick={() => {
-                        if (m === 'EMAIL_OTP' || m === 'SMS_OTP') setStage('otp')
-                        else { audit('MFA_SUCCESS', 'SUCCESS', m); completeLogin(); nav('/app/home', { replace: true }) }
-                      }}>
-                      <span className="listrow__icon"><I width={17} height={17} /></span>
-                      <span className="grow strong" style={{ color: 'var(--text)', fontSize: 14.5 }}>{meta.label}</span>
-                      {m === preferred && <span className="badge badge--accent">Preferred</span>}
-                    </button>
-                  )
-                })}
+              {/* This step used to be theatre: pressing "Authenticator app"
+                  called completeLogin() without asking for anything. A code
+                  is now required, and it is verified by Supabase, which
+                  raises the session to aal2. Getting it wrong does not let
+                  you in. */}
+              <div className="stack gap-8">
+                <label className="tiny faint" htmlFor="totp">6-digit code from your authenticator app</label>
+                <input id="totp" className="input mono" inputMode="numeric" autoFocus
+                  autoComplete="one-time-code" maxLength={6} placeholder="000000"
+                  value={totp}
+                  style={{ letterSpacing: 6, textAlign: 'center', fontSize: 20 }}
+                  onChange={(e) => {
+                    const v = e.target.value.replace(/\D/g, '').slice(0, 6)
+                    setErr(''); setTotp(v)
+                    if (v.length === 6) void submitTotp(v)
+                  }}
+                  onKeyDown={(e) => e.key === 'Enter' && submitTotp(totp)} />
               </div>
-              <FillIn>
-                <strong>To fill in:</strong> WebAuthn relying-party ID and origin, plus the
-                TOTP issuer name shown inside authenticator apps.
-              </FillIn>
+
+              {err && <div className="tiny center" style={{ color: 'var(--urgent)' }}>{err}</div>}
+
+              <Button disabled={totp.length !== 6 || busy} onClick={() => submitTotp(totp)}>
+                {busy ? 'Verifying...' : 'Verify'}
+              </Button>
+
+              <Button variant="quiet" onClick={async () => {
+                await sbSignOut().catch(() => {})
+                setStage('credentials'); setTotp(''); setErr('')
+              }}>
+                Use a different account
+              </Button>
+
+              <p className="tiny faint center">
+                Lost your authenticator? Recovery needs a Synaptix administrator -
+                there is no self-service bypass, because one would defeat the factor.
+              </p>
             </div>
           )}
 
           {stage === 'otp' && (
             <OtpStep channel="EMAIL" destination={s.auth?.email ?? ''} title="Enter your code"
-              onNext={() => { completeLogin(); nav('/app/home', { replace: true }) }} />
+              onNext={async () => {
+                // An emailed code is a sign-in, not a second factor. If the
+                // account has TOTP enrolled, Supabase still owes aal2, so
+                // route to the authenticator step rather than straight in.
+                if (await mfaRequired()) { setStage('mfa'); return }
+                completeLogin()
+                nav('/app/home', { replace: true })
+              }} />
           )}
         </div>
       </div>

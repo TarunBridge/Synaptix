@@ -28,10 +28,10 @@ import {
   type CredentialDoc, type DeskStats, type ReviewApplicant, type ReviewEvent,
   type ReviewOutcome,
 } from '../lib/auth/admin'
-import { signInWithPassword, signOut } from '../lib/auth/supabaseAuth'
+import { signInTotp, signInWithPassword, signOut } from '../lib/auth/supabaseAuth'
 import { useRealBackend } from '../lib/auth/provider'
 import { audit } from '../lib/store'
-import { logout } from '../lib/app'
+import { logout, mfaRequired } from '../lib/app'
 
 type Tab = 'overview' | 'queue' | 'decided'
 
@@ -79,11 +79,44 @@ function AdminGate({ real, onIn, onBack }: {
   const [password, setPassword] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
+  const [needsTotp, setNeedsTotp] = useState(false)
+  const [totp, setTotp] = useState('')
+
+  /** Second factor, then the same desk-membership check as the password path. */
+  const submitTotp = async (code: string) => {
+    if (code.length !== 6 || busy) return
+    setBusy(true); setErr('')
+    const v = await signInTotp(code)
+    if (!v.ok) {
+      setBusy(false); setErr(v.error); setTotp('')
+      audit('MFA_FAILURE', 'FAILURE', 'admin console')
+      return
+    }
+    const ok = await isAdmin()
+    setBusy(false)
+    if (!ok) {
+      await signOut()
+      setNeedsTotp(false)
+      setErr('That account is not on the review desk.')
+      return
+    }
+    audit('MFA_SUCCESS', 'SUCCESS', 'admin console')
+    onIn()
+  }
 
   const submit = async () => {
     setBusy(true); setErr('')
     const r = await signInWithPassword(email, password)
     if (!r.ok) { setBusy(false); setErr(r.error); return }
+
+    // A reviewer who has enrolled an authenticator must use it. Skipping
+    // this on the staff door would make the console the weakest way in -
+    // exactly the account worth attacking, since it can verify others.
+    if (await mfaRequired()) {
+      setBusy(false)
+      setNeedsTotp(true)
+      return
+    }
 
     // Authentication is not authorisation. Signing in proves who you are;
     // identity.admins decides whether you may review.
@@ -117,6 +150,33 @@ function AdminGate({ real, onIn, onBack }: {
           </Card>
         )}
 
+        {needsTotp ? (
+          <>
+            <div className="stack gap-8">
+              <label className="tiny faint" htmlFor="admin-totp">
+                6-digit code from your authenticator app
+              </label>
+              <input id="admin-totp" className="input mono" inputMode="numeric" autoFocus
+                autoComplete="one-time-code" maxLength={6} placeholder="000000" value={totp}
+                style={{ letterSpacing: 6, textAlign: 'center', fontSize: 20 }}
+                onChange={(e) => {
+                  const v = e.target.value.replace(/\D/g, '').slice(0, 6)
+                  setErr(''); setTotp(v)
+                  if (v.length === 6) void submitTotp(v)
+                }}
+                onKeyDown={(e) => e.key === 'Enter' && submitTotp(totp)} />
+            </div>
+            {err && <div className="tiny" style={{ color: 'var(--urgent)' }}>{err}</div>}
+            <Button disabled={totp.length !== 6 || busy} onClick={() => submitTotp(totp)}>
+              {busy ? 'Verifying...' : 'Verify'}
+            </Button>
+            <Button variant="quiet" onClick={async () => {
+              await signOut().catch(() => {})
+              setNeedsTotp(false); setTotp(''); setErr('')
+            }}>Back</Button>
+          </>
+        ) : (
+        <>
         <Field label="Work email">
           <input className="input" type="email" autoCapitalize="off" value={email}
             onChange={(e) => { setErr(''); setEmail(e.target.value) }} />
@@ -133,6 +193,8 @@ function AdminGate({ real, onIn, onBack }: {
           {busy ? 'Checking...' : 'Sign in'}
         </Button>
         <Button variant="quiet" onClick={onBack}>Back to the app</Button>
+        </>
+        )}
 
         <p className="tiny faint center">
           There is no separate admin password. Access is granted per account by
