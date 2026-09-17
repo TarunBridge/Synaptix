@@ -5,12 +5,18 @@ const config: CapacitorConfig = {
   appName: 'Synaptix',
   webDir: 'dist',
 
-  // Serve over https://localhost inside the WebView so WebCrypto, WebAuthn and
-  // the motion APIs all sit in a secure context — several of them refuse to run
-  // otherwise. Do not change this to a file:// scheme.
+  // Serve over https://localhost inside the WebView.
+  //
+  // This is NOT a website. It is an installed Android app; the scheme only
+  // controls the internal origin the WebView uses to load the bundled files
+  // from assets/public. Nothing is fetched over the network to render the UI,
+  // and the app works with no connection beyond what Supabase calls need.
+  //
+  // It matters because WebCrypto, the motion sensors and WebAuthn all refuse
+  // to run outside a "secure context", and file:// is not one. Do not change
+  // this to file://.
   server: {
     androidScheme: 'https',
-    iosScheme: 'https',
   },
 
   android: {
@@ -19,11 +25,6 @@ const config: CapacitorConfig = {
     allowMixedContent: false,
     captureInput: true,
     webContentsDebuggingEnabled: false,
-  },
-
-  ios: {
-    contentInset: 'always',
-    limitsNavigationsToAppBoundDomains: true,
   },
 
   plugins: {

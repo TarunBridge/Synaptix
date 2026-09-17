@@ -1,7 +1,7 @@
 {
   "name": "synaptix",
   "private": true,
-  "version": "2.7.1",
+  "version": "2.7.2",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,9 +10,7 @@
     "lint": "oxlint",
     "sync": "npm run build && cap sync && npm run vendor:capacitor",
     "android": "npm run sync && cap open android",
-    "ios": "npm run sync && cap open ios",
     "android:run": "npm run sync && cap run android",
-    "ios:run": "npm run sync && cap run ios",
     "android:apk": "npm run sync && node scripts/apk.mjs debug",
     "android:bundle": "npm run sync && node scripts/gradle.mjs bundleRelease",
     "setup:android": "node scripts/setup-android.mjs",
@@ -46,7 +44,6 @@
   "devDependencies": {
     "@capacitor/android": "^7.6.8",
     "@capacitor/cli": "^7.6.8",
-    "@capacitor/ios": "^7.6.8",
     "@types/node": "^24.13.3",
     "@types/react": "^19.2.17",
     "@types/react-dom": "^19.2.3",
@@ -58,5 +55,5 @@
     "typescript": "~6.0.2",
     "vite": "^8.2.0"
   },
-  "description": "SYNAPTIX — one platform, two experiences. Health understanding and surgical training."
+  "description": "SYNAPTIX \u2014 one platform, two experiences. Health understanding and surgical training."
 }
