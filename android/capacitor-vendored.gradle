@@ -7,6 +7,9 @@
 include ':capacitor-android'
 project(':capacitor-android').projectDir = new File(rootDir, 'capacitor-modules/capacitor-android')
 
+include ':aparajita-capacitor-biometric-auth'
+project(':aparajita-capacitor-biometric-auth').projectDir = new File(rootDir, 'capacitor-modules/aparajita-capacitor-biometric-auth')
+
 include ':capacitor-app'
 project(':capacitor-app').projectDir = new File(rootDir, 'capacitor-modules/capacitor-app')
 

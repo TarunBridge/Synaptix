@@ -4,7 +4,9 @@ import {
 } from 'react-router-dom'
 import { MEDICAL_TABS, PATIENT_TABS, PhoneShell } from './components/shell'
 import SurgicalTray from './components/tray/SurgicalTray'
+import { Button, Icon } from './components/ui'
 import { experienceOf, useApp } from './lib/app'
+import * as deviceLock from './lib/auth/deviceLock'
 import { touchSession } from './lib/store'
 import { professionalFeaturesUnlocked } from './lib/rbac'
 
@@ -34,6 +36,70 @@ import { applyPrefs, loadPrefs, watchSystemScheme } from './lib/theme'
 
 /** Routes that take over the whole screen (no tab bar). */
 const IMMERSIVE = ['/app/train/edge', '/app/calm/check']
+
+/**
+ * Enforces the device lock when the app returns to the foreground.
+ *
+ * Without this the Security toggle would be decorative. The gate is drawn
+ * over the whole shell, so nothing behind it is readable until the OS
+ * confirms the holder - which is the entire point on a shared or stolen
+ * handset.
+ */
+function DeviceLockGate({ children }: { children: React.ReactNode }) {
+  const [locked, setLocked] = useState(false)
+  const [checking, setChecking] = useState(false)
+
+  useEffect(() => {
+    if (!deviceLock.isEnabled()) return
+    let cancelled = false
+
+    const challenge = async () => {
+      if (cancelled) return
+      setLocked(true)
+      setChecking(true)
+      const ok = await deviceLock.verify('Unlock Synaptix')
+      if (cancelled) return
+      setChecking(false)
+      if (ok) setLocked(false)
+    }
+
+    // Lock on the way OUT, so the task-switcher thumbnail and the next
+    // foreground both land on the gate rather than on health data.
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden' && deviceLock.isEnabled()) setLocked(true)
+      else if (document.visibilityState === 'visible' && locked) void challenge()
+    }
+
+    document.addEventListener('visibilitychange', onVisibility)
+    void challenge()
+    return () => { cancelled = true; document.removeEventListener('visibilitychange', onVisibility) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  if (!locked) return <>{children}</>
+
+  return (
+    <div className="stage">
+      <PhoneShell experience="PATIENT">
+        <div className="viewport">
+          <div className="screen stack gap-20 center" style={{ paddingTop: 170 }}>
+            <Icon.lock width={34} height={34} style={{ color: 'var(--accent)', margin: '0 auto' }} />
+            <h2>Synaptix is locked</h2>
+            <p className="small dim">Unlock with your fingerprint, face or device PIN.</p>
+            <Button disabled={checking} onClick={async () => {
+              setChecking(true)
+              const ok = await deviceLock.verify('Unlock Synaptix')
+              setChecking(false)
+              if (ok) setLocked(false)
+            }}>
+              {checking ? 'Waiting...' : 'Unlock'}
+            </Button>
+          </div>
+        </div>
+      </PhoneShell>
+    </div>
+  )
+}
 
 function Shell() {
   const s = useApp()
@@ -130,7 +196,7 @@ export default function App() {
             every read is RLS-scoped to identity.admins membership. */}
         <Route path="/admin" element={<AdminConsole />} />
 
-        <Route element={<Shell />}>
+        <Route element={<DeviceLockGate><Shell /></DeviceLockGate>}>
           <Route path="/app" element={<Navigate to="/app/home" replace />} />
           <Route path="/app/home" element={<Home />} />
 
