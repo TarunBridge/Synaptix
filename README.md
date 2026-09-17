@@ -1,11 +1,12 @@
 # Synaptix
 
-**Version 2.3.0** — real Supabase authentication, authenticator-app MFA, and a
-role model enforced by the database rather than the client.
+**Version 2.5.0** - real Supabase authentication, authenticator-app MFA, a role
+model enforced by the database rather than the client, and a dedicated review
+desk for professional verification.
 
 A working mobile app built to the blueprint: **one platform, two experiences.**
 
-Shared authentication, data infrastructure and compliance controls — with navigation,
+Shared authentication, data infrastructure and compliance controls - with navigation,
 terminology, visual hierarchy and default actions that adapt to the user's declared
 persona.
 
@@ -32,6 +33,8 @@ Row Level Security) · Resend SMTP. Full detail in
 | --- | --- |
 | **[docs/TECH-STACK.md](docs/TECH-STACK.md)** | Every technology used, and what was deliberately avoided |
 | **[docs/GIT-WORKFLOW.md](docs/GIT-WORKFLOW.md)** | Branching model, commit style, release procedure |
+| **[docs/REVIEW-DESK.md](docs/REVIEW-DESK.md)** | Admin verification desk, and why applicants cannot self-approve |
+| [docs/UPDATING.md](docs/UPDATING.md) | Applying a new build without destroying `.git` |
 | **[docs/v3](docs/v3/)** | Auth plan, adversarial testing, AI plan |
 | [docs/v2](docs/v2/) | Design system, navigation, asset pipeline, screens, content and security |
 | [docs/v1](docs/v1/) | The dark prototype. Architecture, data domains, RBAC, safety gate and training engine still describe the current build accurately. |
@@ -53,11 +56,12 @@ Schema lives in `supabase/migrations/`, applied in order:
 | `0002_seed_assurance.sql` | Neutralised. Its trigger cast text into enum columns and aborted every signup with `42804`, surfacing as a bare 500 *"Database error saving new user"*. Kept as a no-op so the sequence stays contiguous. |
 | `0003_defensive_provision.sql` | Fail-safe user provisioning with explicit enum casts and guarded steps |
 | `0004_role_on_signup.sql` | Self-declared role, capped at `PENDING`; professional-record insert policy |
+| `0005_admin_review.sql` | Review desk: `identity.admins` allow-list, audited `decide_review()`, and removal of self-approval |
 
 **Self-asserted vs system-concluded** is the organising principle.
 `identity.profiles` is the user's to edit. `identity.assurance` carries role and
 verification status, so the client has a SELECT policy and **no write policy at
-all** — its only writers are the signup trigger, the verification service, and
+all** - its only writers are the signup trigger, the verification service, and
 one narrow capped RPC. A self-selected medical role can reach `PENDING` and
 nothing further; promotion is the exclusive preserve of the verification
 service, with `identity.reject_self_promotion()` as the backstop.
@@ -71,24 +75,24 @@ Not mocked. Real state machines, real persistence, real enforcement.
 | Area | Implementation |
 | --- | --- |
 | Persona bifurcation | Tab bar, theme tokens, density and copy all re-bind off `identity.experience`. Route guards prevent cross-persona access. |
-| Password storage | Server-side in Supabase (bcrypt). The prototype's client-side PBKDF2-SHA256 path remains in `lib/crypto.ts` for demo mode only — production must never hash client-side. |
+| Password storage | Server-side in Supabase (bcrypt). The prototype's client-side PBKDF2-SHA256 path remains in `lib/crypto.ts` for demo mode only - production must never hash client-side. |
 | OTP | Real email OTP issued and verified by Supabase GoTrue, delivered via Resend SMTP. The prototype's local OTP engine (hashed at rest, 5-min TTL, single-use, attempt and resend limits) still backs demo mode. |
-| MFA | **Authenticator app is real** — Supabase TOTP factors, enrolled by QR, verified before activation, unenrolled server-side on removal. Passkey / SMS rows remain prototype state pending Capacitor 8 and a registered domain. |
-| Verification lifecycle | `PENDING → UNDER_REVIEW → VERIFIED / INFO_REQUIRED / REJECTED / EXPIRED`, with a review-note history. Every state reachable from Profile → Professional Verification. |
+| MFA | **Authenticator app is real** - Supabase TOTP factors, enrolled by QR, verified before activation, unenrolled server-side on removal. Passkey / SMS rows remain prototype state pending Capacitor 8 and a registered domain. |
+| Verification lifecycle | `PENDING -> UNDER_REVIEW -> VERIFIED / INFO_REQUIRED / REJECTED / EXPIRED`, with a review-note history. Every state reachable from Profile -> Professional Verification. |
 | RBAC | Policy matrix in `lib/rbac.ts` for the UI, and Row Level Security in PostgreSQL as the real boundary. Admins explicitly hold **no** health-data permission. |
 | Step-up auth | 10 sensitive operations gated behind re-authentication with a 5-minute validity window. |
-| Safety gate | Runs **before** the reassurance engine. When triggered, the reassurance path is unreachable — not hidden, unreachable. |
+| Safety gate | Runs **before** the reassurance engine. When triggered, the reassurance path is unreachable - not hidden, unreachable. |
 | Reassurance cooldown | Overlapping symptom within 6 hours diverts to a "what changed / what didn't" screen instead of re-analysing. |
 | Sensor pipeline | DeviceMotion + DeviceOrientation with a pointer fallback; real baseline calibration with a quality threshold and a failure path that does not blame the user. |
 | Scoring | Stability, accuracy, control, consistency and precision derived from actual captured samples. Tremor frequency via zero-crossing estimate. Edge delta is fully attributable. |
-| Data domains | Health vault and training identity are separate structures with no join path. Leaderboards carry a pseudonymous handle and a score — nothing else. |
+| Data domains | Health vault and training identity are separate structures with no join path. Leaderboards carry a pseudonymous handle and a score - nothing else. |
 | Audit trail | Append-only, 40+ event types, no delete path in the UI. `audit.events` exists server-side with RLS. |
 
 ### Flows you can walk end to end
 
-- **Onboarding** — three intents (Personal health / Medical training / Healthcare professional), each with its own step sequence. Patient: 7 steps. Student: 11. Professional: 14, including identity verification and registry submission.
-- **Hypochondria Neutralizer** — entry → structured input → red-flag questions → safety gate → cooldown check → calm processing → reassurance → bands → close-the-loop. Trigger the emergency branch by ticking any red-flag qualifier.
-- **Surgeon's Edge** — landing → exercise select → sensor prep → calibration → tissue brief → live training with layered haptics and POP feedback → personal result → Edge Score breakdown → leaderboard, in that order.
+- **Onboarding** - three intents (Personal health / Medical training / Healthcare professional), each with its own step sequence. Patient: 7 steps. Student: 11. Professional: 14, including identity verification and registry submission.
+- **Hypochondria Neutralizer** - entry -> structured input -> red-flag questions -> safety gate -> cooldown check -> calm processing -> reassurance -> bands -> close-the-loop. Trigger the emergency branch by ticking any red-flag qualifier.
+- **Surgeon's Edge** - landing -> exercise select -> sensor prep -> calibration -> tissue brief -> live training with layered haptics and POP feedback -> personal result -> Edge Score breakdown -> leaderboard, in that order.
 
 ### Deliberate UX decisions carried over from the blueprint
 
@@ -107,7 +111,7 @@ Not mocked. Real state machines, real persistence, real enforcement.
 Every one of these appears **in the app itself** as an amber note on the exact screen it
 affects, so nothing gets lost between this document and the build.
 
-### Clinical governance — blocking
+### Clinical governance - blocking
 1. Authorship and sign-off of the red-flag rule set (`lib/safety.ts`). Current rules are illustrative scaffolding.
 2. Sign-off on the "when to seek help" reference list and the interpretive lab wording.
 3. Whether any probability band is clinically validated for this population. If not, ship language-only and delete the bars.
@@ -116,16 +120,16 @@ affects, so nothing gets lost between this document and the build.
 
 ### Identity and verification
 6. Identity-verification vendor and the biometric-data processing agreement under POPIA.
-7. Whether a lawful, contracted verification route into the HPCSA / SANC registers exists — or whether a human review desk staffs this at launch. **Legal sign-off required before any registry integration.**
+7. Whether a lawful, contracted verification route into the HPCSA / SANC registers exists - or whether a human review desk staffs this at launch. **Legal sign-off required before any registry integration.**
 8. The confirmed professional-category list and the board each maps to.
 9. Authoritative institution list, and which universities will confirm enrolment directly.
 10. OCR/extraction vendor for comparing document fields against submitted details.
 11. Verification SLA to display, who staffs the queue, and the appeal path for rejections.
 
 ### Security and platform
-12. ~~Managed identity platform.~~ **Resolved — Supabase (GoTrue).** `lib/crypto.ts` and `lib/app.ts` are now adapters, with demo mode retained behind `VITE_AUTH_MODE`.
-13. ~~Server-side Argon2id parameters.~~ **Resolved** — hashing is Supabase's, server-side.
-14. Transactional email — **Resend** over SMTP, currently on the shared `onboarding@resend.dev` sender, which only delivers to the account owner and is spam-filed. A verified domain is still needed. SMS provider still open.
+12. ~~Managed identity platform.~~ **Resolved - Supabase (GoTrue).** `lib/crypto.ts` and `lib/app.ts` are now adapters, with demo mode retained behind `VITE_AUTH_MODE`.
+13. ~~Server-side Argon2id parameters.~~ **Resolved** - hashing is Supabase's, server-side.
+14. Transactional email - **Resend** over SMTP, currently on the shared `onboarding@resend.dev` sender, which only delivers to the account owner and is spam-filed. A verified domain is still needed. SMS provider still open.
 15. WebAuthn relying-party ID and origin; TOTP issuer name.
 16. Credential storage bucket, KMS key, and the retention period agreed with legal.
 17. Audit-log shipping target (WORM store or SIEM), retention period, and which events page on-call.
@@ -138,12 +142,12 @@ affects, so nothing gets lost between this document and the build.
 22. Data-subject request workflow, statutory response deadline, and what "delete" means under a legal hold.
 
 ### Product and content
-23. Real lab ingestion — HL7/FHIR feed or lab partner API — plus reference ranges by assay, age band and sex.
+23. Real lab ingestion - HL7/FHIR feed or lab partner API - plus reference ranges by assay, age band and sex.
 24. The exercise catalogue, difficulty curves, and curriculum mapping.
 25. The final Edge Score formula, its normalisation across device classes, and validation that it correlates with anything meaningful.
 26. Whether Edge Score is ever shared with an institution, and whether instructors see individual trainee scores.
 27. Cohort definitions, ranking reset cadence, display-name moderation rules.
-28. Who authors monitoring recommendations — the app, the user, or their clinician.
+28. Who authors monitoring recommendations - the app, the user, or their clinician.
 29. Native sensor sampling rates and a calibration profile per supported device class.
 30. Emergency numbers and care pathways per launch market; nearest-facility data source; whether Synaptix stores an emergency contact.
 31. Logo asset and product name lock-up.
@@ -155,7 +159,7 @@ affects, so nothing gets lost between this document and the build.
 ```
 src/
   lib/
-    types.ts       Domain model — auth, identity, health vault, training, audit
+    types.ts       Domain model - auth, identity, health vault, training, audit
     crypto.ts      Password hashing, OTP lifecycle, credential masking
     rbac.ts        Permission matrix, step-up policy, session policy
     safety.ts      Red-flag gate, cooldown evaluation, reassurance engine
@@ -168,9 +172,9 @@ src/
 ```
 
 Auth and identity persist in Supabase. The health vault and training content are
-still seeded illustrative data held in `localStorage` — the schema and RLS for
+still seeded illustrative data held in `localStorage` - the schema and RLS for
 them exist in `0001`, but nothing writes to those tables yet. Reset from the
-inspector or Profile → Reset prototype data, which also signs out of Supabase.
+inspector or Profile -> Reset prototype data, which also signs out of Supabase.
 
 ---
 
@@ -186,5 +190,5 @@ close-the-loop screen are built here; protect them.
 suggests.** Both currently land on Train / Scores. A verified doctor with
 `health:read:authorised_patients` eventually needs a patient-facing surface that has no
 home in the current IA. Worth deciding now whether that is a third experience profile or
-a section inside the medical one — retrofitting it later is where the "two disconnected
+a section inside the medical one - retrofitting it later is where the "two disconnected
 products" risk actually returns.
