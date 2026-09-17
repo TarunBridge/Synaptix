@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import type { ReactNode, SVGProps } from 'react'
 
 const s = (p: SVGProps<SVGSVGElement>) => ({
@@ -99,10 +100,28 @@ export function FillIn({ children }: { children: ReactNode }) {
 }
 
 export function Sheet({ children, onClose, title }: { children: ReactNode; onClose: () => void; title?: string }) {
+  // Escape closes, as on any modal. Restores the reflex that the grab handle
+  // only implies.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
   return (
-    <div className="scrim" onClick={onClose}>
-      <div className="sheet" onClick={(e) => e.stopPropagation()}>
-        <div className="sheet__grab" />
+    <div className="scrim" onClick={onClose} role="presentation">
+      <div className="sheet" onClick={(e) => e.stopPropagation()}
+        role="dialog" aria-modal="true" aria-label={title}>
+        {/* Sticky, so a long sheet can always be dismissed. The grab handle
+            alone was not a control: on the authenticator screen the content
+            was taller than the sheet, so scrolling back to the scrim was the
+            only way out and on some screens not possible at all. */}
+        <div className="sheet__bar">
+          <div className="sheet__grab" />
+          <button className="sheet__close" onClick={onClose} aria-label="Close">
+            <Icon.close width={16} height={16} />
+          </button>
+        </div>
         {title && <h2 style={{ marginBottom: 14 }}>{title}</h2>}
         {children}
       </div>
