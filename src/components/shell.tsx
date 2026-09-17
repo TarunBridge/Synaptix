@@ -60,11 +60,6 @@ export const PATIENT_TABS: TabDef[] = [
   { key: 'profile', label: 'Profile', path: '/app/profile', icon: 'profile', trayIcon: 'person' },
 ]
 
-/** Appended for review-desk members only. See ADMIN_TAB usage in App.tsx. */
-export const ADMIN_TAB: TabDef = {
-  key: 'admin', label: 'Review', path: '/app/admin', icon: 'shield', trayIcon: 'clipboard',
-}
-
 export const MEDICAL_TABS: TabDef[] = [
   { key: 'home',    label: 'Home',    path: '/app/home',    icon: 'home',    trayIcon: 'clipboard' },
   { key: 'tests',   label: 'Tests',   path: '/app/tests',   icon: 'lab',     trayIcon: 'testtube' },

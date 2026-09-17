@@ -404,7 +404,11 @@ export function completeLogin() {
  */
 export async function logout(): Promise<void> {
   audit('LOGOUT')
-  signingOut = true
+  // Persisted, not a transient boolean. The previous version set a flag and
+  // cleared it in a finally{} that ran BEFORE the Login screen mounted, so
+  // the guard was already false by the time it was checked and the restore
+  // effect signed the user straight back in.
+  try { sessionStorage.setItem(SIGNED_OUT_KEY, '1') } catch { /* private mode */ }
   adminFlag = false
   adminListeners.forEach((l) => l())
 
@@ -418,14 +422,27 @@ export async function logout(): Promise<void> {
     if (useRealBackend()) await sbSignOut()
   } catch {
     /* offline: the local session is already gone, which is what matters */
-  } finally {
-    signingOut = false
   }
 }
 
-/** True while a sign-out is in flight. Guards the session-restore effect. */
-let signingOut = false
-export function isSigningOut(): boolean { return signingOut }
+const SIGNED_OUT_KEY = 'synaptix.signedOut'
+
+/**
+ * True when the user reached the login screen by signing out, rather than by
+ * launching the app. Consumed once: the next deliberate launch may restore a
+ * session normally.
+ */
+export function consumeSignedOutIntent(): boolean {
+  try {
+    const v = sessionStorage.getItem(SIGNED_OUT_KEY) === '1'
+    if (v) sessionStorage.removeItem(SIGNED_OUT_KEY)
+    return v
+  } catch { return false }
+}
+
+export function isSigningOut(): boolean {
+  try { return sessionStorage.getItem(SIGNED_OUT_KEY) === '1' } catch { return false }
+}
 
 export function revokeSession(sessionId: string) {
   store.set((s) => ({

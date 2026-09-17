@@ -9,7 +9,10 @@ import { audit, markStepUp, currentSession } from '../lib/store'
 import { maskCredential } from '../lib/crypto'
 import { APP_VERSION } from '../lib/version'
 import { QuickThemeToggle } from './Accessibility'
-import { SENSITIVE_OPERATIONS, stepUpValid, type SensitiveOperation } from '../lib/rbac'
+import {
+  SENSITIVE_OPERATIONS, professionalFeaturesUnlocked, stepUpValid,
+  type SensitiveOperation,
+} from '../lib/rbac'
 import type { VerificationStatus } from '../lib/types'
 
 // ── Step-up gate (§17) ───────────────────────────────────────
@@ -56,6 +59,7 @@ export default function Profile() {
   const unread = s.notifications.filter((n) => !n.acknowledged).length
   const isMedical = s.identity?.experience === 'MEDICAL_TRAINEE'
   const status = s.identity?.verificationStatus
+  const needsAttention = isMedical && !professionalFeaturesUnlocked(status)
 
   return (
     <div className="screen stack gap-14">
@@ -96,7 +100,13 @@ export default function Profile() {
         <Card onClick={() => nav('/app/profile/verification')}>
           <div className="row between">
             <div className="row gap-12">
-              <span className="listrow__icon"><Icon.shield width={17} height={17} /></span>
+              {/* The tab-bar dot is driven by this row. Mark it here too, so
+                  opening Profile immediately shows WHAT needs attention
+                  rather than leaving the user hunting through the sections. */}
+              <span className="listrow__icon" style={{ position: 'relative' }}>
+                <Icon.shield width={17} height={17} />
+                {needsAttention && <span className="tab__dot" style={{ top: -2, right: -2 }} />}
+              </span>
               <div>
                 <div className="strong small">Professional verification</div>
                 <div className="tiny mt-4"><StatusPill status={status} /></div>
@@ -104,6 +114,17 @@ export default function Profile() {
             </div>
             <Icon.chev width={16} height={16} style={{ color: 'var(--text-faint)' }} />
           </div>
+          {needsAttention && (
+            <p className="tiny faint mt-12">
+              {status === 'INFO_REQUIRED'
+                ? 'The review desk has asked for more information.'
+                : status === 'REJECTED'
+                ? 'This application was not successful. Open for the reviewer note.'
+                : status === 'EXPIRED'
+                ? 'Verification has expired and needs renewing.'
+                : 'Waiting on the review desk. Nothing further is needed from you.'}
+            </p>
+          )}
         </Card>
       )}
 
@@ -382,7 +403,7 @@ export function ProfessionalVerification() {
             These controls used to live here, which meant a trainee could
             press "professional verified" and promote themselves — exactly
             what §3 forbids. Decisions now happen only on the review desk
-            (/app/admin), and the database refuses any other route: see
+            (the /admin console), and the database refuses any other route: see
             identity.reject_self_promotion() and identity.decide_review()
             in migration 0005. Removing the buttons is the cosmetic half;
             the enforcement is server-side and holds even if the client
