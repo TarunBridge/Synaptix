@@ -358,7 +358,9 @@ export function completeLogin() {
   // In Supabase mode the session is already established and hydrated by
   // checkPassword / OTP; nothing local to do. In demo mode, keep the old UI.
   if (useRealBackend()) {
-    void hydrateFromSupabase()
+    // Re-check review-desk membership on every sign-in, so the Review tab
+    // appears immediately rather than only after a reload.
+    void hydrateFromSupabase().then(() => refreshAdminFlag())
     audit('LOGIN_SUCCESS')
     return
   }
@@ -386,19 +388,44 @@ export function completeLogin() {
   })
 }
 
-export function logout() {
+/**
+ * Sign out.
+ *
+ * MUST be awaited before navigating to /login. This used to fire
+ * `void sbSignOut()` and return immediately, so the Login screen's
+ * restore-session effect ran while the Supabase session was still alive,
+ * found it, and signed the user straight back in - as a PATIENT, because
+ * the local store had already been cleared of their role. That is the
+ * "logs me back in after 5 seconds" bug.
+ *
+ * Local state is cleared FIRST so the UI cannot show stale identity while
+ * the network call is in flight, and `signingOut` blocks any concurrent
+ * hydrate for the duration.
+ */
+export async function logout(): Promise<void> {
   audit('LOGOUT')
+  signingOut = true
   adminFlag = false
   adminListeners.forEach((l) => l())
-  if (useRealBackend()) {
-    void sbSignOut()
-  }
+
   store.set((s) => ({
     ...s,
     authenticated: false,
     sessions: s.sessions.map((x) => (x.current ? { ...x, current: false, revoked: true } : x)),
   }))
+
+  try {
+    if (useRealBackend()) await sbSignOut()
+  } catch {
+    /* offline: the local session is already gone, which is what matters */
+  } finally {
+    signingOut = false
+  }
 }
+
+/** True while a sign-out is in flight. Guards the session-restore effect. */
+let signingOut = false
+export function isSigningOut(): boolean { return signingOut }
 
 export function revokeSession(sessionId: string) {
   store.set((s) => ({

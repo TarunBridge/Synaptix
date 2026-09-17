@@ -645,11 +645,20 @@ p { margin: 0; line-height: 1.55; }
 .scrim {
   position: absolute; inset: 0; background: color-mix(in srgb, var(--slate-900) 62%, transparent); backdrop-filter: blur(5px);
   z-index: 100; display: flex; align-items: flex-end; animation: fade .2s;
+  /* The scrim is the scroll boundary. Without this a tall sheet pushed its
+     overflow onto the page behind it, so the screen kept scrolling and left
+     a blank band below the sheet once the content ran out. */
+  overflow: hidden;
 }
 .sheet {
   width: 100%; background: var(--ink-2); border-radius: 26px 26px 0 0;
   border-top: 1px solid var(--line); padding: 10px 20px calc(26px + env(safe-area-inset-bottom));
-  animation: slideup .3s var(--ease); max-height: 86%; overflow-y: auto;
+  animation: slideup .3s var(--ease);
+  /* Cap against the scrim, not the document, and scroll internally. */
+  max-height: 100%; overflow-y: auto;
+  /* Keep a rubber-band scroll inside the sheet from chaining to the page. */
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 @keyframes slideup { from { transform: translateY(100%); } }
 .sheet__grab { width: 38px; height: 4px; border-radius: 2px; background: var(--fill-3); margin: 0 auto 16px; }

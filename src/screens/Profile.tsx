@@ -157,7 +157,7 @@ export default function Profile() {
         })}
       </Card>
 
-      <Button variant="ghost" onClick={() => { logout(); nav('/login', { replace: true }) }}>
+      <Button variant="ghost" onClick={async () => { await logout(); nav('/login', { replace: true }) }}>
         <Icon.logout width={17} height={17} /> Sign out
       </Button>
 
