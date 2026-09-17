@@ -247,6 +247,13 @@ body {
 
 .phone {
   position: relative;
+  /* Establishes a containing block for position: fixed descendants.
+     .scrim is fixed so it cannot be dragged around by .viewport's scroll
+     offset; without this it would resolve against the browser window and,
+     on a desktop preview, spill outside the handset frame. `transform`
+     is the portable way to do it - `contain: layout` is not honoured for
+     fixed positioning in every engine. */
+  transform: translateZ(0);
   width: var(--shell-w);
   /* Belt and braces alongside minmax(0, 1fr): the shell is never allowed to
      be widened by its own contents. */
@@ -643,25 +650,50 @@ p { margin: 0; line-height: 1.55; }
 
 /* ── Sheet / modal ───────────────────────────────────────── */
 .scrim {
-  position: absolute; inset: 0; background: color-mix(in srgb, var(--slate-900) 62%, transparent); backdrop-filter: blur(5px);
+  /* FIXED, not absolute.
+     .scrim used to be absolutely positioned, which resolved against
+     .viewport - the element that SCROLLS. So on a long screen the scrim was
+     laid out relative to the scrolled content rather than the phone: it
+     began part-way down, its height followed the content, and the sheet
+     appeared half-open with dead grey space above it that only a swipe
+     could reveal. Fixing it to the phone frame makes the overlay always
+     exactly one screen tall, wherever the page happens to be scrolled. */
+  position: fixed; inset: 0;
+  background: color-mix(in srgb, var(--slate-900) 62%, transparent);
+  backdrop-filter: blur(5px);
   z-index: 100; display: flex; align-items: flex-end; animation: fade .2s;
-  /* The scrim is the scroll boundary. Without this a tall sheet pushed its
-     overflow onto the page behind it, so the screen kept scrolling and left
-     a blank band below the sheet once the content ran out. */
   overflow: hidden;
 }
 .sheet {
   width: 100%; background: var(--ink-2); border-radius: 26px 26px 0 0;
-  border-top: 1px solid var(--line); padding: 10px 20px calc(26px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  padding: 4px 20px calc(26px + env(safe-area-inset-bottom));
   animation: slideup .3s var(--ease);
-  /* Cap against the scrim, not the document, and scroll internally. */
-  max-height: 100%; overflow-y: auto;
-  /* Keep a rubber-band scroll inside the sheet from chaining to the page. */
+  /* Cap against the scrim, and scroll internally. 88% leaves the scrim
+     visible above, so it is obvious there is a page behind to dismiss to. */
+  max-height: 88%; overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
 }
+
+/* Grab handle + close, pinned so they survive scrolling a long sheet.
+   Previously the only way out of a tall sheet was to scroll back up and
+   find the scrim, which on the TOTP screen was not reachable at all. */
+.sheet__bar {
+  position: sticky; top: 0; z-index: 2;
+  background: var(--ink-2);
+  margin: 0 -20px; padding: 10px 20px 8px;
+  display: grid; grid-template-columns: 34px 1fr 34px; align-items: center;
+}
+.sheet__close {
+  grid-column: 3; justify-self: end;
+  width: 34px; height: 34px; border-radius: 50%;
+  border: 1px solid var(--line); background: var(--fill-1);
+  color: var(--text); display: grid; place-items: center; cursor: pointer;
+}
+.sheet__close:active { background: var(--fill-2); }
 @keyframes slideup { from { transform: translateY(100%); } }
-.sheet__grab { width: 38px; height: 4px; border-radius: 2px; background: var(--fill-3); margin: 0 auto 16px; }
+.sheet__grab { grid-column: 2; width: 38px; height: 4px; border-radius: 2px; background: var(--fill-3); margin: 0 auto; }
 
 .toast {
   position: absolute; left: 16px; right: 16px; bottom: 96px; z-index: 90;
@@ -1039,6 +1071,8 @@ html[data-contrast='high'] .chip.chip[aria-pressed='true'] {
    desk tool, not the patient/trainee product, and the visual difference
    is the point. Same width so it still demos on a handset. */
 .phone--admin {
+  position: relative;
+  transform: translateZ(0);   /* containing block for the fixed .scrim */
   width: 100%; max-width: 420px; margin: 0 auto; height: 100%;
   background: var(--page); display: flex; flex-direction: column;
 }
