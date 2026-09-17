@@ -4,7 +4,10 @@ import { Button, Card, Field, Icon, FillIn } from '../components/ui'
 import { PhoneShell } from '../components/shell'
 import { OtpStep } from './Onboarding'
 import { Wordmark } from './Splash'
-import { checkPassword, completeLogin, resetPasswordAfterRecovery, useApp } from '../lib/app'
+import {
+  checkPassword, completeLogin, isSigningOut, refreshAdminFlag,
+  resetPasswordAfterRecovery, useApp,
+} from '../lib/app'
 import { scorePassword } from '../lib/crypto'
 import { audit } from '../lib/store'
 import { useRealBackend } from '../lib/auth/provider'
@@ -19,15 +22,23 @@ export default function Login() {
   const [password, setPassword] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
+  const [adminHint, setAdminHint] = useState(false)
 
   // Restore any persisted Supabase session so returning users land signed-in.
+  //
+  // Skipped while a sign-out is in flight: this effect used to race
+  // logout() and win, finding the not-yet-revoked session and signing the
+  // user back in as a PATIENT. Also skipped when the user arrived here by
+  // pressing Sign out, which is what `deliberate` detects - landing on
+  // /login on purpose should never bounce straight back into the app.
   useEffect(() => {
-    if (real) {
-      hydrateFromSupabase().then((h) => {
-        const u = (h as boolean | undefined)
-        if (u) nav('/app/home', { replace: true })
-      }).catch(() => {})
-    }
+    if (!real) return
+    if (isSigningOut()) return
+    const deliberate = !s.authenticated && !!s.identity
+    if (deliberate) return
+    hydrateFromSupabase().then((h) => {
+      if (h) { void refreshAdminFlag(); nav('/app/home', { replace: true }) }
+    }).catch(() => {})
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [real])
 
@@ -94,6 +105,38 @@ export default function Login() {
                 {busy ? 'Checking…' : 'Continue'}
               </Button>
               <Button variant="quiet" onClick={() => nav('/recover')}>Trouble signing in?</Button>
+
+              {/* Reviewer entry point.
+                  The review desk is normally a tab inside the app, which means
+                  reaching it requires signing in first. For a demo - and for a
+                  reviewer who has no reason to hold a trainee account - that is
+                  an awkward detour, so it is surfaced here too.
+
+                  This grants nothing. It signs in through exactly the same
+                  password flow; the account either appears in identity.admins
+                  or it does not, and that check happens server-side. A
+                  non-reviewer who signs in here lands on their normal home
+                  screen with no Review tab. */}
+              <Card className="card--quiet">
+                <div className="row between gap-12">
+                  <div className="grow">
+                    <div className="tiny strong">Reviewer sign-in</div>
+                    <div className="tiny faint mt-4">
+                      Verification desk for Synaptix staff.
+                    </div>
+                  </div>
+                  <Button size="sm" variant="ghost" onClick={() => setAdminHint(true)}>
+                    <Icon.shield width={14} height={14} /> Review desk
+                  </Button>
+                </div>
+                {adminHint && (
+                  <p className="tiny faint mt-12">
+                    Sign in above with a reviewer account. The Review tab appears
+                    automatically once the server confirms desk membership - there
+                    is no separate password.
+                  </p>
+                )}
+              </Card>
 
               {/* Prototype escape hatch. Without this, forgetting the password
                   during testing locks you out with no way back — reset lives

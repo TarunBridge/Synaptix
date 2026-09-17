@@ -88,6 +88,7 @@ export default function SidePanel() {
             ['Verification', '/app/profile/verification'],
             ['Data domains', '/app/profile/domains'],
             ['Audit log', '/app/profile/audit'],
+            ['Review desk', '/app/admin'],
           ].map(([t, p]) => (
             <button key={p} className="chip" style={{ padding: '7px 10px', fontSize: 11 }}
               onClick={() => nav(p)}>{t}</button>
@@ -95,7 +96,7 @@ export default function SidePanel() {
         </div>
         <div className="row gap-6 wrap mt-12">
           <button className="chip" style={{ padding: '7px 10px', fontSize: 11 }}
-            onClick={() => { logout(); nav('/login') }}>Sign out</button>
+            onClick={async () => { await logout(); nav('/login') }}>Sign out</button>
           <button className="chip" style={{ padding: '7px 10px', fontSize: 11 }}
             onClick={() => nav('/reset?keep=theme')}>Reset data</button>
           <button className="chip" style={{ padding: '7px 10px', fontSize: 11 }}

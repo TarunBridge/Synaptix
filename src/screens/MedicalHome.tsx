@@ -178,7 +178,7 @@ export default function MedicalHome() {
             {window3.map((r) => (
               <div className="metric" key={r.rank} style={{ borderBottom: 0, padding: '6px 0' }}>
                 <span className="row gap-12">
-                  <span className="mono faint" style={{ width: 26 }}>#{r.rank}</span>
+                  <span className="mono faint" style={{ minWidth: 30, flex: 'none', whiteSpace: 'nowrap' }}>#{r.rank}</span>
                   <span className={`small ${r.isYou ? 'strong' : 'dim'}`} style={r.isYou ? { color: 'var(--accent)' } : undefined}>
                     {r.isYou ? 'You' : r.handle}
                   </span>

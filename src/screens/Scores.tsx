@@ -156,7 +156,7 @@ export function Leaderboard() {
           {rows.map((r) => (
             <div className="metric" key={r.rank} style={{ padding: '12px 0' }}>
               <span className="row gap-12">
-                <span className="mono faint" style={{ width: 28 }}>#{r.rank}</span>
+                <span className="mono faint" style={{ minWidth: 30, flex: 'none', whiteSpace: 'nowrap' }}>#{r.rank}</span>
                 <span className={`small ${r.isYou ? 'strong' : 'dim'}`} style={r.isYou ? { color: 'var(--accent)' } : undefined}>
                   {r.isYou ? 'YOU' : r.handle}
                 </span>
