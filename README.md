@@ -27,6 +27,10 @@ React 19 · TypeScript · Vite 8 · Capacitor 7 · Supabase (PostgreSQL 17, GoTr
 Row Level Security) · Resend SMTP. Full detail in
 **[docs/TECH-STACK.md](docs/TECH-STACK.md)**.
 
+**Android only.** An installed app, not a website: Capacitor packages the
+compiled bundle inside the APK and a WebView loads it from local files. The
+`ios/` project was removed in v2.7.2 - building it needs macOS and Xcode.
+
 ## Documentation
 
 | | |
