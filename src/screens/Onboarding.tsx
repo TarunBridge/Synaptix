@@ -8,6 +8,7 @@ import { useRealBackend } from '../lib/auth/provider'
 import { sendEmailOtp, verifyEmailOtp, fetchErrorMessage } from '../lib/auth/supabaseAuth'
 import { createAccount, emptyDraft, roleFromIntent, experienceForRole, type DraftAccount } from '../lib/app'
 import { screenText } from '../lib/moderation'
+import { TotpSetupSheet } from './TotpSetup'
 import {
   MIN_AGE, ageFrom, initials, maxDobIso, processAvatar, sanitiseName,
   validateDob, validateName,
@@ -682,6 +683,16 @@ function MfaStep({ draft, set, onNext }: StepProps) {
     set({ mfaMethods: methods, preferredMfa: preferred })
   }
   const strong = draft.mfaMethods.includes('AUTHENTICATOR')
+  const real = useRealBackend()
+  const wantsTotp = draft.mfaMethods.includes('AUTHENTICATOR')
+  const [enrolling, setEnrolling] = useState(false)
+
+  const proceed = () => {
+    // The factor belongs to a Supabase user, so it can only be enrolled once
+    // the account exists. In demo mode there is nothing to enrol against.
+    if (wantsTotp && real) { setEnrolling(true); return }
+    onNext()
+  }
   return (
     <div className="stack gap-20">
       <div>
@@ -716,8 +727,45 @@ function MfaStep({ draft, set, onNext }: StepProps) {
           </p>
         </Card>
       )}
-      <Button disabled={draft.mfaMethods.length === 0} onClick={onNext}>Continue</Button>
-      <Button variant="quiet" onClick={onNext}>Set up later</Button>
+      {/* Choosing the authenticator now ENROLS it, rather than ticking a box
+          and hoping the user finds Security later. Previously this step
+          recorded a preference and moved on, so an account could reach the
+          end of onboarding claiming an authenticator it had never set up. */}
+      {wantsTotp && real && (
+        <Card className="card--quiet">
+          <p className="tiny">
+            You will scan a QR code on the next screen. Have Google
+            Authenticator, Authy or 1Password ready.
+          </p>
+        </Card>
+      )}
+
+      <Button disabled={draft.mfaMethods.length === 0} onClick={proceed}>
+        {wantsTotp && real ? 'Set up authenticator' : 'Continue'}
+      </Button>
+      <Button variant="quiet" onClick={() => {
+        // Skipping must also clear the claim, or the account carries a factor
+        // it does not have.
+        set({ mfaMethods: [], preferredMfa: null })
+        onNext()
+      }}>Set up later</Button>
+
+      {enrolling && (
+        <TotpSetupSheet
+          onClose={() => {
+            // Abandoning setup must also drop the claim. Leaving
+            // AUTHENTICATOR selected would tell the rest of the app the
+            // account has a factor that was never verified - and the sheet
+            // has already unenrolled the half-finished one server-side.
+            setEnrolling(false)
+            set({
+              mfaMethods: draft.mfaMethods.filter((m) => m !== 'AUTHENTICATOR'),
+              preferredMfa: draft.preferredMfa === 'AUTHENTICATOR' ? null : draft.preferredMfa,
+            })
+          }}
+          onDone={() => { setEnrolling(false); onNext() }}
+        />
+      )}
     </div>
   )
 }
