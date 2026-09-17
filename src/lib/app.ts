@@ -5,6 +5,7 @@ import {
 } from './crypto'
 import { useRealBackend } from './auth/provider'
 import { hydrateFromSupabase } from './auth/backend'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { isAdmin as sbIsAdmin } from './auth/admin'
 import {
   signInWithPassword, changePassword as sbChangePassword,
@@ -67,7 +68,12 @@ export interface DraftAccount {
   registryBody: string
   studentNumber: string
   verificationMethod: string
-  documents: { kind: string; filename: string; sizeBytes: number; mime: string }[]
+  /**
+   * `file` carries the real File through onboarding so it can be uploaded
+   * once the account exists. Previously only metadata was kept, so the
+   * document never left the device and the review desk had nothing to open.
+   */
+  documents: { kind: string; filename: string; sizeBytes: number; mime: string; file?: File }[]
   mfaMethods: MfaMethod[]
   preferredMfa: MfaMethod | null
   passkey: boolean
@@ -281,6 +287,10 @@ async function createAccountSupabase(draft: DraftAccount): Promise<void> {
       category: role,
       institution: draft.institution || null,
       registry_body: draft.registryBody || null,
+      // Was collected in onboarding and then dropped. Without it the review
+      // desk has no number to check against a public register, and 0006's
+      // duplicate-registration triage rule can never fire.
+      registration_number: draft.registrationNumber || draft.studentNumber || null,
     }, { onConflict: 'user_id' })
     // A failure here must NOT strand the user outside the app. The account,
     // the profile and the role are already committed; this row only records
@@ -295,7 +305,52 @@ async function createAccountSupabase(draft: DraftAccount): Promise<void> {
     }
   }
 
+  // Upload the credential documents now that the account exists and RLS can
+  // attribute them. Failures are reported but never block sign-up: the
+  // account is already usable, and the desk can ask for the document again.
+  if (draft.documents.length) {
+    await uploadCredentials(sb, uid, draft.documents)
+  }
+
   await hydrateFromSupabase()
+}
+
+/**
+ * Push each credential file into the private `credentials` bucket and record
+ * a row describing it.
+ *
+ * Path convention `credentials/<uid>/<uuid>.<ext>` matters: the storage
+ * policies in 0007 compare the first folder segment against auth.uid(), so a
+ * file written anywhere else is refused. Applicants can write but never read
+ * back; only a reviewer can read.
+ */
+async function uploadCredentials(
+  sb: SupabaseClient,
+  uid: string,
+  docs: DraftAccount['documents'],
+): Promise<void> {
+  for (const d of docs) {
+    if (!d.file) continue
+    const ext = (d.filename.split('.').pop() || 'bin').toLowerCase().slice(0, 8)
+    const path = `${uid}/${crypto.randomUUID()}.${ext}`
+    try {
+      const { error: upErr } = await sb.storage.from('credentials')
+        .upload(path, d.file, { contentType: d.mime, upsert: false })
+      if (upErr) { console.warn('[synaptix] credential upload failed:', upErr.message); continue }
+
+      const { error: rowErr } = await sb.schema('identity').from('credential_documents').insert({
+        user_id: uid,
+        kind: d.kind,
+        filename: d.filename,
+        mime: d.mime,
+        size_bytes: d.sizeBytes,
+        storage_ref: path,
+      })
+      if (rowErr) console.warn('[synaptix] credential row failed:', rowErr.message)
+    } catch (e) {
+      console.warn('[synaptix] credential upload threw:', e)
+    }
+  }
 }
 
 /** Metadata the provisioning trigger reads to set role/experience. */

@@ -23,9 +23,10 @@ import { Button, Card, Field, Icon, Sheet, FillIn } from '../components/ui'
 import { Wordmark } from './Splash'
 import { StatusPill } from './Profile'
 import {
-  bulkDecide, decideReview, deskStats, isAdmin, reviewHistory, reviewQueue,
-  runTriage,
-  type DeskStats, type ReviewApplicant, type ReviewEvent, type ReviewOutcome,
+  applicantDocuments, bulkDecide, decideReview, deskStats, isAdmin,
+  openCredential, reviewHistory, reviewQueue, runTriage,
+  type CredentialDoc, type DeskStats, type ReviewApplicant, type ReviewEvent,
+  type ReviewOutcome,
 } from '../lib/auth/admin'
 import { signInWithPassword, signOut } from '../lib/auth/supabaseAuth'
 import { useRealBackend } from '../lib/auth/provider'
@@ -358,13 +359,24 @@ function ApplicantSheet({ applicant, onClose, onDecided }: {
   applicant: ReviewApplicant; onClose: () => void; onDecided: () => void
 }) {
   const [history, setHistory] = useState<ReviewEvent[]>([])
+  const [docs, setDocs] = useState<CredentialDoc[]>([])
+  const [opening, setOpening] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [note, setNote] = useState('')
 
   useEffect(() => {
     reviewHistory(applicant.userId).then(setHistory).catch(() => setHistory([]))
+    applicantDocuments(applicant.userId).then(setDocs).catch(() => setDocs([]))
   }, [applicant.userId])
+
+  const view = async (d: CredentialDoc) => {
+    setOpening(d.documentId); setErr('')
+    const r = await openCredential(d.documentId)
+    setOpening('')
+    if (!r.ok) { setErr(r.error); return }
+    window.open(r.url, '_blank', 'noopener,noreferrer')
+  }
 
   const isStudent = applicant.category === 'MEDICAL_STUDENT' || applicant.role === 'MEDICAL_STUDENT'
   const approveTo: ReviewOutcome = isStudent ? 'INSTITUTION_VERIFIED' : 'PROFESSIONAL_VERIFIED'
@@ -404,10 +416,43 @@ function ApplicantSheet({ applicant, onClose, onDecided }: {
           <Row label="Claimed role" value={(applicant.category ?? applicant.role).replace(/_/g, ' ').toLowerCase()} />
           <Row label="Institution" value={applicant.institution ?? 'Not provided'} />
           <Row label="Registry body" value={applicant.registryBody ?? 'Not provided'} />
+          <Row label="Registration number"
+            value={applicant.registrationNumber
+              ? <span className="mono">{applicant.registrationNumber}</span>
+              : 'Not provided'} />
           <Row label="Date of birth" value={applicant.dateOfBirth ?? 'Not provided'} />
           <Row label="Documents" value={String(applicant.documentCount)} />
           <Row label="Current status" value={<StatusPill status={applicant.status} />} />
         </Card>
+
+        {docs.length > 0 && (
+          <>
+            <div className="eyebrow mt-8">Submitted evidence</div>
+            <Card style={{ padding: '2px 16px' }}>
+              {docs.map((d, i) => (
+                <button key={d.documentId} className="listrow"
+                  style={i === docs.length - 1 ? { borderBottom: 0 } : undefined}
+                  disabled={opening === d.documentId}
+                  onClick={() => view(d)}>
+                  <span className="listrow__icon"><Icon.doc width={17} height={17} /></span>
+                  <span className="grow stack gap-2" style={{ minWidth: 0 }}>
+                    <span className="small strong">{d.kind.replace(/_/g, ' ').toLowerCase()}</span>
+                    <span className="tiny faint" style={{ wordBreak: 'break-all' }}>
+                      {d.filename} - {Math.round(d.sizeBytes / 1024)} KB
+                    </span>
+                  </span>
+                  <span className="tiny faint" style={{ flex: 'none' }}>
+                    {opening === d.documentId ? 'Opening...' : 'View'}
+                  </span>
+                </button>
+              ))}
+            </Card>
+            <p className="tiny faint">
+              Opening a document is recorded in the audit log against your
+              account. Links expire after two minutes.
+            </p>
+          </>
+        )}
 
         {applicant.documentCount === 0 && (
           <Card className="card--quiet">
