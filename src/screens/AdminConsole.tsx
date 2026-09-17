@@ -1,0 +1,479 @@
+// ─────────────────────────────────────────────────────────────
+// Admin console - a separate surface, reached from the login screen.
+//
+// WHY IT IS NOT A TAB
+//   The review desk started life as a fifth tab inside the medical
+//   experience. That was wrong on two counts: it implied a trainee and a
+//   reviewer are the same kind of user, and it put staff tooling in front
+//   of people who will never need it. A reviewer is not a trainee with
+//   extra buttons; it is a different job, so it gets its own door.
+//
+// WHAT THE SIGN-IN ACTUALLY PROVES
+//   Nothing on its own. It is the ordinary Supabase password flow, and
+//   then a server-side check of identity.admins. There is no separate
+//   "admin password" - that would be a shared secret, which is worse than
+//   no gate at all. An account either is on the desk or it is not, and
+//   the database decides. Someone who signs in here without desk
+//   membership is told so and sent back.
+// ─────────────────────────────────────────────────────────────
+
+import { useCallback, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { Button, Card, Field, Icon, Sheet, FillIn } from '../components/ui'
+import { Wordmark } from './Splash'
+import { StatusPill } from './Profile'
+import {
+  bulkDecide, decideReview, deskStats, isAdmin, reviewHistory, reviewQueue,
+  runTriage,
+  type DeskStats, type ReviewApplicant, type ReviewEvent, type ReviewOutcome,
+} from '../lib/auth/admin'
+import { signInWithPassword, signOut } from '../lib/auth/supabaseAuth'
+import { useRealBackend } from '../lib/auth/provider'
+import { audit } from '../lib/store'
+import { logout } from '../lib/app'
+
+type Tab = 'overview' | 'queue' | 'decided'
+
+export default function AdminConsole() {
+  const nav = useNavigate()
+  const real = useRealBackend()
+  const [authed, setAuthed] = useState<boolean | null>(null)
+
+  // Probe once: an existing session may already belong to a reviewer.
+  useEffect(() => {
+    if (!real) { setAuthed(false); return }
+    isAdmin().then(setAuthed).catch(() => setAuthed(false))
+  }, [real])
+
+  if (authed === null) {
+    return (
+      <Screen>
+        <p className="small dim center" style={{ paddingTop: 80 }}>Checking access...</p>
+      </Screen>
+    )
+  }
+
+  if (!authed) return <AdminGate real={real} onIn={() => setAuthed(true)} onBack={() => nav('/login')} />
+
+  return <Desk onExit={async () => { await logout(); nav('/login', { replace: true }) }} />
+}
+
+function Screen({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="stage">
+      <div className="phone phone--admin">
+        <div className="viewport">
+          <div className="screen">{children}</div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ── Sign-in ──────────────────────────────────────────────────
+function AdminGate({ real, onIn, onBack }: {
+  real: boolean; onIn: () => void; onBack: () => void
+}) {
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const submit = async () => {
+    setBusy(true); setErr('')
+    const r = await signInWithPassword(email, password)
+    if (!r.ok) { setBusy(false); setErr(r.error); return }
+
+    // Authentication is not authorisation. Signing in proves who you are;
+    // identity.admins decides whether you may review.
+    const ok = await isAdmin()
+    setBusy(false)
+    if (!ok) {
+      await signOut()
+      audit('STEP_UP_REQUIRED', 'FAILURE', 'admin console: not on the review desk')
+      setErr('That account is not on the review desk.')
+      return
+    }
+    audit('LOGIN_SUCCESS', 'SUCCESS', 'admin console')
+    onIn()
+  }
+
+  return (
+    <Screen>
+      <div className="stack gap-20" style={{ paddingTop: 40 }}>
+        <Wordmark tagline={false} />
+        <div className="center">
+          <span className="badge badge--accent">Staff</span>
+          <h1 className="mt-12">Review desk</h1>
+          <p className="dim small mt-8">Verification administration</p>
+        </div>
+
+        {!real && (
+          <Card className="card--quiet">
+            <div className="tiny" style={{ color: 'var(--watch)' }}>
+              The console needs the live backend. This build is in demo mode.
+            </div>
+          </Card>
+        )}
+
+        <Field label="Work email">
+          <input className="input" type="email" autoCapitalize="off" value={email}
+            onChange={(e) => { setErr(''); setEmail(e.target.value) }} />
+        </Field>
+        <Field label="Password">
+          <input className="input" type="password" value={password}
+            onChange={(e) => { setErr(''); setPassword(e.target.value) }}
+            onKeyDown={(e) => e.key === 'Enter' && submit()} />
+        </Field>
+
+        {err && <div className="tiny" style={{ color: 'var(--urgent)' }}>{err}</div>}
+
+        <Button disabled={!email || !password || busy || !real} onClick={submit}>
+          {busy ? 'Checking...' : 'Sign in'}
+        </Button>
+        <Button variant="quiet" onClick={onBack}>Back to the app</Button>
+
+        <p className="tiny faint center">
+          There is no separate admin password. Access is granted per account by
+          a Synaptix administrator and checked on the server.
+        </p>
+      </div>
+    </Screen>
+  )
+}
+
+// ── The desk ─────────────────────────────────────────────────
+function Desk({ onExit }: { onExit: () => void }) {
+  const [tab, setTab] = useState<Tab>('overview')
+  const [rows, setRows] = useState<ReviewApplicant[] | null>(null)
+  const [stats, setStats] = useState<DeskStats | null>(null)
+  const [selected, setSelected] = useState<ReviewApplicant | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [toast, setToast] = useState('')
+  const [err, setErr] = useState('')
+
+  const load = useCallback(() => {
+    reviewQueue().then(setRows).catch(() => setRows([]))
+    deskStats().then(setStats).catch(() => setStats(null))
+  }, [])
+  useEffect(load, [load])
+
+  const OPEN = ['PENDING', 'UNDER_REVIEW', 'INFO_REQUIRED']
+  const open = (rows ?? []).filter((r) => OPEN.includes(r.status))
+  const decided = (rows ?? []).filter((r) => !OPEN.includes(r.status))
+
+  const triage = async () => {
+    setBusy(true); setErr(''); setToast('')
+    const r = await runTriage()
+    setBusy(false)
+    if (!r.ok) { setErr(r.error); return }
+    setToast(
+      `${r.result.processed} scored - ${r.result.autoRejected} rejected, ` +
+      `${r.result.needsInfo} sent back for information, ${r.result.flagged} for you`,
+    )
+    load()
+  }
+
+  return (
+    <Screen>
+      <div className="row between" style={{ padding: '6px 0 14px' }}>
+        <div>
+          <div className="eyebrow">Synaptix</div>
+          <div className="strong" style={{ fontSize: 17 }}>Review desk</div>
+        </div>
+        <Button size="sm" variant="ghost" onClick={onExit}>Sign out</Button>
+      </div>
+
+      <div className="row gap-8" style={{ marginBottom: 14 }}>
+        {(['overview', 'queue', 'decided'] as Tab[]).map((t) => (
+          <button key={t} className="chip" aria-pressed={tab === t} onClick={() => setTab(t)}>
+            {t === 'overview' ? 'Overview' : t === 'queue' ? `Queue (${open.length})` : 'Decided'}
+          </button>
+        ))}
+      </div>
+
+      {err && <Card className="card--urgent"><div className="tiny" style={{ color: 'var(--urgent)' }}>{err}</div></Card>}
+      {toast && <Card className="card--quiet"><div className="tiny">{toast}</div></Card>}
+
+      {tab === 'overview' && (
+        <Overview stats={stats} open={open} busy={busy} onTriage={triage} />
+      )}
+
+      {tab === 'queue' && (
+        <QueueList rows={open} empty="Nothing waiting. Every submission has been decided."
+          onPick={setSelected} />
+      )}
+
+      {tab === 'decided' && (
+        <QueueList rows={decided} empty="No decisions recorded yet." onPick={setSelected} />
+      )}
+
+      {selected && (
+        <ApplicantSheet applicant={selected} onClose={() => setSelected(null)}
+          onDecided={() => { setSelected(null); load() }} />
+      )}
+      <div style={{ height: 12 }} />
+    </Screen>
+  )
+}
+
+function Overview({ stats, open, busy, onTriage }: {
+  stats: DeskStats | null; open: ReviewApplicant[]; busy: boolean; onTriage: () => void
+}) {
+  const untriaged = open.filter((r) => r.triageBand === null).length
+  return (
+    <div className="stack gap-14">
+      <Card className="card--accent">
+        <div className="row between">
+          <div>
+            <div className="eyebrow">Awaiting a decision</div>
+            <div className="bignum mt-8" style={{ fontSize: 40 }}>{open.length}</div>
+          </div>
+          <Icon.shield width={30} height={30} style={{ color: 'var(--accent)', opacity: .6 }} />
+        </div>
+        {stats && stats.awaitingLongest > 0 && (
+          <div className="tiny faint mt-12">
+            Oldest has waited {stats.awaitingLongest} day{stats.awaitingLongest === 1 ? '' : 's'}
+          </div>
+        )}
+      </Card>
+
+      <Card className="stack gap-14">
+        <div>
+          <div className="strong small">Automated triage</div>
+          <p className="tiny faint mt-4">
+            Scores every open application against the institution list, registry
+            match, documents supplied and duplicate registration numbers. Clears
+            the obviously incomplete so the desk can spend its time on the rest.
+          </p>
+        </div>
+        <Button size="wide" disabled={busy} onClick={onTriage}>
+          {busy ? 'Scoring...' : untriaged > 0 ? `Run triage on ${open.length}` : 'Re-run triage'}
+        </Button>
+        <p className="tiny faint">
+          Triage can reject and request information. It can never verify anyone -
+          granting a professional role stays a human decision with a name against it.
+        </p>
+      </Card>
+
+      {stats && (
+        <>
+          <div className="eyebrow mt-8">Applications</div>
+          <Card className="stack gap-2">
+            <Stat label="Pending" value={stats.pending} />
+            <Stat label="Under review" value={stats.underReview} />
+            <Stat label="Information requested" value={stats.infoRequired} />
+            <Stat label="Verified" value={stats.verified} tone="good" />
+            <Stat label="Rejected" value={stats.rejected} />
+          </Card>
+
+          <div className="eyebrow mt-8">Platform</div>
+          <Card className="stack gap-2">
+            <Stat label="Total accounts" value={stats.totalUsers} />
+            <Stat label="Medical" value={stats.medical} />
+            <Stat label="Patients" value={stats.patients} />
+            <Stat label="Decisions this week" value={stats.decided7d} />
+          </Card>
+        </>
+      )}
+
+      <FillIn>
+        <strong>To fill in:</strong> a contracted lookup into the HPCSA and SANC
+        registers. Until that exists triage can only judge how plausible a form
+        looks, which is why it is never allowed to verify on its own.
+      </FillIn>
+    </div>
+  )
+}
+
+function Stat({ label, value, tone }: { label: string; value: number; tone?: 'good' }) {
+  return (
+    <div className="metric">
+      <span className="small dim">{label}</span>
+      <span className="small strong" style={tone === 'good' ? { color: 'var(--good)' } : undefined}>
+        {value}
+      </span>
+    </div>
+  )
+}
+
+const BAND_TONE: Record<string, string> = {
+  AUTO_REJECT: 'var(--urgent)',
+  NEEDS_INFO: 'var(--watch)',
+  REVIEW: 'var(--text-faint)',
+  FAST_TRACK: 'var(--good)',
+}
+
+function QueueList({ rows, empty, onPick }: {
+  rows: ReviewApplicant[]; empty: string; onPick: (r: ReviewApplicant) => void
+}) {
+  if (rows.length === 0) {
+    return (
+      <Card className="card--quiet center" style={{ padding: 28 }}>
+        <Icon.check width={26} height={26} style={{ color: 'var(--good)', margin: '0 auto' }} />
+        <p className="tiny faint mt-12">{empty}</p>
+      </Card>
+    )
+  }
+  return (
+    <div className="stack gap-12">
+      {rows.map((r) => (
+        <Card key={r.userId} onClick={() => onPick(r)}>
+          <div className="row between" style={{ marginBottom: 10, gap: 10 }}>
+            <div className="row gap-10" style={{ minWidth: 0 }}>
+              <span className="listrow__icon"><Icon.profile width={17} height={17} /></span>
+              <div style={{ minWidth: 0 }}>
+                <div className="strong small">{r.legalName || r.displayName || 'Unnamed'}</div>
+                <div className="tiny faint mt-4">
+                  {(r.category ?? r.role).replace(/_/g, ' ').toLowerCase()}
+                  {r.institution ? ` - ${r.institution}` : ''}
+                </div>
+              </div>
+            </div>
+            {r.triageScore !== null && (
+              <span className="mono tiny" style={{ flex: 'none', color: BAND_TONE[r.triageBand ?? 'REVIEW'] }}>
+                {r.triageScore}
+              </span>
+            )}
+          </div>
+          <div className="row between" style={{ gap: 8 }}>
+            <StatusPill status={r.status} />
+            <span className="tiny faint" style={{ flex: 'none' }}>
+              {r.documentCount} doc{r.documentCount === 1 ? '' : 's'}
+            </span>
+          </div>
+        </Card>
+      ))}
+    </div>
+  )
+}
+
+const OUTCOMES: { id: ReviewOutcome; label: string; variant?: 'danger' | 'ghost'; note: string }[] = [
+  { id: 'UNDER_REVIEW', label: 'Begin review', variant: 'ghost', note: 'Opened for review' },
+  { id: 'INFO_REQUIRED', label: 'Request more information', variant: 'ghost', note: 'Further information required' },
+  { id: 'REJECTED', label: 'Reject', variant: 'danger', note: 'No matching registration found' },
+]
+
+function ApplicantSheet({ applicant, onClose, onDecided }: {
+  applicant: ReviewApplicant; onClose: () => void; onDecided: () => void
+}) {
+  const [history, setHistory] = useState<ReviewEvent[]>([])
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const [note, setNote] = useState('')
+
+  useEffect(() => {
+    reviewHistory(applicant.userId).then(setHistory).catch(() => setHistory([]))
+  }, [applicant.userId])
+
+  const isStudent = applicant.category === 'MEDICAL_STUDENT' || applicant.role === 'MEDICAL_STUDENT'
+  const approveTo: ReviewOutcome = isStudent ? 'INSTITUTION_VERIFIED' : 'PROFESSIONAL_VERIFIED'
+
+  const decide = async (outcome: ReviewOutcome, fallback: string) => {
+    setBusy(true); setErr('')
+    const r = await decideReview(applicant.userId, outcome, note.trim() || fallback)
+    setBusy(false)
+    if (!r.ok) { setErr(r.error); return }
+    audit('VERIFICATION_STATUS_CHANGED', 'SUCCESS', `${applicant.userId.slice(0, 8)} -> ${outcome}`)
+    onDecided()
+  }
+
+  return (
+    <Sheet onClose={onClose} title="Application">
+      <div className="stack gap-14">
+        <div>
+          <div className="strong" style={{ fontSize: 17 }}>{applicant.legalName || applicant.displayName}</div>
+          <div className="tiny faint mt-4">Known in the app as {applicant.displayName || '-'}</div>
+        </div>
+
+        {applicant.triageScore !== null && (
+          <Card className="card--quiet stack gap-8">
+            <div className="row between">
+              <span className="tiny strong">Triage score</span>
+              <span className="mono small" style={{ color: BAND_TONE[applicant.triageBand ?? 'REVIEW'] }}>
+                {applicant.triageScore} / 100
+              </span>
+            </div>
+            {applicant.triageReasons.map((why) => (
+              <div key={why} className="tiny faint">- {why}</div>
+            ))}
+          </Card>
+        )}
+
+        <Card className="stack gap-2">
+          <Row label="Claimed role" value={(applicant.category ?? applicant.role).replace(/_/g, ' ').toLowerCase()} />
+          <Row label="Institution" value={applicant.institution ?? 'Not provided'} />
+          <Row label="Registry body" value={applicant.registryBody ?? 'Not provided'} />
+          <Row label="Date of birth" value={applicant.dateOfBirth ?? 'Not provided'} />
+          <Row label="Documents" value={String(applicant.documentCount)} />
+          <Row label="Current status" value={<StatusPill status={applicant.status} />} />
+        </Card>
+
+        {applicant.documentCount === 0 && (
+          <Card className="card--quiet">
+            <div className="tiny" style={{ color: 'var(--watch)' }}>
+              No documents were submitted. Request more information rather than
+              approving on the strength of the form alone.
+            </div>
+          </Card>
+        )}
+
+        <div className="stack gap-8">
+          <label className="tiny faint" htmlFor="review-note">Note (recorded against the decision)</label>
+          <input id="review-note" className="input" value={note} maxLength={200}
+            placeholder="e.g. Registration confirmed with SANC"
+            onChange={(e) => { setErr(''); setNote(e.target.value) }} />
+        </div>
+
+        {err && <div className="tiny" style={{ color: 'var(--urgent)' }}>{err}</div>}
+
+        <div className="stack gap-10">
+          <Button disabled={busy} onClick={() => decide(approveTo, isStudent ? 'Enrolment confirmed' : 'Registration confirmed')}>
+            {busy ? 'Recording...' : isStudent ? 'Confirm enrolment' : 'Verify registration'}
+          </Button>
+          {OUTCOMES.filter((o) => o.id !== applicant.status).map((o) => (
+            <Button key={o.id} variant={o.variant} disabled={busy} onClick={() => decide(o.id, o.note)}>
+              {o.label}
+            </Button>
+          ))}
+          <Button variant="quiet" onClick={onClose}>Close</Button>
+        </div>
+
+        {history.length > 0 && (
+          <>
+            <div className="eyebrow mt-8">Decision history</div>
+            <Card className="stack gap-10">
+              {history.map((h, k) => (
+                <div key={k} className="stack gap-2">
+                  <div className="tiny">
+                    <span className="faint">{(h.from ?? '-').replace(/_/g, ' ').toLowerCase()}</span>
+                    {' -> '}
+                    <span className="strong">{h.to.replace(/_/g, ' ').toLowerCase()}</span>
+                  </div>
+                  {h.note && <div className="tiny faint">{h.note}</div>}
+                  <div className="tiny faint">{h.at ? new Date(h.at).toLocaleString('en-ZA') : ''}</div>
+                </div>
+              ))}
+            </Card>
+          </>
+        )}
+
+        <p className="tiny faint">
+          Decisions are recorded against your account and cannot be edited or
+          deleted. A reviewer may not decide their own application.
+        </p>
+      </div>
+    </Sheet>
+  )
+}
+
+function Row({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <div className="metric">
+      <span className="small dim">{label}</span>
+      <span className="small">{value}</span>
+    </div>
+  )
+}
+
+export { bulkDecide }

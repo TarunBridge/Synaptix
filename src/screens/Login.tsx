@@ -5,7 +5,7 @@ import { PhoneShell } from '../components/shell'
 import { OtpStep } from './Onboarding'
 import { Wordmark } from './Splash'
 import {
-  checkPassword, completeLogin, isSigningOut, refreshAdminFlag,
+  checkPassword, completeLogin, consumeSignedOutIntent, refreshAdminFlag,
   resetPasswordAfterRecovery, useApp,
 } from '../lib/app'
 import { scorePassword } from '../lib/crypto'
@@ -22,7 +22,6 @@ export default function Login() {
   const [password, setPassword] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
-  const [adminHint, setAdminHint] = useState(false)
 
   // Restore any persisted Supabase session so returning users land signed-in.
   //
@@ -33,9 +32,10 @@ export default function Login() {
   // /login on purpose should never bounce straight back into the app.
   useEffect(() => {
     if (!real) return
-    if (isSigningOut()) return
-    const deliberate = !s.authenticated && !!s.identity
-    if (deliberate) return
+    // Consumed exactly once. If the user arrived here by pressing Sign out,
+    // do not restore the session they just left - that was the bug where the
+    // app silently signed them back in as a PATIENT a few seconds later.
+    if (consumeSignedOutIntent()) return
     hydrateFromSupabase().then((h) => {
       if (h) { void refreshAdminFlag(); nav('/app/home', { replace: true }) }
     }).catch(() => {})
@@ -106,36 +106,21 @@ export default function Login() {
               </Button>
               <Button variant="quiet" onClick={() => nav('/recover')}>Trouble signing in?</Button>
 
-              {/* Reviewer entry point.
-                  The review desk is normally a tab inside the app, which means
-                  reaching it requires signing in first. For a demo - and for a
-                  reviewer who has no reason to hold a trainee account - that is
-                  an awkward detour, so it is surfaced here too.
-
-                  This grants nothing. It signs in through exactly the same
-                  password flow; the account either appears in identity.admins
-                  or it does not, and that check happens server-side. A
-                  non-reviewer who signs in here lands on their normal home
-                  screen with no Review tab. */}
+              {/* Staff entry point. The review desk is a separate console
+                  with its own sign-in, not a tab inside the app - a reviewer
+                  is a different job, not a trainee with extra buttons. */}
               <Card className="card--quiet">
                 <div className="row between gap-12">
                   <div className="grow">
-                    <div className="tiny strong">Reviewer sign-in</div>
+                    <div className="tiny strong">Synaptix staff</div>
                     <div className="tiny faint mt-4">
-                      Verification desk for Synaptix staff.
+                      Verification review desk.
                     </div>
                   </div>
-                  <Button size="sm" variant="ghost" onClick={() => setAdminHint(true)}>
-                    <Icon.shield width={14} height={14} /> Review desk
+                  <Button size="sm" variant="ghost" onClick={() => nav('/admin')}>
+                    <Icon.shield width={14} height={14} /> Admin
                   </Button>
                 </div>
-                {adminHint && (
-                  <p className="tiny faint mt-12">
-                    Sign in above with a reviewer account. The Review tab appears
-                    automatically once the server confirms desk membership - there
-                    is no separate password.
-                  </p>
-                )}
               </Card>
 
               {/* Prototype escape hatch. Without this, forgetting the password

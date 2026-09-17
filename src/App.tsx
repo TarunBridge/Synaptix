@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react'
 import {
   HashRouter, Navigate, Outlet, Route, Routes, useLocation, useNavigate,
 } from 'react-router-dom'
-import { ADMIN_TAB, MEDICAL_TABS, PATIENT_TABS, PhoneShell } from './components/shell'
+import { MEDICAL_TABS, PATIENT_TABS, PhoneShell } from './components/shell'
 import SurgicalTray from './components/tray/SurgicalTray'
-import { experienceOf, isAdminCached, onAdminChange, refreshAdminFlag, useApp } from './lib/app'
+import { experienceOf, useApp } from './lib/app'
 import { touchSession } from './lib/store'
 import { professionalFeaturesUnlocked } from './lib/rbac'
 
@@ -21,7 +21,7 @@ import MedicalHome from './screens/MedicalHome'
 import Train, { EdgeSession } from './screens/Train'
 import Scores, { Leaderboard } from './screens/Scores'
 import Profile, { ExperienceSettings, ProfessionalVerification } from './screens/Profile'
-import Admin from './screens/Admin'
+import AdminConsole from './screens/AdminConsole'
 import Account from './screens/Account'
 import {
   AuditLog, Consents, DataAndPrivacy, DataDomains, Devices, Notifications, Security,
@@ -39,17 +39,10 @@ function Shell() {
   const s = useApp()
   const { pathname } = useLocation()
   const exp = experienceOf(s)
-  // Review-desk membership is resolved server-side; this only decides
-  // whether to DRAW the tab. See refreshAdminFlag() in lib/app.ts.
-  const [admin, setAdmin] = useState(isAdminCached())
-  useEffect(() => {
-    const off = onAdminChange(() => setAdmin(isAdminCached()))
-    void refreshAdminFlag()
-    return off
-  }, [s.authenticated])
-
-  const baseTabs = exp === 'PATIENT' ? PATIENT_TABS : MEDICAL_TABS
-  const tabs = admin ? [...baseTabs, ADMIN_TAB] : baseTabs
+  // The review desk is a separate surface at /admin, not a tab. A reviewer
+  // is not a trainee with extra buttons, and staff tooling has no business
+  // in front of people who will never need it.
+  const tabs = exp === 'PATIENT' ? PATIENT_TABS : MEDICAL_TABS
   const immersive = IMMERSIVE.some((p) => pathname.startsWith(p))
   const alert = exp === 'MEDICAL_TRAINEE' && !professionalFeaturesUnlocked(s.identity?.verificationStatus)
 
@@ -132,6 +125,10 @@ export default function App() {
         <Route path="/recover" element={<Bare><Recovery /></Bare>} />
         {/* Prototype tool — see screens/Reset.tsx. Remove before production. */}
         <Route path="/reset" element={<Reset />} />
+        {/* Staff console. Outside the app shell on purpose: its own sign-in,
+            its own chrome, and no tab bar. Reaching the URL proves nothing -
+            every read is RLS-scoped to identity.admins membership. */}
+        <Route path="/admin" element={<AdminConsole />} />
 
         <Route element={<Shell />}>
           <Route path="/app" element={<Navigate to="/app/home" replace />} />
@@ -180,10 +177,7 @@ export default function App() {
           <Route path="/app/profile/account" element={<Account />} />
           <Route path="/app/profile/experience" element={<ExperienceSettings />} />
           <Route path="/app/profile/verification" element={<ProfessionalVerification />} />
-          {/* Review desk. The route is always mounted; Admin.tsx renders an
-              empty queue for a non-reviewer because every read is RLS-scoped,
-              so guessing the URL reveals nothing. */}
-          <Route path="/app/admin" element={<Admin />} />
+
           <Route path="/app/profile/security" element={<Security />} />
           <Route path="/app/profile/devices" element={<Devices />} />
           <Route path="/app/profile/notifications" element={<Notifications />} />
