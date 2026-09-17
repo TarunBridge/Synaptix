@@ -1,4 +1,4 @@
-# 02 — Navigation
+# 02 - Navigation
 
 The v1 tab bar is gone. Navigation is now a stainless instrument tray that
 morphs out of a steel bowl.
@@ -17,7 +17,7 @@ morphs out of a steel bowl.
 | 4 | Profile | Profile |
 
 Home, Tests and Profile are constant. Slot 3 bifurcates, which is the same
-persona split v1 used — only the container changed.
+persona split v1 used - only the container changed.
 
 **Tests** holds lab results, result trends, previous analyses, recommended
 monitoring and the explainer articles. Breathing appears here for patients, who
@@ -29,7 +29,7 @@ is the readout on that action.
 
 ### Editing tabs
 
-One place — `src/components/shell.tsx`:
+One place - `src/components/shell.tsx`:
 
 ```tsx
 export const PATIENT_TABS: TabDef[] = [
@@ -42,7 +42,7 @@ export const PATIENT_TABS: TabDef[] = [
 
 - `trayIcon` selects the instrument · `icon` is the v1 line icon, kept so the old `TabBar` still works
 - Reorder by moving a line; the entrance stagger re-derives
-- Add or remove slots freely — the tray flexes to any count
+- Add or remove slots freely - the tray flexes to any count
 
 Instruments available: `clipboard` `testtube` `scissors` `stethoscope` `person`
 `medicine` `breath` `gauge`.
@@ -67,9 +67,9 @@ function revealClip(t: number): string {
 
 | t | revealed | radius |
 | --- | --- | --- |
-| 0 | 64 × 64 | 32px — a circle on the bottom centre, the bowl |
+| 0 | 64 × 64 | 32px - a circle on the bottom centre, the bowl |
 | 0.5 | 190 × 84 | 27px |
-| 1 | 316 × 104 | 22px — the full tray |
+| 1 | 316 × 104 | 22px - the full tray |
 
 **Clipping rather than scaling.** A scale transform would squash the photograph
 and the instruments on the way out. A clip reveals them already at final size.
@@ -77,7 +77,7 @@ and the instruments on the way out. A clip reveals them already at final size.
 **The clip is dropped entirely once settled.** Even a correct radius approximates
 a photographed edge; at rest the tray must show its own silhouette. The end
 radius is 22px, not the CSS 42px, because the tray is drawn by a 9-slice
-border-image whose corners render at the border width — clipping at 42px cut a
+border-image whose corners render at the border width - clipping at 42px cut a
 chord across each corner.
 
 ### The spring
@@ -93,18 +93,18 @@ const a = -STIFFNESS_LOW * (x - target) - c * v
 ```
 
 Substepped at 4ms with a clamped delta, so a dropped frame cannot destabilise
-the integrator. Damping 0.68 overshoots slightly past 1 — that is the pop.
+the integrator. Damping 0.68 overshoots slightly past 1 - that is the pop.
 
 ### Choreography
 
-**Open** — bowl flares to 1.22 and dissolves over 190ms; tray reveals on the
+**Open** - bowl flares to 1.22 and dissolves over 190ms; tray reveals on the
 spring; instruments stagger in at `130 + i × 55` ms, 300ms each; scalpel arrives
 at 260ms.
 
-**Close** — reverse; the tray folds back to the bowl footprint and the bowl
+**Close** - reverse; the tray folds back to the bowl footprint and the bowl
 returns with overshoot after 150ms.
 
-**Item tap** — navigate immediately, then a 220ms beat so the pressed state
+**Item tap** - navigate immediately, then a 220ms beat so the pressed state
 reads, then stow. `Escape` and a scrim tap also close.
 
 ### The shadow is a separate layer
@@ -112,7 +112,7 @@ reads, then stow. `Escape` and a scrim tap also close.
 `.tray-root::before` carries the cast shadow, outside the clip, fading and
 widening with the reveal.
 
-It used to be a `drop-shadow` filter on the tray itself — but a clip-path clips
+It used to be a `drop-shadow` filter on the tray itself - but a clip-path clips
 an element's shadow along with its content, so the shadow was cut off at the clip
 boundary during the animation and then appeared all at once when the clip was
 released at settle. That was a visible flash.
@@ -144,7 +144,7 @@ filename. See [03-ASSET-PIPELINE](03-ASSET-PIPELINE.md).
 
 Two signals, because one is not enough on bright metal.
 
-**A milled recess** — darkened well, hard shadow under the top lip, bright return
+**A milled recess** - darkened well, hard shadow under the top lip, bright return
 along the bottom where light catches the far wall. Machined into the tray rather
 than a highlight pasted on.
 
@@ -183,7 +183,7 @@ Two things worth remembering:
 off the part that overhangs the rim.
 
 **Rotation pivots about the centre.** With the origin near one end, the far end
-swings down by `0.78 × length × sin(θ)` — about 25px at 14° — which pushed the
+swings down by `0.78 × length × sin(θ)` - about 25px at 14° - which pushed the
 whole instrument below the tray regardless of what `bottom` was set to. Pivoting
 about the centre splits that travel evenly.
 
@@ -191,9 +191,9 @@ about the centre splits that travel evenly.
 
 ## Retained from v1
 
-- **Persona-aware** — `Shell` passes the tab array; the tray never decides
-- **Prefix active matching** — `/app/tests/labs/panel-blood` still marks Tests
-- **Hidden on immersive routes** — `/app/train/edge`, `/app/calm/check`
-- **Verification pip** — on the Profile slot *and* the closed bowl, since the tray is shut most of the time
+- **Persona-aware** - `Shell` passes the tab array; the tray never decides
+- **Prefix active matching** - `/app/tests/labs/panel-blood` still marks Tests
+- **Hidden on immersive routes** - `/app/train/edge`, `/app/calm/check`
+- **Verification pip** - on the Profile slot *and* the closed bowl, since the tray is shut most of the time
 - **Safe-area insets** on both bowl and tray
 - **`prefers-reduced-motion`** collapses the whole sequence

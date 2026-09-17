@@ -34,7 +34,7 @@ submitted sessions by a trigger and clamped to 0..1000.
 
 Stated plainly, because it matters: session payloads are still client-supplied,
 so a determined user can POST fabricated sessions. Deriving the score closes the
-one-line cheat. It does not make the leaderboard trustworthy — that needs
+one-line cheat. It does not make the leaderboard trustworthy - that needs
 server-side scoring from raw telemetry, which is a product decision.
 
 ### 2. The app could not write its own audit trail
@@ -44,7 +44,7 @@ ERROR: new row violates row-level security policy for table "events"
 ```
 
 `audit.events` had a SELECT policy and no INSERT policy, so the application was
-locked out of its own log. The naive fix — add an INSERT policy — is worse than
+locked out of its own log. The naive fix - add an INSERT policy - is worse than
 the bug, because a policy permissive enough for the app to log its own events is
 permissive enough to **forge someone else's history**.
 
@@ -59,7 +59,7 @@ Worse than a failing test, because they are green.
 **Cross-tenant write.** The probe was `insert ... select subject_id from
 health.subjects where user_id = victim`. The inner SELECT was itself
 RLS-filtered, so it inserted zero rows, raised nothing, and reported "allowed"
-— proving nothing about writes. Fixed by capturing the victim's real
+- proving nothing about writes. Fixed by capturing the victim's real
 `subject_id` before dropping privileges and handing it to the attacker, which
 is the only version of the test that means anything.
 
@@ -79,7 +79,7 @@ throw.** A filtered SELECT returns zero rows rather than erroring, so
 
 | Test | Where it lives | Status |
 |---|---|---|
-| Wrong password 100 times | Supabase Auth | Built in — 30/hour per IP, exponential backoff. Verify, don't rebuild. |
+| Wrong password 100 times | Supabase Auth | Built in - 30/hour per IP, exponential backoff. Verify, don't rebuild. |
 | OTP brute force | Supabase Auth | Built in. Your UI already models 5 attempts / 3 resends. |
 | Expired OTP | Supabase Auth | Server-side TTL. UI copy exists. |
 | Reused OTP | Supabase Auth | Single-use server-side. |
@@ -91,7 +91,7 @@ throw.** A filtered SELECT returns zero rows rather than erroring, so
 
 **The honest framing for a write-up:** most of these are Supabase's job, and
 rebuilding them would be worse than using them. The valuable work is
-*demonstrating* they hold — a script that fires 100 bad passwords and shows the
+*demonstrating* they hold - a script that fires 100 bad passwords and shows the
 429 is more convincing than a claim, and takes an afternoon.
 
 The one genuinely yours is **token manipulation**, because it proves the client
@@ -103,14 +103,14 @@ claim. Worth showing.
 
 | Test | Status |
 |---|---|
-| Malformed data | **Covered** — 7 assertions on constraints |
-| Duplicate records | **Covered** — unique constraints, handle collisions |
-| SQL injection | **Covered** — literal and jsonb payload; stored verbatim, tables intact |
-| Huge payloads | **Covered** — 64 KiB jsonb cap, 10 MB document cap |
-| Concurrent writes | **Not yet** — see below |
-| Deleted records | **Covered** — cascade to health and training verified |
-| Corrupted relationships | **Covered** — orphan FKs rejected |
-| Unauthorized API requests | **Covered** — 11 cross-tenant and escalation assertions |
+| Malformed data | **Covered** - 7 assertions on constraints |
+| Duplicate records | **Covered** - unique constraints, handle collisions |
+| SQL injection | **Covered** - literal and jsonb payload; stored verbatim, tables intact |
+| Huge payloads | **Covered** - 64 KiB jsonb cap, 10 MB document cap |
+| Concurrent writes | **Not yet** - see below |
+| Deleted records | **Covered** - cascade to health and training verified |
+| Corrupted relationships | **Covered** - orphan FKs rejected |
+| Unauthorized API requests | **Covered** - 11 cross-tenant and escalation assertions |
 
 **Concurrent writes** is the real gap. Two devices editing the same profile is
 currently last-write-wins with no detection. The fix is a `version` column and
@@ -121,7 +121,7 @@ adapter, because the adapter has to surface the conflict.
 ### Infrastructure
 
 Every item here is about **the client**, and the client currently has no network
-layer at all — everything is `localStorage`, which never fails. These cannot be
+layer at all - everything is `localStorage`, which never fails. These cannot be
 tested until the adapter exists, and the adapter should be *designed* for them:
 
 | Test | What the adapter needs |
@@ -130,7 +130,7 @@ tested until the adapter exists, and the adapter should be *designed* for them:
 | Auth unavailable | Existing session keeps working until expiry |
 | Network interruption | Queue writes, replay on reconnect |
 | API timeout | Explicit timeouts, not indefinite spinners |
-| Duplicate requests | **Idempotency keys** — the important one |
+| Duplicate requests | **Idempotency keys** - the important one |
 | Failed transactions | Roll back locally so the UI matches the server |
 | Partially completed operations | Same, plus a resume path for onboarding |
 
@@ -165,8 +165,8 @@ commit.
 **POPIA data-subject rights.** Export and deletion are UI buttons today. Under
 POPIA they are legal obligations with deadlines. Deletion in particular is
 harder than it looks: `on delete cascade` removes health and training data, but
-the audit trail is append-only and deliberately survives. That tension —
-erasure versus an immutable log — is a genuinely interesting thing to write
+the audit trail is append-only and deliberately survives. That tension -
+erasure versus an immutable log - is a genuinely interesting thing to write
 about, and "we thought about it and here is the reasoning" beats either extreme.
 
 ---
@@ -177,9 +177,9 @@ about, and "we thought about it and here is the reasoning" beats either extreme.
    is rejected. Small, closes the last database gap.
 2. **Client adapter with idempotency and fault injection built in.** Do not
    write the happy path first and retrofit resilience.
-3. **A rate-limit demonstration script** once Supabase exists — 100 bad
+3. **A rate-limit demonstration script** once Supabase exists - 100 bad
    passwords, 20 OTP guesses, capture the 429s.
-4. **Token manipulation demo** — tamper with a claim, show the rejection.
+4. **Token manipulation demo** - tamper with a claim, show the rejection.
 5. Storage policies when credential upload becomes real.
 
 Steps 1 and 2 are the ones that need doing properly. Steps 3 and 4 are an

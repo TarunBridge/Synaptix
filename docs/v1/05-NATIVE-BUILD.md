@@ -1,6 +1,6 @@
-# 05 — Native builds
+# 05 - Native builds
 
-Full step-by-step instructions live in [../BUILD.md](../BUILD.md). This document covers the *architecture* of the native packaging — what was added and why.
+Full step-by-step instructions live in [../BUILD.md](../BUILD.md). This document covers the *architecture* of the native packaging - what was added and why.
 
 ---
 
@@ -8,7 +8,7 @@ Full step-by-step instructions live in [../BUILD.md](../BUILD.md). This document
 
 Capacitor 7 rather than a React Native rewrite. The web app is built to `dist/`, copied into each native project's assets, and served inside a WebView from `https://localhost`.
 
-The HTTPS scheme is not cosmetic — WebCrypto, WebAuthn and the motion APIs all require a secure context and refuse to run from `file://`.
+The HTTPS scheme is not cosmetic - WebCrypto, WebAuthn and the motion APIs all require a secure context and refuse to run from `file://`.
 
 ```
 src/  ──build──▶  dist/  ──cap sync──▶  android/app/src/main/assets/public/
@@ -21,7 +21,7 @@ src/  ──build──▶  dist/  ──cap sync──▶  android/app/src/main
 
 ## The platform abstraction
 
-`src/lib/platform.ts` — the single place the app branches on runtime. Everything else stays platform-agnostic.
+`src/lib/platform.ts` - the single place the app branches on runtime. Everything else stays platform-agnostic.
 
 ```ts
 isNative()            // Capacitor WebView vs browser
@@ -36,11 +36,11 @@ capabilities()        // capability report shown in Sensor Preparation
 
 Capacitor plugins are imported **lazily**, so the pure-web build never loads them and never crashes when they are absent.
 
-### Haptics — the one real platform difference
+### Haptics - the one real platform difference
 
 **`navigator.vibrate` does not exist in Safari on iOS.** No polyfill, no permission, no workaround. Apple has never shipped it.
 
-That means the POP effect and the layered-resistance haptic bed — the sensory core of Surgeon's Edge — are **silent on any iPhone unless the native build is used**.
+That means the POP effect and the layered-resistance haptic bed - the sensory core of Surgeon's Edge - are **silent on any iPhone unless the native build is used**.
 
 Handled three ways rather than failing silently:
 
@@ -94,11 +94,11 @@ Network-first with cache fallback, `index.html` as the offline fallback.
 | Min SDK | 23 · Compile/Target 35 |
 | AGP | 8.7.2 · Gradle 8.11.1 |
 | **JDK 21 required** | `capacitor.build.gradle` sets `sourceCompatibility VERSION_21`. Not 17. |
-| `FLAG_SECURE` | Set in `MainActivity.java` — blocks screenshots and task-switcher thumbnails |
+| `FLAG_SECURE` | Set in `MainActivity.java` - blocks screenshots and task-switcher thumbnails |
 | Release signing | Reads `android/keystore.properties` if present; absent, release stays unsigned and debug is unaffected |
 | APK reporter | A Gradle `doLast` prints the absolute path and copies the APK to the project root |
 
-### Vendored Capacitor modules — important
+### Vendored Capacitor modules - important
 
 Capacitor normally points Gradle at library projects **inside `node_modules`**:
 
@@ -106,17 +106,17 @@ Capacitor normally points Gradle at library projects **inside `node_modules`**:
 project(':capacitor-android').projectDir = new File('../node_modules/@capacitor/android/capacitor')
 ```
 
-`node_modules` is not committed, so any machine without `npm install` fails with a wall of `No matching variant of project :capacitor-* … No variants exist`, which explains nothing.
+`node_modules` is not committed, so any machine without `npm install` fails with a wall of `No matching variant of project :capacitor-* ... No variants exist`, which explains nothing.
 
 Fixed by **vendoring**. `android/capacitor-modules/` holds committed copies of all five modules (~700 KB of Java source), and `android/settings.gradle` prefers them:
 
 ```groovy
 if (vendored.exists())        apply from: vendored
 else if (nodeModules.exists()) apply from: 'capacitor.settings.gradle'
-else                           throw new GradleException("…npm install…")
+else                           throw new GradleException("...npm install...")
 ```
 
-**`android/` is therefore self-contained.** Open it in Android Studio and press Run — no Node, no npm.
+**`android/` is therefore self-contained.** Open it in Android Studio and press Run - no Node, no npm.
 
 Refresh after adding or upgrading a plugin:
 
@@ -133,7 +133,7 @@ npm run vendor:capacitor      # npm run sync does this automatically
 | Requirements | macOS, Xcode 16+, CocoaPods, Apple Developer account for device installs |
 | `contentInset` | `always` |
 | App-bound domains | `limitsNavigationsToAppBoundDomains: true` |
-| Usage strings | Motion, Face ID, microphone — each explains the actual purpose |
+| Usage strings | Motion, Face ID, microphone - each explains the actual purpose |
 | Full screen | `UIRequiresFullScreen` |
 | Screenshot protection | **Not implemented.** No `FLAG_SECURE` equivalent; needs a secure-overlay technique in `AppDelegate.swift`. |
 
@@ -143,15 +143,15 @@ npm run vendor:capacitor      # npm run sync does this automatically
 
 | Script | Purpose |
 | --- | --- |
-| `npm run doctor` | Checks Node, JDK, SDK, API 35, `local.properties`, Capacitor modules, wrapper, devices, iOS tooling — with the fix next to each failure |
+| `npm run doctor` | Checks Node, JDK, SDK, API 35, `local.properties`, Capacitor modules, wrapper, devices, iOS tooling - with the fix next to each failure |
 | `npm run setup:android` | Finds the SDK, escapes the Windows path correctly, writes `local.properties` |
-| `npm run apk` | Build → locate → copy to project root → print install commands |
+| `npm run apk` | Build -> locate -> copy to project root -> print install commands |
 | `npm run apk:where` | Locate without building |
 | `npm run vendor:capacitor` | Refresh the vendored Android modules |
 | `npm run reset:ide` | Clear `.idea` / `.gradle` state when the IDE gets confused |
 | `npm run fix:android` | `npm install && npm run sync && npm run setup:android` |
-| `scripts/gradle.mjs` | Cross-platform wrapper runner — `gradlew.bat` on Windows, `./gradlew` elsewhere |
-| `.github/workflows/android.yml` | Builds a debug APK on GitHub runners — zero local tooling |
+| `scripts/gradle.mjs` | Cross-platform wrapper runner - `gradlew.bat` on Windows, `./gradlew` elsewhere |
+| `.github/workflows/android.yml` | Builds a debug APK on GitHub runners - zero local tooling |
 
 Each exists because a specific failure was hit during setup. See [07-CHANGELOG](07-CHANGELOG.md).
 
@@ -159,9 +159,9 @@ Each exists because a specific failure was hit during setup. See [07-CHANGELOG](
 
 ## Before shipping
 
-1. `localStorage` → `@capacitor/preferences` (EncryptedSharedPreferences / Keychain) → server-side.
+1. `localStorage` -> `@capacitor/preferences` (EncryptedSharedPreferences / Keychain) -> server-side.
 2. Certificate pinning once an API exists.
 3. Jailbreak / root detection.
 4. iOS screenshot protection.
 5. Biometric step-up wired to Face ID / fingerprint.
-6. App Store and Play data-safety declarations. Apple scrutinises anything resembling symptom assessment — the Neutralizer's framing as reassurance rather than diagnosis will matter at review. Budget time for it.
+6. App Store and Play data-safety declarations. Apple scrutinises anything resembling symptom assessment - the Neutralizer's framing as reassurance rather than diagnosis will matter at review. Budget time for it.

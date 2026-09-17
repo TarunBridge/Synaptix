@@ -1,6 +1,6 @@
-# Synaptix — technology stack
+# Synaptix - technology stack
 
-Version 2.3.0. Every version below is the one actually pinned in the repo.
+Version 2.5.0. Every version below is the one pinned in the repo.
 
 ---
 
@@ -8,7 +8,7 @@ Version 2.3.0. Every version below is the one actually pinned in the repo.
 
 Synaptix is a **cross-platform mobile application** built as a React single-page
 app in TypeScript, bundled by Vite, and wrapped in a native Android shell by
-Capacitor. The backend is Supabase — managed PostgreSQL with authentication,
+Capacitor. The backend is Supabase - managed PostgreSQL with authentication,
 row-level security and edge functions. Transactional email is delivered through
 Resend over SMTP. The result is one codebase that runs as an installable Android
 APK and, unchanged, in a browser.
@@ -47,7 +47,7 @@ APK and, unchanged, in a browser.
 | **React** | 19.2 | UI library. Function components and hooks throughout. |
 | **React Router** | 7.18 | Client-side routing. `HashRouter`, required because a WebView serves from a fixed origin with no history server. |
 | **Vite** | 8.2 | Build tool and dev server. |
-| **CSS** | — | Hand-written, custom properties for theming. No framework. |
+| **CSS** | - | Hand-written, custom properties for theming. No framework. |
 | **oxlint** | 1.75 | Linter (Rust-based). |
 
 **No state library.** A ~60-line observable store (`src/lib/store.ts`) backed by
@@ -61,9 +61,9 @@ would be dead weight at this size.
 | Technology | Version | Role |
 |---|---|---|
 | **Capacitor** | 7.6 | Wraps the web build in a native app and bridges to device APIs. |
-| **Java** | — | `MainActivity`, the single native source file. |
+| **Java** | - | `MainActivity`, the single native source file. |
 | **Gradle** | 8.11.1 | Android build system. |
-| **Android Gradle Plugin** | 8.7.2 | — |
+| **Android Gradle Plugin** | 8.7.2 | - |
 | **JDK** | 21 | Required by AGP 8.7. |
 
 Android targets: `minSdk 23` (Android 6.0), `compileSdk`/`targetSdk 35`
@@ -78,7 +78,7 @@ context.
 
 ---
 
-## Backend — Supabase
+## Backend - Supabase
 
 | Component | Role |
 |---|---|
@@ -87,7 +87,7 @@ context.
 | **PostgREST** | Auto-generated REST API over the schema. |
 | **Row Level Security** | Authorisation, enforced by the database on every query. |
 | **Edge Functions** | Deno/TypeScript serverless (`send-sms`, not yet deployed). |
-| **supabase-js** | 2.109 — client SDK. |
+| **supabase-js** | 2.109 - client SDK. |
 
 ### Schema design
 
@@ -102,8 +102,8 @@ Five schemas, separated by trust domain rather than by feature:
 | `app` | Internal helper functions |
 
 **Self-asserted vs system-concluded** is the organising principle.
-`identity.profiles` is self-asserted — the user owns it and may edit it freely.
-`identity.assurance` is system-concluded — it carries role and verification
+`identity.profiles` is self-asserted - the user owns it and may edit it freely.
+`identity.assurance` is system-concluded - it carries role and verification
 status, so the client has a SELECT policy and **no write policy at all**. The
 only writers are the signup trigger, the verification service
 (`service_role`), and one narrow capped RPC (`declare_role`). A
@@ -132,7 +132,7 @@ domain resolves both.
 | Row Level Security on every table | `0001_domains_and_rls.sql` |
 | Privilege-escalation backstop trigger | `identity.reject_self_promotion()` |
 | Self-declared role capped at `PENDING` | `public.declare_role()` |
-| `FLAG_SECURE` — blocks screenshots and task-switcher capture | `MainActivity.java` (release builds) |
+| `FLAG_SECURE` - blocks screenshots and task-switcher capture | `MainActivity.java` (release builds) |
 | TOTP MFA with server-held factors | Supabase MFA + `TotpSetup.tsx` |
 | Custom JWT claims hook | `public.custom_access_token_hook` |
 | Append-only audit log | `audit.events` |
@@ -171,17 +171,17 @@ before every Android build, so the APK can never ship a stale bundle.
 | Redux / MobX / Zustand | A 60-line store covers the need. |
 | Tailwind / MUI / Bootstrap | The design is bespoke; a framework would be fought, not used. |
 | React Native / Flutter | Capacitor keeps one codebase running in both a browser and an APK, which suits a prototype that must be demoed either way. |
-| Firebase | Supabase gives real PostgreSQL and RLS — authorisation lives in the database, not in application code. |
+| Firebase | Supabase gives real PostgreSQL and RLS - authorisation lives in the database, not in application code. |
 | A custom backend server | Supabase supplies auth, API and RLS; hand-rolling authentication for a health app is the wrong risk. |
 
 ---
 
 ## Not yet implemented
 
-- SMS OTP — edge function written, not deployed.
-- True passkeys / fingerprint — needs Capacitor 8, native Credential Manager, a
+- SMS OTP - edge function written, not deployed.
+- True passkeys / fingerprint - needs Capacitor 8, native Credential Manager, a
   registered domain and `assetlinks.json`.
-- Login-time TOTP step-up — the adapter method exists; the Login screen does not
+- Login-time TOTP step-up - the adapter method exists; the Login screen does not
   yet call it.
-- Real health-data writes — the schema and RLS exist; the Home tab currently
+- Real health-data writes - the schema and RLS exist; the Home tab currently
   renders seeded illustrative content.

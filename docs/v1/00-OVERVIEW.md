@@ -1,8 +1,8 @@
-# Synaptix v1.0.0 — Documentation
+# Synaptix v1.0.0 - Documentation
 
 Frozen **9 September 2026**, immediately before the navigation replacement and UI revamp.
 
-This folder is the complete record of what v1 is, how it was built, and why each decision was made. It exists so the next phase can change things confidently — knowing what is load-bearing and what is cosmetic.
+This folder is the complete record of what v1 is, how it was built, and why each decision was made. It exists so the next phase can change things confidently - knowing what is load-bearing and what is cosmetic.
 
 ---
 
@@ -30,9 +30,9 @@ A working mobile application implementing the *one platform, two experiences* bl
 
 It is a **functional prototype**, not a shipping product. The distinction matters and is honoured throughout:
 
-- Real logic — state machines, cryptography, permission evaluation, sensor capture and scoring all genuinely execute.
-- Local persistence — no backend exists. State lives in `localStorage`.
-- No real clinical content — every rule set, reference range and educational article is scaffolding awaiting clinical governance sign-off.
+- Real logic - state machines, cryptography, permission evaluation, sensor capture and scoring all genuinely execute.
+- Local persistence - no backend exists. State lives in `localStorage`.
+- No real clinical content - every rule set, reference range and educational article is scaffolding awaiting clinical governance sign-off.
 - Unresolved items are visible **in the app itself** as amber notes on the screen they affect, not buried in a document.
 
 ### Two personas, one codebase
@@ -48,7 +48,7 @@ It is a **functional prototype**, not a shipping product. The distinction matter
 | Home leads with | Reassurance | Edge Score + Resume |
 | Language | Interpretive | Performance |
 
-Home and Profile are constant. Slots 2 and 3 bifurcate. Everything else — theme, density, copy, route guards — derives from a single field: `identity.experience`.
+Home and Profile are constant. Slots 2 and 3 bifurcate. Everything else - theme, density, copy, route guards - derives from a single field: `identity.experience`.
 
 ---
 
@@ -60,7 +60,7 @@ Six sessions, each driven by a specific request.
 2. **Implementation.** Vite + React + TypeScript. Domain model first, then the security layer, then the design system, then the screens. Approximately 6,900 lines across 25 source files.
 3. **Native packaging.** Wrapped with Capacitor. Real Android and iOS projects generated. A platform abstraction added for haptics, motion permission and the native shell.
 4. **Android SDK setup.** `local.properties` tooling, an environment doctor, a cross-platform Gradle runner, and a cloud CI build.
-5. **Build troubleshooting.** IDE state resets, the Gradle wrapper root-project issue, and the Capacitor `node_modules` dependency — resolved permanently by vendoring the Capacitor Android modules into the repository.
+5. **Build troubleshooting.** IDE state resets, the Gradle wrapper root-project issue, and the Capacitor `node_modules` dependency - resolved permanently by vendoring the Capacitor Android modules into the repository.
 6. **Freeze.** This documentation set, tagged `v1.0.0`.
 
 Full detail in [07-CHANGELOG](07-CHANGELOG.md).
@@ -84,11 +84,11 @@ synaptix/
 │  │
 │  ├─ components/
 │  │  ├─ ui.tsx         139   Icons, Card, Button, Field, Bar, Sheet, helpers
-│  │  ├─ shell.tsx       91   PhoneShell, StatusBar, TabBar, NavBar  ← nav lives here
+│  │  ├─ shell.tsx       91   PhoneShell, StatusBar, TabBar, NavBar  <- nav lives here
 │  │  └─ SidePanel.tsx  111   Desktop architecture inspector (not a product surface)
 │  │
 │  ├─ screens/
-│  │  ├─ Onboarding.tsx 787   Three registration paths, 7–14 steps each
+│  │  ├─ Onboarding.tsx 787   Three registration paths, 7-14 steps each
 │  │  ├─ Login.tsx      174   Credentials, MFA selection, recovery
 │  │  ├─ PatientHome    126   Patient dashboard
 │  │  ├─ Health.tsx     381   Health tab + labs, breathing, trends, learn
@@ -104,7 +104,7 @@ synaptix/
 │  └─ styles.css        505   Design tokens and every component style
 │
 ├─ android/                   Capacitor Android project (committed)
-│  └─ capacitor-modules/      Vendored Capacitor libs — builds without node_modules
+│  └─ capacitor-modules/      Vendored Capacitor libs - builds without node_modules
 ├─ ios/                       Capacitor iOS project (committed)
 ├─ scripts/                   doctor, setup-android, apk, gradle, vendor, reset-ide
 ├─ public/                    PWA manifest, service worker, icons

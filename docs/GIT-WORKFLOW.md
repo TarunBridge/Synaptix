@@ -1,40 +1,33 @@
 # Git workflow for Synaptix
 
-The repository history is already structured. This explains what is there, how
-to push it, and how to keep working the same way.
+How this repository is structured, and the process I follow when changing it.
 
 ---
 
-## What is already in the repo
+## Branch structure
 
-Six feature branches, each merged into `develop` with `--no-ff`, then `develop`
-merged into `master` and tagged:
+Each piece of work goes on its own branch, merges into `develop` with `--no-ff`,
+and reaches `master` only as a tagged release:
 
 ```
-*   release v2.3.0: Supabase auth, MFA, role fixes, branding   (master, tag v2.3.0)
+*   release v2.5.0: review desk                       (master, tag v2.5.0)
 |\
-| * release 2.3.0
-| *   merge: debug-only screenshots
-| | * allow screenshots in debug builds only
+| *   merge: admin review desk
+| *   merge: richer Home for both experiences
+| *   merge: onboarding resilience
+| *   merge: 0004 ordering fix
 | *   merge: launcher name and white splash
-| | * brand the launcher 'Synaptix', white splash
 | *   merge: onboarding completion, session reset and Home content
-| | * fix: dead 'Enter Synaptix' button, phantom auto-login, empty Home
 | *   merge: self-declared role at signup, capped at PENDING
-| | * fix: every account was provisioned as a patient
 | *   merge: authenticator-app MFA
-| | * real authenticator-app enrolment, server-held factors
-| * merge: Supabase auth backend (stage 1-2)
-| | * route the account flows through the real backend
-| | * wire Supabase email OTP, password and TOTP behind the app
+| *   merge: Supabase auth backend (stage 1-2)
 |/
 * adversarial database suite; fix two vulnerabilities it found
 ```
 
-`--no-ff` matters. Without it Git fast-forwards and the branch disappears from
-the graph, so the history stops showing that the work was ever separated. With
-it, each feature is a visible bubble — which is the thing a marker can actually
-see.
+`--no-ff` is the important part. Without it Git fast-forwards the label and the
+branch vanishes from the graph, leaving a flat line that hides the fact the work
+was ever separated. With it, each piece stays a visible bubble.
 
 ---
 
@@ -42,7 +35,7 @@ see.
 
 | Branch | Purpose |
 |---|---|
-| `master` | Only ever holds tagged, working releases. Never commit here directly. |
+| `master` | Tagged, working releases only. Never committed to directly. |
 | `develop` | Integration branch. Features merge here first. |
 | `feature/*` | A new capability. |
 | `fix/*` | A defect with observed symptoms. |
@@ -50,34 +43,7 @@ see.
 
 ---
 
-## Pushing to GitHub for the first time
-
-Create an **empty** repo on github.com — no README, no .gitignore, no licence.
-Those create a commit on their side and cause a rejected push.
-
-```powershell
-cd "C:\Users\Tarun\Desktop\Synaptix\synaptix"
-
-git remote add origin https://github.com/<you>/synaptix.git
-
-git push -u origin master
-git push -u origin develop
-git push origin --tags
-
-# Publish the feature branches so the structure is visible on GitHub
-git push origin feature/supabase-auth
-git push origin feature/totp-mfa
-git push origin fix/role-on-signup
-git push origin fix/onboarding-and-session
-git push origin feature/branding-and-splash
-git push origin chore/debug-screenshots
-```
-
-If a remote already exists: `git remote set-url origin <url>`.
-
----
-
-## The everyday loop
+## Everyday loop
 
 ```powershell
 git checkout develop
@@ -89,13 +55,13 @@ git checkout -b fix/login-totp-prompt        # one concern per branch
 git add -A
 git commit -m "short imperative subject
 
-Why the change was needed and what it does. Wrap at 72 columns."
+Why the change was needed and what it does. Wrapped at 72 columns."
 
 git push -u origin fix/login-totp-prompt
 ```
 
-Then either open a Pull Request on GitHub (better — it leaves a reviewable
-record), or merge locally:
+Then either open a Pull Request on GitHub (better for group work - it leaves a
+reviewable record) or merge locally:
 
 ```powershell
 git checkout develop
@@ -107,61 +73,65 @@ Cutting a release:
 
 ```powershell
 git checkout master
-git merge --no-ff develop -m "release v2.4.0: ..."
-git tag -a v2.4.0 -m "v2.4.0 — summary"
+git merge --no-ff develop -m "release v2.6.0: ..."
+git tag -a v2.6.0 -m "v2.6.0 - summary"
 git push origin master --tags
 ```
 
-Keep `package.json` `version` and `src/lib/version.ts` `APP_VERSION` in step
-with the tag. The About screen prints `APP_VERSION`, which is the only way to
-tell a stale APK from a current one on the phone.
+`package.json` `version` and `src/lib/version.ts` `APP_VERSION` must match the
+tag. The About screen prints `APP_VERSION`, which is the only way to tell a
+stale APK from a current one on the phone.
+
+Tag once and push it. Re-tagging an already-published version causes
+`! [rejected] (already exists)` on the next push; bump to the next patch number
+instead.
 
 ---
 
-## What is NOT committed, and why
+## What is deliberately not committed
 
-`.gitignore` already excludes these. Verify with `git status` before every push.
+`.gitignore` covers these. Worth a glance at `git status` before every push.
 
 | Excluded | Reason |
 |---|---|
 | `node_modules/` | Rebuilt by `npm install`. Thousands of files. |
 | `dist/` | Build output. Regenerated by `npm run build`. |
 | `android/app/build/`, `android/.gradle/` | Gradle output. Machine-specific. |
-| `android/local.properties` | Absolute SDK path from *your* machine. Breaks other clones. |
+| `android/local.properties` | Absolute SDK path from one machine. Breaks other clones. |
 | `.env`, `.env.*` | Local overrides. |
 | `*.keystore`, `*.jks`, `keystore.properties` | **Signing material. Never commit.** |
 | `*.apk`, `*.aab` | Large binaries; attach to a GitHub Release instead. |
 
-`android/app/src/main/assets/public/` is the copied web bundle. It is generated
-by `npm run sync:web`, so it does not belong in Git — the Gradle `syncWebAssets`
+`android/app/src/main/assets/public/` is the copied web bundle, generated by
+`npm run sync:web`, so it does not belong in Git - the Gradle `syncWebAssets`
 task rebuilds it.
 
-### One thing to check before your first push
+### The committed Supabase key
 
-The Supabase **anon key** is committed in `src/lib/auth/config.ts`. That is
-correct and intended: the anon key is a public identifier, and every table is
-guarded by RLS. Say so in your report, because a reader who spots a JWT in a
-public repo will otherwise assume a leak.
+The **anon** key is committed in `src/lib/auth/config.ts`. That is intentional:
+the anon key is a public identifier, and every table is guarded by Row Level
+Security, so authorisation is enforced by the database regardless of what the
+client sends.
 
-The **service_role / `sb_secret_`** key must never appear anywhere in the repo.
-Confirm:
+The **service_role / `sb_secret_`** key appears nowhere in the repository.
+Confirmed with:
 
 ```powershell
 git grep -i "service_role\|sb_secret_" -- . ":(exclude)supabase/migrations"
 ```
 
-Migration files legitimately mention `service_role` as a *grantee name*; that is
-a role reference, not a key.
+Migration files legitimately name `service_role` as a grantee; that is a role
+reference, not a key.
 
 ---
 
 ## Useful commands
 
 ```powershell
-git log --oneline --graph --all        # the picture above
+git log --oneline --graph --all        # the branch picture above
 git log --oneline master..develop      # what is staged for the next release
 git branch -vv                         # local branches and their upstreams
-git show v2.3.0 --stat                 # what a release contained
+git show v2.5.0 --stat                 # what a release contained
 git diff develop..feature/x            # what a branch changes
 ```
 
@@ -177,7 +147,7 @@ Never `git push --force` a branch anyone else has pulled.
 
 ---
 
-## Commit message style used here
+## Commit message style
 
 ```
 fix: every account was provisioned as a patient
@@ -191,7 +161,7 @@ Three faults stacked:
   ...
 ```
 
-Subject line imperative and under ~72 characters, blank line, then the body
-explaining **why**. The diff already shows what changed; the message has to
-carry the reasoning. For a graded project this is where you demonstrate that a
-fix was diagnosed rather than guessed at.
+Imperative subject under ~72 characters, blank line, then a body explaining
+**why**. The diff already shows what changed; the message has to carry the
+reasoning. For an assessed project this is where the diagnosis gets recorded,
+which matters more than the code itself.
