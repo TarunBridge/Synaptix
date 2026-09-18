@@ -1098,7 +1098,17 @@ html[data-contrast='high'] .chip.chip[aria-pressed='true'] {
   position: relative;
   transform: translateZ(0);   /* containing block for the fixed .scrim */
   width: 100%; max-width: 420px; margin: 0 auto; height: 100%;
-  background: var(--page); display: flex; flex-direction: column;
+  background: var(--page);
+  /* The console sits OUTSIDE PhoneShell, which is where the app normally
+     picks up its text colour. Without this, headings and labels fell back
+     to the browser default black instead of the palette's --text, so the
+     review desk did not match the rest of the app. */
+  color: var(--text);
+  display: flex; flex-direction: column;
 }
+.phone--admin h1,
+.phone--admin h2,
+.phone--admin h3 { color: var(--text); }
+.phone--admin label { color: var(--text-dim); }
 .phone--admin .viewport { flex: 1; overflow-y: auto; }
 .phone--admin .screen { padding: 16px 18px 24px; }

@@ -224,6 +224,7 @@ async function createAccountSupabase(draft: DraftAccount): Promise<void> {
   const role = draft.role ?? roleFromIntent(draft.intent)
   const isMedical = role !== 'PATIENT'
   const email = draft.email.trim().toLowerCase()
+  let passwordDeferred = false
 
   // The email-OTP step (Onboarding → OtpStep) has ALREADY created and
   // signed in this auth user via signInWithOtp({ shouldCreateUser: true }).
@@ -242,12 +243,33 @@ async function createAccountSupabase(draft: DraftAccount): Promise<void> {
     // the user presses the button again, and the password is by then already
     // set. Supabase answers a repeat with "New password should be different
     // from the old password", which is not an error worth surfacing here.
-    const { error: uErr } = await sb.auth.updateUser({
-      ...(draft.password ? { password: draft.password } : {}),
-      data: signupMetadata(draft, role),
-    })
-    if (uErr && !isPasswordUnchanged(uErr.message)) {
-      throw new Error(backendMessage(uErr.message))
+    // Metadata first, on its own. It is not a credential change, so it
+    // never trips the assurance-level rule below.
+    const { error: mErr } = await sb.auth.updateUser({ data: signupMetadata(draft, role) })
+    if (mErr) throw new Error(backendMessage(mErr.message))
+
+    // Password second, and tolerantly.
+    //
+    // Once an authenticator is enrolled the account is aal2, and Supabase
+    // refuses a password change from a session that has only reached aal1:
+    //   "AAL2 session is required to update email or password when MFA is
+    //    enabled."
+    // Enrolling during onboarding (which is the right order for the user)
+    // therefore blocked account creation outright at the final step.
+    //
+    // The password is set here as a convenience, not a requirement: the
+    // account already exists and is signed in via the email OTP. If the
+    // session cannot carry the change, finish the sign-up and tell the
+    // user where to set it - never strand them on the last screen.
+    if (draft.password) {
+      const { error: pwErr } = await sb.auth.updateUser({ password: draft.password })
+      if (pwErr && !isPasswordUnchanged(pwErr.message) && !isAalRequired(pwErr.message)) {
+        throw new Error(backendMessage(pwErr.message))
+      }
+      if (pwErr && isAalRequired(pwErr.message)) {
+        console.warn('[synaptix] password deferred: session is aal1 while MFA is enrolled')
+        passwordDeferred = true
+      }
     }
   } else {
     const { error: err } = await sb.auth.signUp({
@@ -313,6 +335,15 @@ async function createAccountSupabase(draft: DraftAccount): Promise<void> {
   }
 
   await hydrateFromSupabase()
+
+  if (passwordDeferred) {
+    notify({
+      kind: 'CREDENTIAL',
+      title: 'Set your password',
+      body: 'Your authenticator is active. Add a password under Profile, '
+          + 'Sign-in and MFA, so you can sign in without a code as well.',
+    })
+  }
 }
 
 /**
@@ -364,6 +395,15 @@ function signupMetadata(draft: DraftAccount, role: Role): Record<string, unknown
     // reach PENDING — never a verified state. See migration 0004.
     role,
   }
+}
+
+/**
+ * Supabase refuses credential changes from an aal1 session once a factor is
+ * enrolled. Not an error worth failing sign-up over - see
+ * createAccountSupabase.
+ */
+function isAalRequired(msg: string): boolean {
+  return /aal2 session is required|assurance level/i.test(msg)
 }
 
 /** Supabase's answer when the password is being re-set to its current value. */
