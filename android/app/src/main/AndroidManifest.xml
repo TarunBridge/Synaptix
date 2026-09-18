@@ -38,4 +38,12 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Device unlock (fingerprint / face / device PIN).
+         The biometric plugin does not declare this itself, so without it
+         BiometricManager reports no available authenticator and the toggle
+         in Security showed "The device unlock service did not respond".
+         USE_FINGERPRINT covers API 23-28; USE_BIOMETRIC covers 28+. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <uses-permission android:name="android.permission.USE_FINGERPRINT" />
 </manifest>

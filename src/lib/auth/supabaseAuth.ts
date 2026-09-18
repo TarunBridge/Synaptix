@@ -150,7 +150,34 @@ export async function enrollTotp(): Promise<
   { ok: true; enrollment: TotpEnrollment } | { ok: false; error: string }
 > {
   const sb = getSupabase()
-  const { data, error } = await sb.auth.mfa.enroll({ factorType: 'totp' })
+
+  // Clear any UNVERIFIED factor left behind by an abandoned attempt.
+  //
+  // Supabase keys factors by friendly name, and an enrolment that was
+  // started but never confirmed still occupies that slot. The second
+  // attempt then failed with:
+  //   A factor with the friendly name "" for this user already exists
+  // which is both unrecoverable from the UI and meaningless to the user.
+  // Verified factors are deliberately left alone: removing one silently
+  // would be a downgrade the account holder never asked for.
+  try {
+    const { data: existing } = await sb.auth.mfa.listFactors()
+    const stale = (existing?.all ?? []).filter(
+      (f) => f.factor_type === 'totp' && f.status !== 'verified',
+    )
+    for (const f of stale) {
+      await sb.auth.mfa.unenroll({ factorId: f.id }).catch(() => undefined)
+    }
+  } catch {
+    /* listing is best-effort; enrol below will report the real problem */
+  }
+
+  // A distinct friendly name per factor, so a future second factor cannot
+  // collide with this one either.
+  const { data, error } = await sb.auth.mfa.enroll({
+    factorType: 'totp',
+    friendlyName: `Synaptix ${new Date().toISOString().slice(0, 16)}`,
+  })
   if (error || !data?.totp) {
     return { ok: false, error: friendly(error?.message ?? 'Could not start authenticator setup.') }
   }
@@ -171,6 +198,24 @@ export async function verifyTotp(
     code: code.replace(/\s/g, ''),
   })
   return error ? { ok: false, error: friendly(error.message) } : { ok: true }
+}
+
+/**
+ * Remove every MFA factor on the account. Used by the prototype reset, which
+ * must return a genuinely clean slate: factors live server-side and outlive a
+ * localStorage wipe, so without this the next sign-up collided with the
+ * authenticator left behind by the previous one.
+ */
+export async function unenrollAllFactors(): Promise<number> {
+  const sb = getSupabase()
+  const { data } = await sb.auth.mfa.listFactors()
+  const all = data?.all ?? []
+  let n = 0
+  for (const f of all) {
+    const { error } = await sb.auth.mfa.unenroll({ factorId: f.id })
+    if (!error) n += 1
+  }
+  return n
 }
 
 /** Remove a factor (used to clean up an abandoned, unverified enrolment). */
@@ -222,6 +267,12 @@ export async function sendPasswordReset(email: string) {
 // Keep Supabase error strings readable for the user.
 function friendly(msg: string): string {
   if (!msg || !msg.trim()) return ''
+  if (/friendly name .* already exists/i.test(msg)) {
+    return 'A previous authenticator setup was left half-finished. Close this and try again.'
+  }
+  if (/aal2|assurance level/i.test(msg)) {
+    return 'That change needs a code from your authenticator app first.'
+  }
   if (/invalid login credentials/i.test(msg)) return 'Incorrect email or code. Please try again.'
   if (/email.*rate limit|rate limit.*email|sms.*rate limit|over the email|too many emails/i.test(msg)) {
     return 'Too many emails sent recently. Wait an hour, or connect a custom SMTP provider.'
