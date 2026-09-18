@@ -45,6 +45,22 @@ async function plugin() {
   return m.BiometricAuth
 }
 
+/**
+ * Never let a plugin call hang the UI.
+ *
+ * The toggle previously sat on "Checking this device..." forever, because a
+ * version mismatch meant checkBiometry() resolved against a different
+ * Capacitor bridge and the promise never settled. The mismatch is fixed, but
+ * an unbounded await on a native bridge is a bad bet regardless: if the
+ * bridge is missing the UI should say so, not wait.
+ */
+function withTimeout<T>(pr: Promise<T>, ms: number): Promise<T> {
+  return Promise.race([
+    pr,
+    new Promise<T>((_, rej) => setTimeout(() => rej(new Error('timeout')), ms)),
+  ])
+}
+
 /** What this handset can actually do. */
 export async function capability(): Promise<LockCapability> {
   if (!isNative()) {
@@ -54,8 +70,8 @@ export async function capability(): Promise<LockCapability> {
     }
   }
   try {
-    const BiometricAuth = await plugin()
-    const info = await BiometricAuth.checkBiometry()
+    const BiometricAuth = await withTimeout(plugin(), 4000)
+    const info = await withTimeout(BiometricAuth.checkBiometry(), 4000)
     if (!info.isAvailable && !info.strongBiometryIsAvailable) {
       return {
         available: false, kind: 'NONE',
@@ -69,10 +85,13 @@ export async function capability(): Promise<LockCapability> {
       : raw.includes('finger') || raw.includes('touch') ? 'FINGERPRINT'
       : 'CREDENTIAL'
     return { available: true, kind }
-  } catch {
+  } catch (e) {
+    const timedOut = e instanceof Error && e.message === 'timeout'
     return {
       available: false, kind: 'NONE',
-      reason: 'This device did not report any unlock method.',
+      reason: timedOut
+        ? 'The device unlock service did not respond. Reinstall the app if this persists.'
+        : 'This device did not report any unlock method.',
     }
   }
 }

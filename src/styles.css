@@ -659,6 +659,9 @@ p { margin: 0; line-height: 1.55; }
      could reveal. Fixing it to the phone frame makes the overlay always
      exactly one screen tall, wherever the page happens to be scrolled. */
   position: fixed; inset: 0;
+  /* dvh rather than %, so the overlay tracks the WebView's real visible
+     height when the Android navigation bar or keyboard changes it. */
+  height: 100dvh;
   background: color-mix(in srgb, var(--slate-900) 62%, transparent);
   backdrop-filter: blur(5px);
   z-index: 100; display: flex; align-items: flex-end; animation: fade .2s;
@@ -672,9 +675,20 @@ p { margin: 0; line-height: 1.55; }
      it. */
   padding: 0 20px calc(26px + env(safe-area-inset-bottom));
   animation: slideup .3s var(--ease);
-  /* Cap against the scrim, and scroll internally. 88% leaves the scrim
-     visible above, so it is obvious there is a page behind to dismiss to. */
-  max-height: 88%; overflow-y: auto;
+
+  /* Height.
+     A percentage cap (88%) resolved against .phone, which on device is
+     100dvh - and a Capacitor WebView reports dvh inconsistently while the
+     navigation bar and keyboard come and go. The sheet was therefore laid
+     out shorter than the scrim and left a grey band beneath it.
+
+     `auto` height with a min()-based cap fixes both ends: a short sheet
+     hugs its content, a tall one stops just below the top of the scrim,
+     and either way the bottom edge is flush because the scrim aligns its
+     child to flex-end. */
+  height: auto;
+  max-height: min(88%, calc(100% - 44px));
+  overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
 }
