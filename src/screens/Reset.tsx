@@ -5,7 +5,8 @@ import { Icon } from '../components/ui'
 import { store } from '../lib/store'
 import { resetPrefs } from '../lib/theme'
 import { useRealBackend } from '../lib/auth/provider'
-import { signOut as sbSignOut } from '../lib/auth/supabaseAuth'
+import { signOut as sbSignOut, unenrollAllFactors } from '../lib/auth/supabaseAuth'
+import { disable as disableDeviceLock } from '../lib/auth/deviceLock'
 
 /**
  * Test-data reset, reachable at #/reset without opening DevTools.
@@ -41,9 +42,24 @@ export default function Reset() {
         // signed the user back in — as a PATIENT, because the freshly wiped
         // store had no role. Kill the server session first.
         if (real) {
-          try { await sbSignOut() } catch { /* offline — local wipe still applies */ }
+          // Unenrol MFA factors BEFORE signing out, while the session can
+          // still authorise it. Without this, "Reset prototype data" wiped
+          // the device but left the authenticator attached to the account,
+          // so the next sign-up hit:
+          //   A factor with the friendly name "" for this user already exists
+          // and the reset did not actually return a clean slate.
+          try {
+            const n = await unenrollAllFactors()
+            if (n > 0) done.push(`Removed ${n} authenticator factor${n === 1 ? '' : 's'}`)
+          } catch { /* best effort */ }
+
+          try { await sbSignOut() } catch { /* offline, local wipe still applies */ }
           done.push('Signed out of Supabase')
         }
+
+        // The device lock is a local preference and must not survive a reset,
+        // or the next launch prompts for a fingerprint on a wiped app.
+        disableDeviceLock()
         store.reset()
         done.push('Account, health vault, training and audit trail')
         if (keep !== 'theme') {
