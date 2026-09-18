@@ -454,6 +454,29 @@ p { margin: 0; line-height: 1.55; }
 .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex: none; }
 
 /* ── Forms ───────────────────────────────────────────────── */
+/* Password field with a reveal toggle.
+   The icon sits INSIDE the input's padding rather than beside it, so the
+   field keeps its full width and the layout matches every other input. */
+.pw { position: relative; display: flex; }
+.pw__input { padding-right: 46px; }
+.pw__toggle {
+  position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
+  width: 38px; height: 38px; border: 0; border-radius: 10px;
+  background: transparent; cursor: pointer;
+  display: grid; place-items: center;
+  /* --text-faint, the same grey as hint text, so it reads as an affordance
+     rather than competing with the value being typed. */
+  color: var(--text-faint);
+  transition: color .14s, background .14s;
+}
+.pw__toggle:hover { color: var(--text-dim); background: var(--fill-1); }
+.pw__toggle:active { background: var(--fill-2); }
+.pw__toggle[aria-pressed='true'] { color: var(--accent-strong); }
+/* Chromium and Safari add their own reveal control; two is confusing. */
+.pw__input::-ms-reveal,
+.pw__input::-ms-clear { display: none; }
+.pw__input::-webkit-credentials-auto-fill-button { margin-right: 34px; }
+
 .field { display: flex; flex-direction: column; gap: 7px; }
 .label { font-size: 12.5px; font-weight: 620; color: var(--text-dim); }
 .input, .select, .textarea {

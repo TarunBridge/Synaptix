@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button, Card, Field, Icon, FillIn } from '../components/ui'
+import { Button, Card, Field, PasswordInput, Icon, FillIn } from '../components/ui'
 import { PhoneShell } from '../components/shell'
 import { OtpStep } from './Onboarding'
 import { Wordmark } from './Splash'
@@ -114,9 +114,8 @@ export default function Login() {
                 <input className="input" type="email" autoCapitalize="off" value={email} onChange={(e) => setEmail(e.target.value)} />
               </Field>
               <Field label="Password">
-                <input className="input" type="password" value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && submit()} />
+                <PasswordInput value={password} onChange={setPassword}
+                  autoComplete="current-password" onEnter={submit} />
               </Field>
               {err && <div className="tiny" style={{ color: 'var(--urgent)' }}>{err}</div>}
               <Button disabled={!email || !password || busy} onClick={submit}>
@@ -226,7 +225,6 @@ export function Recovery() {
   const s = useApp()
   const [i, setI] = useState(0)
   const [pw, setPw] = useState('')
-  const [show, setShow] = useState(false)
   const [busy, setBusy] = useState(false)
   const strength = scorePassword(pw)
   const isPro = (s.identity?.role ?? 'PATIENT') !== 'PATIENT'
@@ -277,13 +275,8 @@ export function Recovery() {
               </div>
 
               <Field label="New password">
-                <div style={{ position: 'relative' }}>
-                  <input className="input" type={show ? 'text' : 'password'} value={pw}
-                    autoComplete="new-password" style={{ paddingRight: 62 }}
-                    onChange={(e) => setPw(e.target.value)} />
-                  <button className="btn btn--quiet btn--sm" style={{ position: 'absolute', right: 6, top: 6 }}
-                    onClick={() => setShow((v) => !v)}>{show ? 'Hide' : 'Show'}</button>
-                </div>
+                <PasswordInput value={pw} onChange={setPw}
+                  autoComplete="new-password" placeholder="At least 12 characters" />
               </Field>
 
               {pw && (

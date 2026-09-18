@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import type { ReactNode, SVGProps } from 'react'
 
 const s = (p: SVGProps<SVGSVGElement>) => ({
@@ -14,6 +14,8 @@ export const Icon = {
   scores: (p: SVGProps<SVGSVGElement>) => (<svg {...s(p)}><path d="M5 20V11M12 20V5M19 20v-6" /><path d="M3 20h18" /></svg>),
   profile: (p: SVGProps<SVGSVGElement>) => (<svg {...s(p)}><circle cx="12" cy="8.2" r="3.6" /><path d="M4.8 20a7.2 7.2 0 0 1 14.4 0" /></svg>),
   back: (p: SVGProps<SVGSVGElement>) => (<svg {...s(p)}><path d="M15 5l-7 7 7 7" /></svg>),
+  eye: (p: SVGProps<SVGSVGElement>) => (<svg {...s(p)}><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" /><circle cx="12" cy="12" r="3.1" /></svg>),
+  eyeOff: (p: SVGProps<SVGSVGElement>) => (<svg {...s(p)}><path d="M9.9 5.8A9.3 9.3 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-2.8 3.6" /><path d="M6.5 7.7A16.8 16.8 0 0 0 2.5 12S6 18.5 12 18.5a9.4 9.4 0 0 0 3.6-.7" /><path d="M9.9 9.9a3.1 3.1 0 0 0 4.3 4.3" /><path d="M3.5 3.5l17 17" /></svg>),
   close: (p: SVGProps<SVGSVGElement>) => (<svg {...s(p)}><path d="M6 6l12 12M18 6 6 18" /></svg>),
   chev: (p: SVGProps<SVGSVGElement>) => (<svg {...s(p)}><path d="M9 5l7 7-7 7" /></svg>),
   check: (p: SVGProps<SVGSVGElement>) => (<svg {...s(p)}><path d="M4.5 12.5l5 5 10-11" /></svg>),
@@ -65,6 +67,55 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
       <label className="label">{label}</label>
       {children}
       {hint && <div className="tiny faint">{hint}</div>}
+    </div>
+  )
+}
+
+/**
+ * Password input with a reveal toggle.
+ *
+ * Exists so the seven password fields across onboarding, login, recovery,
+ * account and the admin console behave identically. Three of them had a
+ * text "Show"/"Hide" button, four had no way to check what had been typed
+ * at all - which on a phone keyboard is where most sign-in failures come
+ * from.
+ *
+ * The button is aria-labelled and type="button": inside a form, a bare
+ * <button> submits, so revealing the password would have sent the form.
+ */
+export function PasswordInput({
+  value, onChange, placeholder, autoComplete = 'current-password', id, onEnter,
+}: {
+  value: string
+  onChange: (v: string) => void
+  placeholder?: string
+  autoComplete?: string
+  id?: string
+  onEnter?: () => void
+}) {
+  const [show, setShow] = useState(false)
+  const Eye = show ? Icon.eyeOff : Icon.eye
+  return (
+    <div className="pw">
+      <input
+        id={id}
+        className="input pw__input"
+        type={show ? 'text' : 'password'}
+        autoComplete={autoComplete}
+        value={value}
+        placeholder={placeholder}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => { if (e.key === 'Enter' && onEnter) onEnter() }}
+      />
+      <button
+        type="button"
+        className="pw__toggle"
+        aria-label={show ? 'Hide password' : 'Show password'}
+        aria-pressed={show}
+        onClick={() => setShow((v) => !v)}
+      >
+        <Eye width={18} height={18} />
+      </button>
     </div>
   )
 }

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button, Card, Field, Icon, Steps, FillIn, Metric } from '../components/ui'
+import { Button, Card, Field, PasswordInput, Icon, Steps, FillIn, Metric } from '../components/ui'
 import { PhoneShell } from '../components/shell'
 import { Wordmark } from './Splash'
 import { scorePassword, issueOtp, validateOtp, OTP_MAX_RESENDS, OTP_RESEND_COOLDOWN_MS, type OtpChallenge } from '../lib/crypto'
@@ -423,7 +423,6 @@ function ContactStep({ draft, set, onNext }: StepProps) {
 }
 
 function PasswordStep({ draft, set, onNext }: StepProps) {
-  const [show, setShow] = useState(false)
   const st = scorePassword(draft.password)
   return (
     <div className="stack gap-20">
@@ -443,13 +442,8 @@ function PasswordStep({ draft, set, onNext }: StepProps) {
           described there as a local lock rather than an account credential. */}
 
       <Field label="Password">
-        <div style={{ position: 'relative' }}>
-          <input className="input" type={show ? 'text' : 'password'} value={draft.password}
-            placeholder="At least 12 characters" style={{ paddingRight: 60 }}
-            onChange={(e) => set({ password: e.target.value })} />
-          <button className="btn btn--quiet btn--sm" style={{ position: 'absolute', right: 6, top: 6 }}
-            onClick={() => setShow((v) => !v)}>{show ? 'Hide' : 'Show'}</button>
-        </div>
+        <PasswordInput value={draft.password} onChange={(v) => set({ password: v })}
+          autoComplete="new-password" placeholder="At least 12 characters" />
       </Field>
 
       {draft.password && (

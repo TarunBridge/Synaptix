@@ -19,7 +19,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button, Card, Field, Icon, Sheet, FillIn } from '../components/ui'
+import { Button, Card, Field, PasswordInput, Icon, Sheet, FillIn } from '../components/ui'
 import { Wordmark } from './Splash'
 import { StatusPill } from './Profile'
 import {
@@ -186,9 +186,9 @@ function AdminGate({ real, onIn, onBack }: {
             onChange={(e) => { setErr(''); setEmail(e.target.value) }} />
         </Field>
         <Field label="Password">
-          <input className="input" type="password" value={password}
-            onChange={(e) => { setErr(''); setPassword(e.target.value) }}
-            onKeyDown={(e) => e.key === 'Enter' && submit()} />
+          <PasswordInput value={password}
+            onChange={(v) => { setErr(''); setPassword(v) }}
+            autoComplete="current-password" onEnter={submit} />
         </Field>
 
         {err && <div className="tiny" style={{ color: 'var(--urgent)' }}>{err}</div>}
