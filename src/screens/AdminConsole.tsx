@@ -63,6 +63,10 @@ function Screen({ children }: { children: React.ReactNode }) {
   return (
     <div className="stage">
       <div className="phone phone--admin">
+        {/* Reserves the OS status-bar height. The console renders outside
+            PhoneShell, which is what normally does this, so without it the
+            header sat directly under the clock and signal icons. */}
+        <div className="admin-statusbar" />
         <div className="viewport">
           <div className="screen">{children}</div>
         </div>
@@ -138,7 +142,7 @@ function AdminGate({ real, onIn, onBack }: {
         <Wordmark tagline={false} />
         <div className="center">
           <span className="badge badge--accent">Staff</span>
-          <h1 className="mt-12">Review desk</h1>
+          <h1 className="mt-12" style={{ color: 'var(--accent-strong)' }}>Review desk</h1>
           <p className="dim small mt-8">Verification administration</p>
         </div>
 
@@ -239,10 +243,10 @@ function Desk({ onExit }: { onExit: () => void }) {
 
   return (
     <Screen>
-      <div className="row between" style={{ padding: '6px 0 14px' }}>
+      <div className="row between admin-header">
         <div>
           <div className="eyebrow">Synaptix</div>
-          <div className="strong" style={{ fontSize: 17 }}>Review desk</div>
+          <div className="strong" style={{ fontSize: 17, color: 'var(--text)' }}>Review desk</div>
         </div>
         <Button size="sm" variant="ghost" onClick={onExit}>Sign out</Button>
       </div>

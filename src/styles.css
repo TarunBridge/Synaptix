@@ -1106,9 +1106,39 @@ html[data-contrast='high'] .chip.chip[aria-pressed='true'] {
   color: var(--text);
   display: flex; flex-direction: column;
 }
+/* Colour every text node, not just headings.
+   The first attempt targeted h1/h2/h3, but the desk header is a
+   div.strong and .strong only sets font-weight - so it stayed at the
+   browser default black while the rest of the app used --text. Setting
+   the colour on the container and letting it inherit is the fix; the
+   explicit rules below are for elements that carry their own colour. */
+.phone--admin,
+.phone--admin * { color: inherit; }
 .phone--admin h1,
 .phone--admin h2,
-.phone--admin h3 { color: var(--text); }
-.phone--admin label { color: var(--text-dim); }
+.phone--admin h3,
+.phone--admin .strong { color: var(--text); }
+.phone--admin .label,
+.phone--admin .dim { color: var(--text-dim); }
+.phone--admin .faint,
+.phone--admin .eyebrow { color: var(--text-faint); }
+.phone--admin .btn { color: var(--accent-ink); }
+.phone--admin .btn--ghost { color: var(--accent-strong); }
+.phone--admin .btn--quiet { color: var(--text-dim); }
+.phone--admin .btn--danger { color: var(--urgent); }
+
+/* Reserves the OS status bar. PhoneShell does this for the rest of the
+   app via .statusbar; the console renders outside it, so the header was
+   colliding with the clock and signal icons. */
+.admin-statusbar {
+  flex: none;
+  /* max(), not a bare env(). Android WebViews report safe-area-inset-top
+     as 0 when the status bar is drawn as an overlay, which put the header
+     directly under the clock. The 24px floor guarantees clearance either
+     way; where a real inset exists it wins. */
+  height: max(env(safe-area-inset-top, 0px), 24px);
+  background: var(--page);
+}
 .phone--admin .viewport { flex: 1; overflow-y: auto; }
 .phone--admin .screen { padding: 16px 18px 24px; }
+.phone--admin .admin-header { padding: 10px 0 14px; }
