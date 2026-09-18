@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Button, Card, Field, Icon, Metric, Sheet, fmtDate, FillIn } from '../components/ui'
+import { Button, Card, Field, PasswordInput, Icon, Metric, Sheet, fmtDate, FillIn } from '../components/ui'
 import { NavBar } from '../components/shell'
 import { changePassword, setAvatar, useApp } from '../lib/app'
 import { maskCredential, scorePassword } from '../lib/crypto'
@@ -156,7 +156,6 @@ function PasswordSheet({ onClose }: { onClose: () => void }) {
   const [current, setCurrent] = useState('')
   const [next, setNext] = useState('')
   const [confirm, setConfirm] = useState('')
-  const [show, setShow] = useState(false)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(false)
@@ -193,17 +192,13 @@ function PasswordSheet({ onClose }: { onClose: () => void }) {
     <Sheet onClose={onClose} title="Change password">
       <div className="stack gap-16">
         <Field label="Current password">
-          <input className="input" type="password" autoComplete="current-password"
-            value={current} onChange={(e) => { setCurrent(e.target.value); setErr('') }} />
+          <PasswordInput value={current}
+            onChange={(v) => { setCurrent(v); setErr('') }}
+            autoComplete="current-password" />
         </Field>
 
         <Field label="New password">
-          <div style={{ position: 'relative' }}>
-            <input className="input" type={show ? 'text' : 'password'} autoComplete="new-password"
-              style={{ paddingRight: 62 }} value={next} onChange={(e) => setNext(e.target.value)} />
-            <button className="btn btn--quiet btn--sm" style={{ position: 'absolute', right: 6, top: 6 }}
-              onClick={() => setShow((v) => !v)}>{show ? 'Hide' : 'Show'}</button>
-          </div>
+          <PasswordInput value={next} onChange={setNext} autoComplete="new-password" />
         </Field>
 
         {next && (
@@ -220,8 +215,7 @@ function PasswordSheet({ onClose }: { onClose: () => void }) {
         )}
 
         <Field label="Confirm new password">
-          <input className="input" type={show ? 'text' : 'password'} autoComplete="new-password"
-            value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+          <PasswordInput value={confirm} onChange={setConfirm} autoComplete="new-password" />
         </Field>
         {mismatch && <div className="tiny" style={{ color: 'var(--urgent)' }}>Those do not match.</div>}
         {err && <div className="tiny" style={{ color: 'var(--urgent)' }}>{err}</div>}
