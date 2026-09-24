@@ -5,7 +5,7 @@ import { Icon } from '../components/ui'
 import { store } from '../lib/store'
 import { resetPrefs } from '../lib/theme'
 import { useRealBackend } from '../lib/auth/provider'
-import { signOut as sbSignOut, unenrollAllFactors } from '../lib/auth/supabaseAuth'
+import { eraseAccount, signOut as sbSignOut } from '../lib/auth/supabaseAuth'
 import { disable as disableDeviceLock } from '../lib/auth/deviceLock'
 
 /**
@@ -48,10 +48,20 @@ export default function Reset() {
           // so the next sign-up hit:
           //   A factor with the friendly name "" for this user already exists
           // and the reset did not actually return a clean slate.
+          // Erase the account outright rather than unenrolling factor by
+          // factor. Supabase refuses to remove a VERIFIED factor from an
+          // AAL1 session, which a restored session always is, so the old
+          // approach failed silently and left the authenticator attached -
+          // making it impossible to re-test sign-up. Deleting the user
+          // cascades through everything, MFA factors included.
           try {
-            const n = await unenrollAllFactors()
-            if (n > 0) done.push(`Removed ${n} authenticator factor${n === 1 ? '' : 's'}`)
-          } catch { /* best effort */ }
+            const r = await eraseAccount()
+            done.push(r.ok
+              ? 'Deleted the Supabase account, including MFA factors'
+              : `Could not delete the account: ${r.error ?? 'unknown error'}`)
+          } catch {
+            done.push('Could not reach Supabase; cleared this device only')
+          }
 
           try { await sbSignOut() } catch { /* offline, local wipe still applies */ }
           done.push('Signed out of Supabase')
@@ -70,7 +80,7 @@ export default function Reset() {
 
       if (cancelled) return
       setCleared(done)
-      setTimeout(() => nav('/', { replace: true }), 1100)
+      setTimeout(() => nav('/', { replace: true }), 1800)
     }
     void run()
     return () => { cancelled = true }
