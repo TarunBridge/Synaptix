@@ -1,0 +1,26 @@
+{
+	"appId": "za.co.synaptix.app",
+	"appName": "Synaptix",
+	"webDir": "dist",
+	"server": {
+		"androidScheme": "https"
+	},
+	"android": {
+		"allowMixedContent": false,
+		"captureInput": true,
+		"webContentsDebuggingEnabled": false
+	},
+	"plugins": {
+		"StatusBar": {
+			"style": "DARK",
+			"backgroundColor": "#05070c",
+			"overlaysWebView": false
+		},
+		"SplashScreen": {
+			"backgroundColor": "#FFFFFF",
+			"androidSplashResourceName": "splash",
+			"showSpinner": false,
+			"launchAutoHide": true
+		}
+	}
+}

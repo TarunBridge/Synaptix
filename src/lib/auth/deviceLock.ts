@@ -69,6 +69,20 @@ export async function capability(): Promise<LockCapability> {
       reason: 'Device unlock is only available in the installed app.',
     }
   }
+  // Is the native plugin actually registered with the bridge? A plugin that
+  // is present in JS but missing from capacitor.plugins.json accepts calls
+  // and never answers them, which is indistinguishable from a hang. Asking
+  // the bridge first turns that into a clear message.
+  try {
+    const { Capacitor } = await import('@capacitor/core')
+    if (!Capacitor.isPluginAvailable('BiometricAuth')) {
+      return {
+        available: false, kind: 'NONE',
+        reason: 'The unlock plugin is not in this build. Rebuild with npm run sync:web, then Clean Project.',
+      }
+    }
+  } catch { /* fall through and try anyway */ }
+
   try {
     const BiometricAuth = await withTimeout(plugin(), 4000)
     const info = await withTimeout(BiometricAuth.checkBiometry(), 4000)
