@@ -1,7 +1,7 @@
 {
   "name": "synaptix",
   "private": true,
-  "version": "2.8.1",
+  "version": "2.8.2",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -24,7 +24,7 @@
     "vendor:capacitor": "node scripts/vendor-capacitor.mjs",
     "test:moderation": "node scripts/test-moderation.mjs",
     "assets:instruments": "node scripts/process-instruments.mjs",
-    "sync:web": "npm run build && cap copy android",
+    "sync:web": "npm run build && cap sync android && node scripts/vendor-capacitor.mjs",
     "test:layout": "node scripts/layout/run.mjs",
     "test:db": "bash supabase/tests/run.sh"
   },
@@ -54,5 +54,5 @@
     "typescript": "~6.0.2",
     "vite": "^8.2.0"
   },
-  "description": "SYNAPTIX — one platform, two experiences. Health understanding and surgical training."
+  "description": "SYNAPTIX \u2014 one platform, two experiences. Health understanding and surgical training."
 }
