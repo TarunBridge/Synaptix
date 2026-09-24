@@ -218,6 +218,25 @@ export async function unenrollAllFactors(): Promise<number> {
   return n
 }
 
+/**
+ * Erase the signed-in account entirely.
+ *
+ * Used by the prototype reset. unenrollAllFactors() is not enough on its
+ * own: Supabase demands an AAL2 session to remove a VERIFIED factor, and a
+ * restored session is AAL1, so every unenrol failed and the authenticator
+ * survived the "reset". Demanding a TOTP code in order to discard the
+ * account would be circular - the authenticator is the thing being reset.
+ *
+ * Deleting the auth user cascades through everything, including Supabase's
+ * own auth.mfa_factors, and needs no assurance level because the subject
+ * and the actor are the same person. See migration 0008.
+ */
+export async function eraseAccount(): Promise<{ ok: boolean; error?: string }> {
+  const sb = getSupabase()
+  const { error } = await sb.rpc('erase_my_account')
+  return error ? { ok: false, error: friendly(error.message) } : { ok: true }
+}
+
 /** Remove a factor (used to clean up an abandoned, unverified enrolment). */
 export async function unenrollTotp(factorId: string): Promise<{ ok: boolean; error?: string }> {
   const sb = getSupabase()
