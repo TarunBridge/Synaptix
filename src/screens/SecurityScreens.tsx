@@ -74,29 +74,15 @@ export function Security() {
     })
   }
 
-  const toggleMfa = () => {
-    require('DISABLE_MFA', () => {
-      store.set((st) => ({
-        ...st,
-        auth: st.auth ? { ...st.auth, mfa: { ...st.auth.mfa, enabled: !st.auth.mfa.enabled } } : null,
-      }))
-      audit(s.auth?.mfa.enabled ? 'MFA_DISABLED' : 'MFA_ENABLED', 'SUCCESS')
-    })
-  }
-
   return (
     <div className="screen">
       <NavBar title="Sign-in and MFA" />
       <div className="stack gap-14">
-        <Card className="stack gap-14">
-          <div className="row between">
-            <div>
-              <div className="strong small">Multi-factor authentication</div>
-              <div className="tiny faint mt-4">{s.auth?.mfa.enabled ? 'Active' : 'Off — not recommended'}</div>
-            </div>
-            <button className="switch" role="switch" aria-checked={!!s.auth?.mfa.enabled} onClick={toggleMfa} />
-          </div>
-        </Card>
+        {/* The "Multi-factor authentication: Active" master switch used to
+            sit here. It was redundant at best and wrong at worst: it read a
+            local boolean, so it reported Active while the list below showed
+            no factors enrolled at all. The factors ARE the state - a switch
+            above them either does nothing or contradicts them. Removed. */}
 
         <div className="eyebrow mt-8">Your factors</div>
         <Card className="stack gap-2">
