@@ -22,6 +22,37 @@ allprojects {
         google()
         mavenCentral()
     }
+
+    /*
+     * Pin the AndroidX artifacts that vendored Capacitor plugins drag in.
+     *
+     * @aparajita/capacitor-biometric-auth declares
+     *     com.google.android.material:material:1.13.0
+     *     androidx.appcompat:appcompat:1.7.1
+     * and Material 1.13 requires compileSdk 36. This project builds against
+     * 35, so :app:checkDebugAarMetadata refused the build outright:
+     *     ...aar-metadata.properties ... requires a higher compileSdk
+     * with processDebugMainManifest and mergeLibDexDebug failing behind it.
+     *
+     * Forcing 1.12.0 / 1.7.0 keeps every module on the versions this
+     * compileSdk supports. The biometric plugin only needs BiometricPrompt
+     * from androidx.biometric, which 1.12.0 satisfies, so nothing is lost.
+     *
+     * The alternative - moving the whole project to compileSdk 36 - would
+     * force every developer to download another SDK platform to build, for
+     * no feature we use. Revisit when the project moves to 36 for its own
+     * reasons.
+     *
+     * This lives here rather than in the module's own build.gradle because
+     * "npm run vendor:capacitor" regenerates that file from node_modules and
+     * would discard the edit.
+     */
+    configurations.all {
+        resolutionStrategy {
+            force 'com.google.android.material:material:1.12.0'
+            force 'androidx.appcompat:appcompat:1.7.0'
+        }
+    }
 }
 
 task clean(type: Delete) {
