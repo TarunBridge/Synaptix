@@ -182,6 +182,15 @@ if (missing.length) {
 console.log(`\nVendoring ${modules.length} Capacitor Android module(s)…\n`)
 
 rmSync(VENDOR_DIR, { recursive: true, force: true })
+// The single source of truth for AGP is android/build.gradle. Vendored
+// modules are rewritten to match it, so a plugin published against a
+// different AGP cannot split the build across two versions.
+const ROOT_GRADLE = join(ANDROID, 'build.gradle')
+const AGP_VERSION =
+  (existsSync(ROOT_GRADLE)
+    ? readFileSync(ROOT_GRADLE, 'utf8').match(/com\.android\.tools\.build:gradle:([0-9][0-9.]*)/)
+    : null)?.[1] ?? '8.7.2'
+
 mkdirSync(VENDOR_DIR, { recursive: true })
 
 for (const mod of modules) {
@@ -191,6 +200,33 @@ for (const mod of modules) {
     recursive: true,
     filter: (s) => !/[\\/](build|\.gradle|\.idea)$/.test(s),
   })
+
+  // Normalise the Android Gradle Plugin version the module asks for.
+  //
+  // Third-party plugins ship a buildscript block pinning whatever AGP they
+  // were published with. @aparajita/capacitor-biometric-auth 9.1.2 declares
+  // 8.13.0 while this project and every Capacitor module use 8.7.2, and two
+  // AGP versions in one build write aar-metadata.properties to layouts the
+  // other does not read. The result was an unhelpful
+  //     aar-metadata.properties (The system cannot find the path specified)
+  // from :app:checkDebugAarMetadata, with the manifest and dex tasks failing
+  // behind it.
+  //
+  // The root build.gradle already puts AGP on the classpath for every
+  // subproject, so the module's own pin is redundant as well as harmful.
+  const gradleFile = join(dest, 'build.gradle')
+  if (existsSync(gradleFile)) {
+    const before = readFileSync(gradleFile, 'utf8')
+    const after = before.replace(
+      /(com\.android\.tools\.build:gradle:)[0-9][0-9.]*/g,
+      `$1${AGP_VERSION}`,
+    )
+    if (after !== before) {
+      writeFileSync(gradleFile, after, 'utf8')
+      console.log(`  ${''.padEnd(24)}   pinned AGP → ${AGP_VERSION}`)
+    }
+  }
+
   console.log(`  ${mod.name.padEnd(24)} ← ${mod.from}`)
 }
 
