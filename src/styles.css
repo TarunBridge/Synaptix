@@ -709,7 +709,15 @@ p { margin: 0; line-height: 1.55; }
      hugs its content, a tall one stops just below the top of the scrim,
      and either way the bottom edge is flush because the scrim aligns its
      child to flex-end. */
+  /* A bottom sheet should read as a deliberate panel, not a strip clinging
+     to the bottom edge. `height: auto` alone sized short content - the
+     step-up confirm, the recovery codes - to roughly a quarter of the
+     screen, which looked half-opened and invited a drag that does nothing.
+     A min-height gives every sheet presence; tall content still stops
+     short of the top so the scrim stays visible and it is obvious there is
+     a page behind to dismiss to. */
   height: auto;
+  min-height: 56%;
   max-height: min(88%, calc(100% - 44px));
   overflow-y: auto;
   overscroll-behavior: contain;
