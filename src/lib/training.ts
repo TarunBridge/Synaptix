@@ -257,13 +257,23 @@ export const CALIBRATION_MIN_QUALITY = 0.18
 export interface Layer { index: number; name: string; resistance: number; targetHoldMs: number }
 
 export function layersFor(ex: Exercise, difficulty: Difficulty): Layer[] {
-  const mult = { Beginner: 0.7, Intermediate: 1, Advanced: 1.35, Expert: 1.7 }[difficulty]
+  const mult = { Beginner: 0.7, Intermediate: 1.1, Advanced: 1.7, Expert: 2.4 }[difficulty]
+  // Expert holds roughly two and a half times as long as Beginner.
+  const holdMult = { Beginner: 0.85, Intermediate: 1.2, Advanced: 1.75, Expert: 2.4 }[difficulty]
   const names = ['Light resistance', 'Moderate resistance', 'Firm resistance', 'Dense resistance']
   return Array.from({ length: ex.layers }, (_, i) => ({
     index: i + 1,
     name: names[i] ?? `Layer ${i + 1}`,
     resistance: +(0.25 * (i + 1) * mult).toFixed(2),
-    targetHoldMs: Math.round(2200 + i * 600),
+    /*
+     * Hold duration now scales with difficulty.
+     *
+     * It was a flat 2200 + 600i regardless of setting, so Expert asked for
+     * exactly the same 2.2 to 4.0 seconds as Beginner and the only thing
+     * that changed across the whole curve was a slightly smaller tolerance.
+     * That is why Expert did not feel like Expert.
+     */
+    targetHoldMs: Math.round((1600 + i * 500) * holdMult),
   }))
 }
 
@@ -283,7 +293,7 @@ export interface PathNode { x: number; y: number }
  * them and a tighter tempo.
  */
 export function suturePath(difficulty: Difficulty): PathNode[] {
-  const count = { Beginner: 5, Intermediate: 7, Advanced: 9, Expert: 11 }[difficulty]
+  const count = { Beginner: 5, Intermediate: 8, Advanced: 12, Expert: 16 }[difficulty]
   // Kept well inside the stage. The old span (0.16 to 0.84, up to y 0.10)
   // required a near-vertical phone to reach the ends.
   const a = { x: 0.28, y: 0.64 }
@@ -301,7 +311,9 @@ export function suturePath(difficulty: Difficulty): PathNode[] {
 
 /** Tolerance radius, in normalised stage units, for reaching a path node. */
 export function pathTolerance(difficulty: Difficulty): number {
-  return { Beginner: 0.11, Intermediate: 0.09, Advanced: 0.07, Expert: 0.055 }[difficulty]
+  // Steeper than before (was 0.11/0.09/0.07/0.055). Expert is now roughly
+  // a third of Beginner's target rather than half.
+  return { Beginner: 0.115, Intermediate: 0.085, Advanced: 0.055, Expert: 0.038 }[difficulty]
 }
 
 /**
@@ -312,7 +324,7 @@ export function pathTolerance(difficulty: Difficulty): number {
  * test - the drill the name has always promised.
  */
 export function holdTolerance(difficulty: Difficulty, progress: number): number {
-  const start = { Beginner: 0.13, Intermediate: 0.11, Advanced: 0.09, Expert: 0.075 }[difficulty]
+  const start = { Beginner: 0.13, Intermediate: 0.10, Advanced: 0.072, Expert: 0.050 }[difficulty]
   // 0.70, not 0.45. Shrinking to under half the starting radius during a
   // single hold meant the tolerance often closed faster than a steady hand
   // could track, so the drill was unwinnable rather than demanding.
@@ -382,6 +394,45 @@ export function estimateTremorHz(samples: Sample[]): number {
   return seconds > 0 ? +(crossings / 2 / seconds).toFixed(1) : 0
 }
 
+/**
+ * Is the device being held, or just lying on a table?
+ *
+ * A hand - even a very steady one - always carries physiological tremor,
+ * typically 8 to 12 Hz at small amplitude. A phone resting on a flat
+ * surface has none: its sample variance collapses to sensor noise.
+ *
+ * Without this, the highest score in the app was available by putting the
+ * phone down and waiting, which would beat every genuine attempt. Any
+ * scoring system that rewards doing nothing more than doing the task well
+ * is worse than no scoring at all, so a run flagged here is recorded but
+ * not scored.
+ *
+ * Deliberately generous: the floor sits well below what any real hand
+ * produces, so a genuinely exceptional trainee is never caught by it.
+ */
+export const UNATTENDED_VARIANCE_FLOOR = 0.00018
+
+export function looksUnattended(samples: Sample[]): boolean {
+  if (samples.length < 40) return false
+
+  // Variance of the magnitude channel across the run.
+  const mags = samples.map((s) => s.mag)
+  const mean = mags.reduce((p, c) => p + c, 0) / mags.length
+  const variance = mags.reduce((p, c) => p + (c - mean) ** 2, 0) / mags.length
+  if (variance >= UNATTENDED_VARIANCE_FLOOR) return false
+
+  // Corroborate with positional spread: a held phone wanders, a resting one
+  // does not. Both must look inert before a run is flagged, so a trainee who
+  // is merely very steady is not penalised for it.
+  const xs = samples.map((s) => s.x)
+  const ys = samples.map((s) => s.y)
+  const spread = Math.max(
+    Math.max(...xs) - Math.min(...xs),
+    Math.max(...ys) - Math.min(...ys),
+  )
+  return spread < 0.02
+}
+
 export function scoreRun(t: RunTelemetry): TrainingMetrics {
   const dev = t.deviations.length
     ? t.deviations.reduce((p, c) => p + c, 0) / t.deviations.length
@@ -432,6 +483,17 @@ export function scoreRun(t: RunTelemetry): TrainingMetrics {
 }
 
 export function edgeBreakdown(m: TrainingMetrics, t: RunTelemetry) {
+  // A run where the device was never held earns nothing. Recorded, so the
+  // attempt is visible in history, but worth zero - otherwise putting the
+  // phone down would outscore actually doing the exercise.
+  if (looksUnattended(t.samples)) {
+    return {
+      rows: [{ label: 'Device was not held', value: 0 }],
+      total: 0,
+      unattended: true,
+    }
+  }
+
   const diffBonus = { Beginner: 1, Intermediate: 2, Advanced: 4, Expert: 6 }[t.difficulty]
   const rules = rulesFor(t.exerciseId)
 
@@ -453,7 +515,7 @@ export function edgeBreakdown(m: TrainingMetrics, t: RunTelemetry) {
     // is a real performance term instead of a participation bonus.
     { label: 'Difficulty', value: diffBonus + t.layersCleared },
   ].map((r) => ({ ...r, value: Math.max(0, r.value) }))
-  return { rows, total: rows.reduce((p, c) => p + c.value, 0) }
+  return { rows, total: rows.reduce((p, c) => p + c.value, 0), unattended: false }
 }
 
 // ── Leaderboard (§4.3 — pseudonymous only) ───────────────────

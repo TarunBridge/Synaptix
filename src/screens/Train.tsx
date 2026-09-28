@@ -7,7 +7,8 @@ import { audit, store } from '../lib/store'
 import { professionalFeaturesUnlocked } from '../lib/rbac'
 import {
   CALIBRATION_MIN_QUALITY, DIFFICULTIES, EXERCISES, SensorSource, computeBaseline,
-  edgeBreakdown, haptics, holdTolerance, layersFor, leaderboard, pathTolerance,
+  edgeBreakdown, haptics, holdTolerance, layersFor, leaderboard, looksUnattended,
+  pathTolerance,
   probeSensors, rankOf, resistanceOffset, rulesFor, scoreRun, suturePath,
   type Baseline, type Difficulty, type RunTelemetry, type SensorStatus,
 } from '../lib/training'
@@ -505,6 +506,9 @@ function ActiveTraining({ exercise, difficulty, baseline, source, onFinish, onAb
   // counting was the pop at the end, so a hold that was progressing looked
   // exactly like one that was not registering at all.
   const [holdPct, setHoldPct] = useState(0)
+  // Surfaced live: telling someone only at the end that their run did not
+  // count would waste the whole session.
+  const [inert, setInert] = useState(false)
   const [layerBanner, setLayerBanner] = useState<string | null>(null)
 
   const mechanic = useMemo(() => rulesFor(exercise.exerciseId).mechanic, [exercise.exerciseId])
@@ -653,6 +657,9 @@ function ActiveTraining({ exercise, difficulty, baseline, source, onFinish, onAb
         }
       }
 
+      // Sampled periodically: is the device actually being held?
+      if (Math.random() < 0.01) setInert(looksUnattended(source.read()))
+
       /*
        * Layer progression is EARNED.
        *
@@ -780,6 +787,12 @@ function ActiveTraining({ exercise, difficulty, baseline, source, onFinish, onAb
             padding: '8px 14px', fontSize: 12, fontWeight: 650, letterSpacing: '.04em',
             color: 'var(--accent)', animation: 'rise .3s var(--ease)', whiteSpace: 'nowrap',
           }}>{layerBanner}</div>
+        )}
+
+        {inert && (
+          <div className="trainstage__inert">
+            Hold the device. A phone resting on a surface does not score.
+          </div>
         )}
 
         <div className="trainstage__hud">
