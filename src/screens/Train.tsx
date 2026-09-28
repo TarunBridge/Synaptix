@@ -501,6 +501,10 @@ function ActiveTraining({ exercise, difficulty, baseline, source, onFinish, onAb
   // Drives the cursor's contact colour, so "am I on it?" is answerable at a
   // glance rather than inferred from two dots overlapping.
   const [onTarget, setOnTarget] = useState(false)
+  // 0..1 through the current hold. Previously the only sign a hold was
+  // counting was the pop at the end, so a hold that was progressing looked
+  // exactly like one that was not registering at all.
+  const [holdPct, setHoldPct] = useState(0)
   const [layerBanner, setLayerBanner] = useState<string | null>(null)
 
   const mechanic = useMemo(() => rulesFor(exercise.exerciseId).mechanic, [exercise.exerciseId])
@@ -598,6 +602,7 @@ function ActiveTraining({ exercise, difficulty, baseline, source, onFinish, onAb
               : 0.09
 
         setOnTarget(dev < tol)
+        setHoldPct(Math.min(1, d.holdMs / layers[layerIdx].targetHoldMs))
 
         if (dev < tol) {
           d.holdMs += dt
@@ -753,6 +758,16 @@ function ActiveTraining({ exercise, difficulty, baseline, source, onFinish, onAb
         <div className="trainstage__target" style={{ left: `${target.x * 100}%`, top: `${target.y * 100}%` }} />
         <div className="trainstage__cursor" data-on={onTarget}
           style={{ left: `${cursor.x * 100}%`, top: `${cursor.y * 100}%` }} />
+
+        {/* Hold progress, drawn on the cursor. Makes "it is counting" and
+            "it is not registering" visibly different states. */}
+        {holdPct > 0.02 && (
+          <div className="trainstage__hold"
+            style={{
+              left: `${cursor.x * 100}%`, top: `${cursor.y * 100}%`,
+              background: `conic-gradient(var(--good) ${holdPct * 360}deg, transparent 0)`,
+            }} />
+        )}
 
         {pops.map((p) => (
           <span className="pop" key={p.id} style={{ left: `${p.x * 100}%`, top: `${p.y * 100}%` }}>PRECISION HIT</span>
