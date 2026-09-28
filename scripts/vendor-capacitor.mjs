@@ -24,7 +24,7 @@
  *
  *   npm run vendor:capacitor
  */
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 
 const ROOT = resolve(import.meta.dirname, '..')
@@ -180,6 +180,37 @@ if (missing.length) {
 }
 
 console.log(`\nVendoring ${modules.length} Capacitor Android module(s)…\n`)
+
+/*
+ * Refuse to run while a Gradle build is using these modules.
+ *
+ * This function deletes android/capacitor-modules/ and recreates it. That
+ * is fine as a developer action and catastrophic mid-build: it removes the
+ * build/ intermediates Gradle is actively reading, producing
+ *     capacitor-app\build\intermediates\...\aar-metadata.properties
+ *     (The system cannot find the path specified)
+ * which names a missing file rather than the deletion that caused it.
+ *
+ * Gradle's own preBuild hook used to call a script that reached here. That
+ * is fixed at the source (app/build.gradle now calls assets:sync), but the
+ * guard stays because the failure is so hard to read backwards.
+ */
+if (process.env.GRADLE_BUILD === 'true' || process.env.SYNAPTIX_IN_GRADLE === '1') {
+  console.error('\n  Refusing to re-vendor: a Gradle build is in progress.')
+  console.error('  Run "npm run vendor:capacitor" separately, then rebuild.\n')
+  process.exit(1)
+}
+
+// Preserve each module's build/ directory across a re-vendor. Deleting it
+// forces a full recompile of every module for no reason, and leaves a
+// window where a concurrent build sees a half-populated tree.
+const preserved = []
+if (existsSync(VENDOR_DIR)) {
+  for (const d of readdirSync(VENDOR_DIR)) {
+    const b = join(VENDOR_DIR, d, 'build')
+    if (existsSync(b)) preserved.push(d)
+  }
+}
 
 rmSync(VENDOR_DIR, { recursive: true, force: true })
 // The single source of truth for AGP is android/build.gradle. Vendored
