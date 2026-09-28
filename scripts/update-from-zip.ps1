@@ -94,7 +94,39 @@ if ($LASTEXITCODE -ge 8) {
   exit 1
 }
 
+# --- orphans ---------------------------------------------------------------
+# Files that exist here but NOT in the incoming source.
+#
+# This script deliberately never deletes, which is safe but leaves files
+# behind when something is removed upstream. That has now broken the build
+# three times: src/screens/Admin.tsx, the vendored biometric module, and
+# src/lib/auth/deviceLock.ts all kept compiling against code that was gone.
+# Reporting them costs nothing and turns a confusing type error into an
+# obvious instruction.
+$orphans = @()
+$skip = '\\(\.git|node_modules|dist|build|\.gradle|\.vite)\\'
+Get-ChildItem -Path (Join-Path $dstFull 'src'), (Join-Path $dstFull 'android\capacitor-modules') `
+              -Recurse -File -ErrorAction SilentlyContinue |
+  ForEach-Object {
+    $rel = $_.FullName.Substring($dstFull.Length + 1)
+    if ($rel -match $skip) { return }
+    if (-not (Test-Path (Join-Path $srcFull $rel))) { $orphans += $rel }
+  }
+
+if ($orphans.Count -gt 0) {
+  Write-Host ''
+  Write-Host '=== Removed upstream, still on disk ===' -ForegroundColor Yellow
+  $orphans | ForEach-Object { Write-Host "  $_" }
+  Write-Host ''
+  Write-Host '  These will still be compiled and will usually fail the build.' -ForegroundColor Yellow
+  Write-Host '  Delete them with:' -ForegroundColor Yellow
+  foreach ($o in $orphans) {
+    Write-Host ("    Remove-Item '{0}'" -f $o) -ForegroundColor Cyan
+  }
+}
+
 # --- report ----------------------------------------------------------------
+Write-Host ''
 Write-Host '=== What changed ===' -ForegroundColor Green
 git status --short
 
