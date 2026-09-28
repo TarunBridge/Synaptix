@@ -161,7 +161,27 @@ tasks.register('syncWebAssets') {
         def out = new ByteArrayOutputStream()
         def result = exec {
             workingDir root
-            commandLine npm, 'run', 'sync:web'
+            /*
+             * 'assets:sync', NOT 'sync:web'.
+             *
+             * sync:web re-vendors the Capacitor modules, and
+             * vendor-capacitor.mjs starts by deleting
+             * android/capacitor-modules/ wholesale. Running that from
+             * preBuild deleted the very modules Gradle was mid-way through
+             * building, so the next task failed with
+             *     capacitor-app\build\intermediates\...\aar-metadata.properties
+             *     (The system cannot find the path specified)
+             * on whichever module happened to be scheduled first.
+             *
+             * It only bit inside Android Studio because a terminal build
+             * often cannot resolve npm and quietly skips this task, which is
+             * why the same command succeeded from PowerShell and failed in
+             * the IDE.
+             *
+             * assets:sync builds the bundle and copies it. Nothing else.
+             * Re-vendoring is a developer action, not a build step.
+             */
+            commandLine npm, 'run', 'assets:sync'
             ignoreExitValue true
 
             /*
