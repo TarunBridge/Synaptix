@@ -147,7 +147,8 @@ export class SensorSource {
     const onMotion = (e: DeviceMotionEvent) => {
       const a = e.accelerationIncludingGravity
       if (!a) return
-      this.push((a.x ?? 0) / 9.81, (a.y ?? 0) / 9.81)
+      // Approximate degrees, so both sources share one unit.
+      this.push(((a.x ?? 0) / 9.81) * 90, ((a.y ?? 0) / 9.81) * 90)
     }
     const onOrient = (e: DeviceOrientationEvent) => {
       /*
@@ -161,7 +162,10 @@ export class SensorSource {
        * beta is offset by its own resting value rather than a hard-coded
        * 45, because "flat" is whatever the calibration step recorded.
        */
-      this.push(((e.gamma ?? 0) / 18), ((e.beta ?? 0) / 18))
+      // Raw tilt in degrees. Scaling to stage coordinates happens in the
+      // run loop, where the difficulty-dependent gain is applied - keeping
+      // it here would bake one sensitivity into every exercise.
+      this.push((e.gamma ?? 0), (e.beta ?? 0))
     }
     /*
      * ONE source, not both.
@@ -254,6 +258,22 @@ export function computeBaseline(samples: Sample[], windowMs: number): Baseline |
 export const CALIBRATION_MIN_QUALITY = 0.18
 
 // ── Layered resistance ───────────────────────────────────────
+/**
+ * Degrees of tilt that move the cursor from centre to the edge of the stage.
+ *
+ * Smaller means twitchier: the same hand movement travels further, so the
+ * target is harder to settle on. Expert reaches the edge in 7 degrees,
+ * which makes precise placement genuinely difficult without being
+ * unreachable.
+ *
+ * This was previously a fixed 18 degrees for every difficulty, which is why
+ * even Expert felt relaxed - the tolerance shrank but the control did not
+ * get any harder.
+ */
+export function tiltRange(difficulty: Difficulty): number {
+  return { Beginner: 16, Intermediate: 12, Advanced: 9, Expert: 7 }[difficulty]
+}
+
 export interface Layer { index: number; name: string; resistance: number; targetHoldMs: number }
 
 export function layersFor(ex: Exercise, difficulty: Difficulty): Layer[] {

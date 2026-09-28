@@ -409,3 +409,21 @@ html[data-contrast='high'] .tray-container { outline: 2px solid var(--engrave-da
 /* Text scaling reaches the tray too. */
 .tray-item__label { font-size: calc(8.5px * var(--font-scale, 1)); }
 .tray-container { height: calc(var(--tray-height) * var(--font-scale, 1)); }
+
+
+/* Tap flash on the tray.
+   Android's WebView draws a focus rectangle on <button> after a touch and
+   leaves it there, so a tapped slot kept a box around it. The highlight is
+   suppressed and the ring restored only for keyboard users via
+   :focus-visible, which touch never triggers. */
+.tray-slot button,
+.tray-slot > * {
+  -webkit-tap-highlight-color: transparent;
+  outline: none;
+}
+.tray-slot button:focus:not(:focus-visible) { outline: none; box-shadow: none; }
+.tray-slot button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
+  border-radius: 12px;
+}

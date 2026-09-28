@@ -9,7 +9,7 @@ import {
   CALIBRATION_MIN_QUALITY, DIFFICULTIES, EXERCISES, SensorSource, computeBaseline,
   edgeBreakdown, haptics, holdTolerance, layersFor, leaderboard, looksUnattended,
   pathTolerance,
-  probeSensors, rankOf, resistanceOffset, rulesFor, scoreRun, suturePath,
+  probeSensors, rankOf, resistanceOffset, rulesFor, scoreRun, suturePath, tiltRange,
   type Baseline, type Difficulty, type RunTelemetry, type SensorStatus,
 } from '../lib/training'
 import { capabilities, preloadHaptics } from '../lib/platform'
@@ -90,12 +90,27 @@ export default function Train() {
 
       <div className="eyebrow mt-8">Available exercises</div>
       {EXERCISES.map((e) => (
-        <Card key={e.exerciseId} onClick={() => nav(`/app/train/edge?ex=${e.exerciseId}`)}>
-          <div className="row between">
-            <div className="strong small">{e.name}</div>
-            <span className="badge">{e.minutes} min</span>
+        <Card key={e.exerciseId} className="exercise-card"
+          onClick={() => nav(`/app/train/edge?ex=${e.exerciseId}`)}>
+          <div className="row between" style={{ gap: 12 }}>
+            <div className="row gap-12" style={{ minWidth: 0 }}>
+              <span className="exercise-card__icon"><Icon.train width={18} height={18} /></span>
+              <div style={{ minWidth: 0 }}>
+                <div className="strong" style={{ fontSize: 15.5 }}>{e.name}</div>
+                <div className="tiny faint mt-4">{e.minutes} min · {e.layers} layers</div>
+              </div>
+            </div>
+            <Icon.chev width={16} height={16} style={{ color: 'var(--accent)', flex: 'none' }} />
           </div>
-          <p className="tiny faint mt-8">{e.blurb}</p>
+          <p className="tiny faint mt-12">{e.blurb}</p>
+          {/* The skills each drill trains. They differ per exercise now, so
+              showing them makes the three visibly distinct in the list
+              rather than three identically-styled paragraphs. */}
+          <div className="row gap-6 wrap mt-12">
+            {e.skills.map((k) => (
+              <span key={k} className="exercise-card__skill">{k}</span>
+            ))}
+          </div>
         </Card>
       ))}
 
@@ -570,11 +585,20 @@ function ActiveTraining({ exercise, difficulty, baseline, source, onFinish, onAb
           ? resistanceOffset(layers[layerIdx].resistance, el)
           : { x: 0, y: 0 }
 
-        // Gain 0.5, against a sensor now scaled to +/-18 degrees. Together
-        // that puts the stage edge at roughly a 20 degree tilt from flat,
-        // instead of the near-vertical the old 0.9-against-45-degrees needed.
-        const nx = Math.max(0, Math.min(1, 0.5 + (sample.x - baseline.originX) * 0.5 + push.x))
-        const ny = Math.max(0, Math.min(1, 0.5 + (sample.y - baseline.originY) * 0.5 + push.y))
+        /*
+         * Sensitivity is now a function of difficulty.
+         *
+         * The sensor reports raw degrees; tiltRange() says how many of them
+         * span half the stage. Beginner needs 16 degrees to reach the edge,
+         * Expert only 7, so the same wobble travels more than twice as far
+         * and settling on a small target takes real control.
+         *
+         * Previously this was a flat 18 degrees for everyone, which is why
+         * Expert felt no harder to steer than Beginner.
+         */
+        const range = tiltRange(difficulty)
+        const nx = Math.max(0, Math.min(1, 0.5 + ((sample.x - baseline.originX) / range) * 0.5 + push.x))
+        const ny = Math.max(0, Math.min(1, 0.5 + ((sample.y - baseline.originY) / range) * 0.5 + push.y))
         setCursor({ x: nx, y: ny })
 
         const dev = Math.hypot(nx - target.x, ny - target.y)
