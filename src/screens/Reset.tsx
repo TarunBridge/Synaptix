@@ -6,7 +6,6 @@ import { store } from '../lib/store'
 import { resetPrefs } from '../lib/theme'
 import { useRealBackend } from '../lib/auth/provider'
 import { eraseAccount, signOut as sbSignOut } from '../lib/auth/supabaseAuth'
-import { disable as disableDeviceLock } from '../lib/auth/deviceLock'
 
 /**
  * Test-data reset, reachable at #/reset without opening DevTools.
@@ -67,9 +66,6 @@ export default function Reset() {
           done.push('Signed out of Supabase')
         }
 
-        // The device lock is a local preference and must not survive a reset,
-        // or the next launch prompts for a fingerprint on a wiped app.
-        disableDeviceLock()
         store.reset()
         done.push('Account, health vault, training and audit trail')
         if (keep !== 'theme') {
