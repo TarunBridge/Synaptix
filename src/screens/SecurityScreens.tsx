@@ -11,7 +11,6 @@ import { useStepUp } from './Profile'
 import { useRealBackend } from '../lib/auth/provider'
 import { totpFactors, unenrollTotp } from '../lib/auth/supabaseAuth'
 import { TotpSetupSheet } from './TotpSetup'
-import * as deviceLock from '../lib/auth/deviceLock'
 
 // ── Sign-in and MFA ──────────────────────────────────────────
 export function Security() {
@@ -28,41 +27,6 @@ export function Security() {
     totpFactors().then(setFactors).catch(() => setFactors([]))
   }
   useEffect(refreshFactors, [real])
-
-  // ── Device unlock ──────────────────────────────────────────
-  const [lockAvailable, setLockAvailable] = useState(false)
-  const [lockKind, setLockKind] = useState<deviceLock.BiometryKind>('NONE')
-  const [lockReason, setLockReason] = useState('Checking this device...')
-  const [lockOn, setLockOn] = useState(deviceLock.isEnabled())
-  const [lockBusy, setLockBusy] = useState(false)
-
-  useEffect(() => {
-    deviceLock.capability().then((c) => {
-      setLockAvailable(c.available)
-      setLockKind(c.kind)
-      setLockReason(c.reason ?? '')
-      // A lock that the device can no longer perform is worse than none: it
-      // implies protection that is not there.
-      if (!c.available && deviceLock.isEnabled()) {
-        deviceLock.disable()
-        setLockOn(false)
-      }
-    })
-  }, [])
-
-  const toggleLock = async () => {
-    setLockBusy(true)
-    if (lockOn) {
-      // Turning protection OFF is a sensitive act: require the lock itself,
-      // so a stranger holding an unlocked phone cannot quietly disable it.
-      const ok = await deviceLock.verify('Confirm to turn off device unlock')
-      if (ok) { deviceLock.disable(); setLockOn(false); audit('MFA_DISABLED', 'SUCCESS', 'DEVICE_UNLOCK') }
-    } else {
-      const ok = await deviceLock.enable()
-      if (ok) { setLockOn(true); audit('MFA_ENABLED', 'SUCCESS', 'DEVICE_UNLOCK') }
-    }
-    setLockBusy(false)
-  }
 
   const removeAuthenticator = () => {
     require('DISABLE_MFA', () => {
@@ -122,30 +86,6 @@ export function Security() {
               </div>
             )
           })}
-        </Card>
-
-        {/* Device unlock. Deliberately its own section, NOT a factor row:
-            it is a local convenience lock, not an account credential, and
-            grouping it with real MFA factors would overstate it. */}
-        <div className="eyebrow mt-8">This device</div>
-        <Card className="stack gap-12">
-          <div className="row between gap-12">
-            <div className="grow">
-              <div className="strong small">{deviceLock.label(lockKind)}</div>
-              <div className="tiny faint mt-4">
-                {lockAvailable
-                  ? 'Require unlock to reopen Synaptix on this device.'
-                  : lockReason}
-              </div>
-            </div>
-            <button className="switch" role="switch" aria-checked={lockOn}
-              disabled={!lockAvailable || lockBusy} onClick={toggleLock} />
-          </div>
-          <p className="tiny faint">
-            This protects the app on this handset only. It is not a way to sign
-            in, and it proves nothing to the server - if you lose the phone,
-            revoke the session under Logged-in devices.
-          </p>
         </Card>
 
         <div className="eyebrow mt-8">Password</div>

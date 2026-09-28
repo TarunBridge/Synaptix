@@ -1,7 +1,7 @@
 {
   "name": "synaptix",
   "private": true,
-  "version": "2.9.0",
+  "version": "2.9.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -29,7 +29,6 @@
     "test:db": "bash supabase/tests/run.sh"
   },
   "dependencies": {
-    "@aparajita/capacitor-biometric-auth": "^9.1.2",
     "@capacitor/app": "^7.1.2",
     "@capacitor/core": "^7.6.8",
     "@capacitor/haptics": "^7.0.5",
@@ -54,5 +53,5 @@
     "typescript": "~6.0.2",
     "vite": "^8.2.0"
   },
-  "description": "SYNAPTIX \u2014 one platform, two experiences. Health understanding and surgical training."
+  "description": "SYNAPTIX — one platform, two experiences. Health understanding and surgical training."
 }
