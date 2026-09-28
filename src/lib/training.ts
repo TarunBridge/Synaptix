@@ -313,7 +313,10 @@ export function pathTolerance(difficulty: Difficulty): number {
  */
 export function holdTolerance(difficulty: Difficulty, progress: number): number {
   const start = { Beginner: 0.13, Intermediate: 0.11, Advanced: 0.09, Expert: 0.075 }[difficulty]
-  const end = start * 0.45
+  // 0.70, not 0.45. Shrinking to under half the starting radius during a
+  // single hold meant the tolerance often closed faster than a steady hand
+  // could track, so the drill was unwinnable rather than demanding.
+  const end = start * 0.70
   return +(start + (end - start) * Math.min(1, Math.max(0, progress))).toFixed(4)
 }
 
