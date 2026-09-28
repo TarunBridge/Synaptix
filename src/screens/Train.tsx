@@ -7,7 +7,8 @@ import { audit, store } from '../lib/store'
 import { professionalFeaturesUnlocked } from '../lib/rbac'
 import {
   CALIBRATION_MIN_QUALITY, DIFFICULTIES, EXERCISES, SensorSource, computeBaseline,
-  edgeBreakdown, haptics, layersFor, leaderboard, probeSensors, rankOf, scoreRun,
+  edgeBreakdown, haptics, holdTolerance, layersFor, leaderboard, pathTolerance,
+  probeSensors, rankOf, resistanceOffset, rulesFor, scoreRun, suturePath,
   type Baseline, type Difficulty, type RunTelemetry, type SensorStatus,
 } from '../lib/training'
 import { capabilities, preloadHaptics } from '../lib/platform'
@@ -499,8 +500,31 @@ function ActiveTraining({ exercise, difficulty, baseline, source, onFinish, onAb
   const [pops, setPops] = useState<{ id: number; x: number; y: number }[]>([])
   const [layerBanner, setLayerBanner] = useState<string | null>(null)
 
-  const dataRef = useRef({ deviations: [] as number[], corrections: 0, lastDev: 0, dir: 0, holdMs: 0, popped: false })
+  const mechanic = useMemo(() => rulesFor(exercise.exerciseId).mechanic, [exercise.exerciseId])
+  const path = useMemo(
+    () => (mechanic === 'PATH' ? suturePath(difficulty) : []),
+    [mechanic, difficulty],
+  )
+  const [nodeIdx, setNodeIdx] = useState(0)
+
+  const dataRef = useRef({
+    deviations: [] as number[], corrections: 0, lastDev: 0, dir: 0,
+    holdMs: 0, popped: false,
+    nodeIdx: 0, passes: 0, layersCleared: 0,
+  })
   const startRef = useRef(performance.now())
+
+  // Where the first target sits depends on the drill: the start of the
+  // incision for a path, dead centre for a stillness hold.
+  useEffect(() => {
+    if (mechanic === 'PATH' && path.length) {
+      dataRef.current.nodeIdx = 0
+      setNodeIdx(0)
+      setTarget(path[0])
+    } else if (mechanic === 'HOLD') {
+      setTarget({ x: 0.5, y: 0.5 })
+    }
+  }, [mechanic, path])
 
   // Attach the sensor source to the stage element.
   useEffect(() => {
@@ -523,8 +547,20 @@ function ActiveTraining({ exercise, difficulty, baseline, source, onFinish, onAb
       source.tick()
       const sample = source.latest()
       if (sample && baseline) {
-        const nx = Math.max(0, Math.min(1, 0.5 + (sample.x - baseline.originX) * 0.9))
-        const ny = Math.max(0, Math.min(1, 0.5 + (sample.y - baseline.originY) * 0.9))
+        /*
+         * Layered Resistance pushes back.
+         *
+         * The tissue offset is a deterministic wander scaled by the current
+         * layer's resistance, so it can be anticipated and corrected against
+         * with a steady hand. Previously "resistance" existed only as a
+         * haptic amplitude and had no effect on play at all.
+         */
+        const push = mechanic === 'RESISTANCE'
+          ? resistanceOffset(layers[layerIdx].resistance, el)
+          : { x: 0, y: 0 }
+
+        const nx = Math.max(0, Math.min(1, 0.5 + (sample.x - baseline.originX) * 0.9 + push.x))
+        const ny = Math.max(0, Math.min(1, 0.5 + (sample.y - baseline.originY) * 0.9 + push.y))
         setCursor({ x: nx, y: ny })
 
         const dev = Math.hypot(nx - target.x, ny - target.y)
@@ -541,8 +577,21 @@ function ActiveTraining({ exercise, difficulty, baseline, source, onFinish, onAb
         // Layered-resistance haptic bed.
         if (Math.random() < 0.06) haptics.continuous(layers[layerIdx].resistance)
 
-        // Target interaction → POP.
-        if (dev < 0.09) {
+        /*
+         * Target interaction, per mechanic.
+         *
+         * All three exercises previously ran this identical branch: hold
+         * near a randomly placed dot, pop, jump somewhere else at random.
+         * The names promised three different drills and delivered one.
+         */
+        const tol =
+          mechanic === 'HOLD'
+            ? holdTolerance(difficulty, d.holdMs / layers[layerIdx].targetHoldMs)
+            : mechanic === 'PATH'
+              ? pathTolerance(difficulty)
+              : 0.09
+
+        if (dev < tol) {
           d.holdMs += dt
           if (d.holdMs > layers[layerIdx].targetHoldMs && !d.popped) {
             d.popped = true
@@ -551,22 +600,65 @@ function ActiveTraining({ exercise, difficulty, baseline, source, onFinish, onAb
             const id = Math.random()
             setPops((p) => [...p, { id, x: target.x, y: target.y }])
             setTimeout(() => setPops((p) => p.filter((q) => q.id !== id)), 620)
-            setTimeout(() => {
-              d.holdMs = 0; d.popped = false
-              setTarget({ x: 0.2 + Math.random() * 0.6, y: 0.2 + Math.random() * 0.6 })
-            }, 420)
+
+            if (mechanic === 'PATH') {
+              // Advance ALONG the incision, in order. Reaching the last node
+              // completes a pass and starts the next one from the top.
+              setTimeout(() => {
+                d.holdMs = 0; d.popped = false
+                d.nodeIdx = (d.nodeIdx + 1) % path.length
+                if (d.nodeIdx === 0) d.passes += 1
+                setNodeIdx(d.nodeIdx)
+                setTarget(path[d.nodeIdx])
+              }, 240)
+            } else if (mechanic === 'HOLD') {
+              // The target does not move. That is the entire drill: the
+              // tolerance ring shrinks instead, so staying put gets harder.
+              setTimeout(() => { d.holdMs = 0; d.popped = false }, 420)
+            } else {
+              setTimeout(() => {
+                d.holdMs = 0; d.popped = false
+                setTarget({ x: 0.25 + Math.random() * 0.5, y: 0.25 + Math.random() * 0.5 })
+              }, 420)
+            }
           }
         } else if (d.holdMs > 0) {
+          /*
+           * Breaking contact is now a MISS, not a silent rewind.
+           *
+           * misses was only ever incremented when the user abandoned the
+           * session, so hitRate was permanently 1.0 and contributed a flat
+           * +30 to precision for everyone. Counting a broken hold makes the
+           * completion term mean something.
+           */
+          const wasCommitted = d.holdMs > layers[layerIdx].targetHoldMs * 0.35
           d.holdMs = Math.max(0, d.holdMs - dt * 1.6)
+          if (wasCommitted && d.holdMs === 0 && !d.popped) {
+            setMisses((m) => m + 1)
+            haptics.layerChange(1)
+          }
         }
       }
 
-      // Layer progression.
-      const nextLayer = Math.min(layers.length - 1, Math.floor((el / durationMs) * layers.length))
-      if (nextLayer !== layerIdx) {
-        setLayerIdx(nextLayer)
-        haptics.layerChange(nextLayer + 1)
-        setLayerBanner(`Layer ${nextLayer + 1} — ${layers[nextLayer].name}`)
+      /*
+       * Layer progression is EARNED.
+       *
+       * It used to be floor(elapsed / duration * layers.length) - a timer.
+       * Every trainee cleared every layer by waiting, so layersCleared was a
+       * participation count and fed a meaningless bonus into the Edge Score.
+       * A layer now advances on completed reps, so clearing all of them is
+       * a statement about the run.
+       */
+      const repsPerLayer = mechanic === 'PATH' ? 1 : 3
+      const earned = Math.min(
+        layers.length - 1,
+        Math.floor((mechanic === 'PATH' ? dataRef.current.passes : hits) / repsPerLayer),
+      )
+      if (earned !== layerIdx) {
+        setLayerIdx(earned)
+        dataRef.current.layersCleared = Math.max(dataRef.current.layersCleared, earned)
+        haptics.layerChange(earned + 1)
+        setLayerBanner(`Layer ${earned + 1} — ${layers[earned].name}`)
         setTimeout(() => setLayerBanner(null), 1900)
       }
 
@@ -577,8 +669,9 @@ function ActiveTraining({ exercise, difficulty, baseline, source, onFinish, onAb
           hits, misses,
           durationMs: el,
           samples: source.read(),
-          layersCleared: layers.length,
+          layersCleared: dataRef.current.layersCleared + 1,
           difficulty,
+          exerciseId: exercise.exerciseId,
         })
         return
       }
@@ -586,7 +679,7 @@ function ActiveTraining({ exercise, difficulty, baseline, source, onFinish, onAb
     }
     raf = requestAnimationFrame(loop)
     return () => cancelAnimationFrame(raf)
-  }, [baseline, difficulty, durationMs, hits, layerIdx, layers, misses, onFinish, source, target])
+  }, [baseline, difficulty, durationMs, exercise.exerciseId, hits, layerIdx, layers, mechanic, misses, onFinish, path, source, target])
 
   const remaining = Math.max(0, durationMs - elapsed)
   const mm = String(Math.floor(remaining / 60000)).padStart(2, '0')
@@ -602,6 +695,7 @@ function ActiveTraining({ exercise, difficulty, baseline, source, onFinish, onAb
       samples: source.read(),
       layersCleared: layerIdx,
       difficulty,
+      exerciseId: exercise.exerciseId,
     })
   }
 
@@ -618,6 +712,35 @@ function ActiveTraining({ exercise, difficulty, baseline, source, onFinish, onAb
           <line x1="50" y1="0" x2="50" y2="100" stroke="currentColor" strokeWidth=".3" />
           <line x1="0" y1="50" x2="100" y2="50" stroke="currentColor" strokeWidth=".3" />
         </svg>
+
+        {/* The incision line. Without something to follow, "Suture Path" is
+            just scattered dots - which is exactly what it used to be. Nodes
+            already passed are dimmed so the direction of travel is obvious. */}
+        {mechanic === 'PATH' && (
+          <svg className="trainstage__path" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
+            <polyline
+              points={path.map((n) => `${n.x * 100},${n.y * 100}`).join(' ')}
+              fill="none" stroke="currentColor" strokeWidth="0.6"
+              strokeDasharray="2 2" opacity="0.45"
+              vectorEffect="non-scaling-stroke"
+            />
+            {path.map((n, i) => (
+              <circle key={i} cx={n.x * 100} cy={n.y * 100} r="1.1"
+                fill="currentColor" opacity={i < nodeIdx ? 0.18 : i === nodeIdx ? 0.9 : 0.4} />
+            ))}
+          </svg>
+        )}
+
+        {/* Tremor Hold shows the tolerance ring closing in, so the trainee
+            can see the drill getting harder rather than just failing. */}
+        {mechanic === 'HOLD' && (
+          <div className="trainstage__tolerance"
+            style={{
+              left: `${target.x * 100}%`, top: `${target.y * 100}%`,
+              width: `${holdTolerance(difficulty, 0) * 200}%`,
+              aspectRatio: '1',
+            }} />
+        )}
 
         <div className="trainstage__target" style={{ left: `${target.x * 100}%`, top: `${target.y * 100}%` }} />
         <div className="trainstage__cursor" style={{ left: `${cursor.x * 100}%`, top: `${cursor.y * 100}%` }} />
