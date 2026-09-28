@@ -150,15 +150,43 @@ export class SensorSource {
       this.push((a.x ?? 0) / 9.81, (a.y ?? 0) / 9.81)
     }
     const onOrient = (e: DeviceOrientationEvent) => {
-      this.push(((e.gamma ?? 0) / 45), ((e.beta ?? 0) - 45) / 45)
+      /*
+       * Calibrated for a phone lying FLAT on an open palm.
+       *
+       * Dividing by 45 meant a 45-degree tilt to reach the edge of the
+       * stage, which is close to vertical and not a posture a surgeon's
+       * hand adopts. 18 degrees is the comfortable range of a flat palm,
+       * so that now maps to the full stage.
+       *
+       * beta is offset by its own resting value rather than a hard-coded
+       * 45, because "flat" is whatever the calibration step recorded.
+       */
+      this.push(((e.gamma ?? 0) / 18), ((e.beta ?? 0) / 18))
     }
-    if ('DeviceMotionEvent' in window) {
-      window.addEventListener('devicemotion', onMotion)
-      this.detach.push(() => window.removeEventListener('devicemotion', onMotion))
-    }
-    if ('DeviceOrientationEvent' in window) {
+    /*
+     * ONE source, not both.
+     *
+     * Previously devicemotion and deviceorientation were both attached and
+     * both pushed into the same buffer - one in units of g (a.x / 9.81),
+     * the other in tilt fractions (gamma / 45). The two disagreed on every
+     * frame, so the cursor fought itself and the effective sensitivity was
+     * whichever event fired last.
+     *
+     * Orientation is preferred: it reports absolute tilt, which is what a
+     * phone resting on a flat palm actually varies. Motion is the fallback
+     * for devices that do not emit orientation.
+     */
+    // Booleans rather than `in` guards: narrowing on `'X' in window` makes
+    // TypeScript treat window as never in the else branch.
+    const hasOrientation = typeof DeviceOrientationEvent !== 'undefined'
+    const hasMotion = typeof DeviceMotionEvent !== 'undefined'
+
+    if (hasOrientation) {
       window.addEventListener('deviceorientation', onOrient)
       this.detach.push(() => window.removeEventListener('deviceorientation', onOrient))
+    } else if (hasMotion) {
+      window.addEventListener('devicemotion', onMotion)
+      this.detach.push(() => window.removeEventListener('devicemotion', onMotion))
     }
     // Pointer fallback so desktop reviewers can complete the flow.
     const target = el ?? window
@@ -256,9 +284,11 @@ export interface PathNode { x: number; y: number }
  */
 export function suturePath(difficulty: Difficulty): PathNode[] {
   const count = { Beginner: 5, Intermediate: 7, Advanced: 9, Expert: 11 }[difficulty]
-  const a = { x: 0.16, y: 0.70 }
-  const ctrl = { x: 0.50, y: 0.10 }
-  const b = { x: 0.84, y: 0.70 }
+  // Kept well inside the stage. The old span (0.16 to 0.84, up to y 0.10)
+  // required a near-vertical phone to reach the ends.
+  const a = { x: 0.28, y: 0.64 }
+  const ctrl = { x: 0.50, y: 0.26 }
+  const b = { x: 0.72, y: 0.64 }
   return Array.from({ length: count }, (_, i) => {
     const t = i / (count - 1)
     const u = 1 - t

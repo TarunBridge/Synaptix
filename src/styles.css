@@ -625,11 +625,33 @@ p { margin: 0; line-height: 1.55; }
   transform: translate(-50%, -50%); transition: left .6s var(--ease), top .6s var(--ease);
   display: grid; place-items: center;
 }
-.trainstage__target::after { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+/* The target is a GOAL: hollow, dashed, with a crosshair rather than a dot.
+   It previously carried a small solid dot at its centre, which looked
+   exactly like the cursor - two near-identical dots on screen with nothing
+   saying which one the trainee was moving. */
+.trainstage__target::after {
+  content: ''; width: 15px; height: 15px; border-radius: 50%;
+  border: 1.5px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  background: transparent;
+}
+.trainstage__target::before {
+  content: ''; position: absolute; width: 30px; height: 1px;
+  background: color-mix(in srgb, var(--accent) 45%, transparent);
+  box-shadow: 0 0 0 0 transparent;
+}
+
+/* The cursor is YOU: solid, filled, with a halo. Deliberately a different
+   colour from the target so the two can never be confused. */
 .trainstage__cursor {
-  position: absolute; width: 20px; height: 20px; border-radius: 50%;
-  background: var(--accent); transform: translate(-50%, -50%); box-shadow: 0 0 0 3px var(--card), 0 0 18px color-mix(in srgb, var(--accent) 60%, transparent);
-  pointer-events: none;
+  position: absolute; width: 22px; height: 22px; border-radius: 50%;
+  background: var(--text); transform: translate(-50%, -50%);
+  box-shadow: 0 0 0 3px var(--card), 0 0 16px color-mix(in srgb, var(--text) 45%, transparent);
+  pointer-events: none; z-index: 3;
+}
+/* Turns accent when inside the target, so contact is unambiguous. */
+.trainstage__cursor[data-on='true'] {
+  background: var(--good);
+  box-shadow: 0 0 0 3px var(--card), 0 0 22px color-mix(in srgb, var(--good) 70%, transparent);
 }
 .trainstage__hud {
   position: absolute; inset: auto 0 0 0; padding: 14px 16px;
