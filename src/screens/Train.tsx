@@ -498,6 +498,9 @@ function ActiveTraining({ exercise, difficulty, baseline, source, onFinish, onAb
   const [hits, setHits] = useState(0)
   const [misses, setMisses] = useState(0)
   const [pops, setPops] = useState<{ id: number; x: number; y: number }[]>([])
+  // Drives the cursor's contact colour, so "am I on it?" is answerable at a
+  // glance rather than inferred from two dots overlapping.
+  const [onTarget, setOnTarget] = useState(false)
   const [layerBanner, setLayerBanner] = useState<string | null>(null)
 
   const mechanic = useMemo(() => rulesFor(exercise.exerciseId).mechanic, [exercise.exerciseId])
@@ -559,8 +562,11 @@ function ActiveTraining({ exercise, difficulty, baseline, source, onFinish, onAb
           ? resistanceOffset(layers[layerIdx].resistance, el)
           : { x: 0, y: 0 }
 
-        const nx = Math.max(0, Math.min(1, 0.5 + (sample.x - baseline.originX) * 0.9 + push.x))
-        const ny = Math.max(0, Math.min(1, 0.5 + (sample.y - baseline.originY) * 0.9 + push.y))
+        // Gain 0.5, against a sensor now scaled to +/-18 degrees. Together
+        // that puts the stage edge at roughly a 20 degree tilt from flat,
+        // instead of the near-vertical the old 0.9-against-45-degrees needed.
+        const nx = Math.max(0, Math.min(1, 0.5 + (sample.x - baseline.originX) * 0.5 + push.x))
+        const ny = Math.max(0, Math.min(1, 0.5 + (sample.y - baseline.originY) * 0.5 + push.y))
         setCursor({ x: nx, y: ny })
 
         const dev = Math.hypot(nx - target.x, ny - target.y)
@@ -590,6 +596,8 @@ function ActiveTraining({ exercise, difficulty, baseline, source, onFinish, onAb
             : mechanic === 'PATH'
               ? pathTolerance(difficulty)
               : 0.09
+
+        setOnTarget(dev < tol)
 
         if (dev < tol) {
           d.holdMs += dt
@@ -743,7 +751,8 @@ function ActiveTraining({ exercise, difficulty, baseline, source, onFinish, onAb
         )}
 
         <div className="trainstage__target" style={{ left: `${target.x * 100}%`, top: `${target.y * 100}%` }} />
-        <div className="trainstage__cursor" style={{ left: `${cursor.x * 100}%`, top: `${cursor.y * 100}%` }} />
+        <div className="trainstage__cursor" data-on={onTarget}
+          style={{ left: `${cursor.x * 100}%`, top: `${cursor.y * 100}%` }} />
 
         {pops.map((p) => (
           <span className="pop" key={p.id} style={{ left: `${p.x * 100}%`, top: `${p.y * 100}%` }}>PRECISION HIT</span>
