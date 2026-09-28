@@ -12,6 +12,32 @@ import type { Exercise, LeaderboardRow, TrainingMetrics } from './types'
 import { capabilities, hapticEngine, isNative, requestMotionAccess } from './platform'
 import { screenText, type ScreenContext } from './moderation'
 
+/**
+ * How an exercise is actually played.
+ *
+ * Until v2.9.0 all three shared one loop - chase a randomly placed target,
+ * hold briefly, repeat - and differed only in duration and layer count. The
+ * names described mechanics that did not exist: "Suture Path" had no path
+ * and "Tremor Hold" relocated its target after every hit. This is the field
+ * the engine now branches on.
+ */
+export type Mechanic = 'RESISTANCE' | 'PATH' | 'HOLD'
+
+/**
+ * Which metrics an exercise is judged on.
+ *
+ * Previously every exercise produced an identical five-metric breakdown
+ * regardless of the skills it advertised, so the Edge Score said the same
+ * thing about a 2-minute stillness drill as a 4-minute resistance drill.
+ * Weights are applied in scoreRun and must sum to 1.
+ */
+export interface ScoreProfile {
+  stability: number
+  accuracy: number
+  control: number
+  consistency: number
+}
+
 export const EXERCISES: Exercise[] = [
   {
     exerciseId: 'layered-resistance',
@@ -41,6 +67,45 @@ export const EXERCISES: Exercise[] = [
     layers: 2,
   },
 ]
+
+/**
+ * Mechanic and scoring weight per exercise.
+ *
+ * Kept beside EXERCISES rather than inside it so the Exercise type stays the
+ * shared shape the screens already consume.
+ */
+export const EXERCISE_RULES: Record<string, {
+  mechanic: Mechanic
+  profile: ScoreProfile
+  /** Headline metric, surfaced on the result screen. */
+  headline: keyof ScoreProfile
+}> = {
+  // Sustained force against rising resistance. Judged on whether the hand
+  // stays put as the load increases, not on how fast targets are found.
+  'layered-resistance': {
+    mechanic: 'RESISTANCE',
+    profile: { stability: 0.40, accuracy: 0.15, control: 0.30, consistency: 0.15 },
+    headline: 'stability',
+  },
+  // Tracing an ordered path at tempo. Judged on staying on the line and
+  // keeping an even rhythm between nodes.
+  'suture-path': {
+    mechanic: 'PATH',
+    profile: { stability: 0.10, accuracy: 0.45, control: 0.15, consistency: 0.30 },
+    headline: 'accuracy',
+  },
+  // Absolute stillness against a shrinking tolerance. Judged almost entirely
+  // on micro-jitter, which is the only thing the drill trains.
+  'tremor-hold': {
+    mechanic: 'HOLD',
+    profile: { stability: 0.60, accuracy: 0.10, control: 0.05, consistency: 0.25 },
+    headline: 'stability',
+  },
+}
+
+export function rulesFor(exerciseId: string) {
+  return EXERCISE_RULES[exerciseId] ?? EXERCISE_RULES['layered-resistance']
+}
 
 export const DIFFICULTIES = ['Beginner', 'Intermediate', 'Advanced', 'Expert'] as const
 export type Difficulty = (typeof DIFFICULTIES)[number]
@@ -174,6 +239,69 @@ export function layersFor(ex: Exercise, difficulty: Difficulty): Layer[] {
   }))
 }
 
+// ── Per-mechanic stage geometry ──────────────────────────────
+
+export interface PathNode { x: number; y: number }
+
+/**
+ * The incision line for Suture Path.
+ *
+ * A quadratic bezier sampled into ordered nodes. The trainee must reach them
+ * IN SEQUENCE, which is what makes it a path rather than a scatter of
+ * targets - the previous build placed targets uniformly at random, so
+ * nothing was ever traced.
+ *
+ * Node count rises with difficulty: more nodes means less slack between
+ * them and a tighter tempo.
+ */
+export function suturePath(difficulty: Difficulty): PathNode[] {
+  const count = { Beginner: 5, Intermediate: 7, Advanced: 9, Expert: 11 }[difficulty]
+  const a = { x: 0.16, y: 0.70 }
+  const ctrl = { x: 0.50, y: 0.10 }
+  const b = { x: 0.84, y: 0.70 }
+  return Array.from({ length: count }, (_, i) => {
+    const t = i / (count - 1)
+    const u = 1 - t
+    return {
+      x: +(u * u * a.x + 2 * u * t * ctrl.x + t * t * b.x).toFixed(4),
+      y: +(u * u * a.y + 2 * u * t * ctrl.y + t * t * b.y).toFixed(4),
+    }
+  })
+}
+
+/** Tolerance radius, in normalised stage units, for reaching a path node. */
+export function pathTolerance(difficulty: Difficulty): number {
+  return { Beginner: 0.11, Intermediate: 0.09, Advanced: 0.07, Expert: 0.055 }[difficulty]
+}
+
+/**
+ * Tremor Hold: the tolerance ring shrinks as the hold continues.
+ *
+ * `progress` is 0..1 through the current layer. Starting generous and
+ * closing in is what turns a static target into an escalating stillness
+ * test - the drill the name has always promised.
+ */
+export function holdTolerance(difficulty: Difficulty, progress: number): number {
+  const start = { Beginner: 0.13, Intermediate: 0.11, Advanced: 0.09, Expert: 0.075 }[difficulty]
+  const end = start * 0.45
+  return +(start + (end - start) * Math.min(1, Math.max(0, progress))).toFixed(4)
+}
+
+/**
+ * Layered Resistance: how far the cursor is pushed off-line by the tissue.
+ *
+ * A deterministic wander rather than random noise, so it can be resisted
+ * with a steady hand instead of merely survived. Amplitude scales with the
+ * layer's resistance value.
+ */
+export function resistanceOffset(resistance: number, tMs: number): { x: number; y: number } {
+  const amp = resistance * 0.055
+  return {
+    x: +(Math.sin(tMs / 620) * amp).toFixed(4),
+    y: +(Math.cos(tMs / 830) * amp * 0.7).toFixed(4),
+  }
+}
+
 // ── Haptic synthesis (Screen 7) ──────────────────────────────
 // Delegates to the platform layer: Taptic Engine on native iOS, the vibration
 // motor on Android, and nothing at all in an iOS browser (see lib/platform.ts).
@@ -191,11 +319,19 @@ export interface RunTelemetry {
   deviations: number[]
   corrections: number
   hits: number
+  /**
+   * Genuine failures during play: a hold broken before it completed, or a
+   * path node abandoned. Previously this was only incremented when the user
+   * ABANDONED the session, so hitRate was always exactly 1.0 and the
+   * hitRate term in precision was a flat +30 for everybody.
+   */
   misses: number
   durationMs: number
   samples: Sample[]
   layersCleared: number
   difficulty: Difficulty
+  /** Selects the scoring profile. See EXERCISE_RULES. */
+  exerciseId: string
 }
 
 function clamp(n: number, lo = 0, hi = 100) { return Math.max(lo, Math.min(hi, n)) }
@@ -229,8 +365,30 @@ export function scoreRun(t: RunTelemetry): TrainingMetrics {
   const consistency = clamp(Math.round(100 - devSd * 190))
   const correctionRate = t.durationMs > 0 ? t.corrections / (t.durationMs / 1000) : 0
   const control = clamp(Math.round(100 - correctionRate * 22))
-  const hitRate = t.hits + t.misses > 0 ? t.hits / (t.hits + t.misses) : 0
-  const precision = clamp(Math.round(accuracy * 0.5 + stability * 0.2 + hitRate * 100 * 0.3))
+
+  // Attempts, not just completions. A run with no attempts at all scores 0
+  // rather than the 100% the old expression implied.
+  const attempts = t.hits + t.misses
+  const hitRate = attempts > 0 ? t.hits / attempts : 0
+
+  /*
+   * Precision is now the exercise's OWN weighting of the four base metrics,
+   * plus a completion term.
+   *
+   * Every exercise used to produce precision = accuracy*0.5 + stability*0.2
+   * + hitRate*0.3, so a stillness drill and a path-tracing drill were judged
+   * by the same formula and reported near-identical breakdowns. The weights
+   * in EXERCISE_RULES make the score reflect what each drill actually
+   * trains: Tremor Hold leans on stability, Suture Path on accuracy and
+   * rhythm, Layered Resistance on holding against load.
+   */
+  const w = rulesFor(t.exerciseId).profile
+  const weighted =
+    stability * w.stability +
+    accuracy * w.accuracy +
+    control * w.control +
+    consistency * w.consistency
+  const precision = clamp(Math.round(weighted * 0.75 + hitRate * 100 * 0.25))
 
   return {
     stability, accuracy, control, consistency, precision,
@@ -242,10 +400,24 @@ export function scoreRun(t: RunTelemetry): TrainingMetrics {
 
 export function edgeBreakdown(m: TrainingMetrics, t: RunTelemetry) {
   const diffBonus = { Beginner: 1, Intermediate: 2, Advanced: 4, Expert: 6 }[t.difficulty]
+  const rules = rulesFor(t.exerciseId)
+
+  // The metric the exercise is built around is worth more, so two drills
+  // played equally well no longer award the same shape of score.
+  const headlineBonus: Record<string, number> = {
+    stability: m.stability, accuracy: m.accuracy,
+    control: m.control, consistency: m.consistency,
+  }
   const rows = [
     { label: 'Stability', value: Math.round((m.stability - 70) / 3) },
     { label: 'Precision', value: Math.round((m.precision - 70) / 3) },
     { label: 'Consistency', value: Math.round((m.consistency - 70) / 4) },
+    {
+      label: rules.headline.charAt(0).toUpperCase() + rules.headline.slice(1) + ' focus',
+      value: Math.round((headlineBonus[rules.headline] - 70) / 2.5),
+    },
+    // layersCleared is now earned rather than granted by the clock, so it
+    // is a real performance term instead of a participation bonus.
     { label: 'Difficulty', value: diffBonus + t.layersCleared },
   ].map((r) => ({ ...r, value: Math.max(0, r.value) }))
   return { rows, total: rows.reduce((p, c) => p + c.value, 0) }
