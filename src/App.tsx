@@ -1,12 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   HashRouter, Navigate, Outlet, Route, Routes, useLocation, useNavigate,
 } from 'react-router-dom'
 import { MEDICAL_TABS, PATIENT_TABS, PhoneShell } from './components/shell'
 import SurgicalTray from './components/tray/SurgicalTray'
-import { Button, Icon } from './components/ui'
-import { experienceOf, logout, useApp } from './lib/app'
-import * as deviceLock from './lib/auth/deviceLock'
+import { experienceOf, useApp } from './lib/app'
 import { touchSession } from './lib/store'
 import { professionalFeaturesUnlocked } from './lib/rbac'
 
@@ -37,108 +35,15 @@ import { applyPrefs, loadPrefs, watchSystemScheme } from './lib/theme'
 /** Routes that take over the whole screen (no tab bar). */
 const IMMERSIVE = ['/app/train/edge', '/app/calm/check']
 
-/**
- * Enforces the device lock when the app returns to the foreground.
+/*
+ * DeviceLockGate lived here until v2.9.1.
  *
- * Without this the Security toggle would be decorative. The gate is drawn
- * over the whole shell, so nothing behind it is readable until the OS
- * confirms the holder - which is the entire point on a shared or stolen
- * handset.
+ * It wrapped the app shell and demanded a fingerprint on resume. Removed
+ * along with the biometric plugin: see the commit message for why. The
+ * account credential and MFA are the real authority; a local unlock was
+ * always a convenience, and it was never worth a build that would not
+ * compile.
  */
-function DeviceLockGate({ children }: { children: React.ReactNode }) {
-  const nav = useNavigate()
-  // Start LOCKED when the preference is on. Starting unlocked meant the
-  // app painted a screen of health data for a frame before the prompt
-  // appeared, which is exactly what the lock exists to prevent.
-  const [locked, setLocked] = useState(() => deviceLock.isEnabled())
-  const [checking, setChecking] = useState(false)
-  // A ref, not the state value: the visibility listener is registered once,
-  // so reading `locked` inside it would capture the value from first render
-  // and never see an update.
-  const lockedRef = useRef(locked)
-  lockedRef.current = locked
-
-  useEffect(() => {
-    if (!deviceLock.isEnabled()) return
-    let cancelled = false
-    let prompting = false
-
-    const challenge = async () => {
-      // Android can fire visibilitychange more than once as the biometric
-      // dialog itself takes focus. Without this guard the prompt stacks.
-      if (cancelled || prompting) return
-      prompting = true
-      setLocked(true)
-      setChecking(true)
-      const ok = await deviceLock.verify('Unlock Synaptix')
-      prompting = false
-      if (cancelled) return
-      setChecking(false)
-      if (ok) setLocked(false)
-    }
-
-    // Lock on the way OUT, so the task-switcher thumbnail and the next
-    // foreground both land on the gate rather than on health data.
-    const onVisibility = () => {
-      if (document.visibilityState === 'hidden') {
-        if (deviceLock.isEnabled()) setLocked(true)
-      } else if (lockedRef.current) {
-        void challenge()
-      }
-    }
-
-    document.addEventListener('visibilitychange', onVisibility)
-    // Capacitor resumes without always firing visibilitychange on Android.
-    window.addEventListener('focus', onVisibility)
-    void challenge()
-    return () => {
-      cancelled = true
-      document.removeEventListener('visibilitychange', onVisibility)
-      window.removeEventListener('focus', onVisibility)
-    }
-  }, [])
-
-  if (!locked) return <>{children}</>
-
-  return (
-    <div className="stage">
-      <PhoneShell experience="PATIENT">
-        <div className="viewport">
-          <div className="screen stack gap-20 center" style={{ paddingTop: 150 }}>
-            <Icon.lock width={34} height={34} style={{ color: 'var(--accent)', margin: '0 auto' }} />
-            <h2>Synaptix is locked</h2>
-            <p className="small dim">Unlock with your fingerprint, face or device PIN.</p>
-            <Button disabled={checking} onClick={async () => {
-              setChecking(true)
-              const ok = await deviceLock.verify('Unlock Synaptix')
-              setChecking(false)
-              if (ok) setLocked(false)
-            }}>
-              {checking ? 'Waiting...' : 'Unlock'}
-            </Button>
-
-            {/* A lock with no way past it is a lock-out. If the sensor is
-                wet, unenrolled, or simply refuses, signing in with the
-                password must still work - the account credential is the
-                real authority, and this is only a local convenience lock. */}
-            <Button variant="quiet" onClick={async () => {
-              deviceLock.disable()        // the user chose the other route
-              setLocked(false)
-              await logout()
-              nav('/login', { replace: true })
-            }}>
-              Sign in with your password instead
-            </Button>
-
-            <p className="tiny faint">
-              Turning device unlock back on is under Profile, Sign-in and MFA.
-            </p>
-          </div>
-        </div>
-      </PhoneShell>
-    </div>
-  )
-}
 
 function Shell() {
   const s = useApp()
@@ -235,7 +140,7 @@ export default function App() {
             every read is RLS-scoped to identity.admins membership. */}
         <Route path="/admin" element={<AdminConsole />} />
 
-        <Route element={<DeviceLockGate><Shell /></DeviceLockGate>}>
+        <Route element={<Shell />}>
           <Route path="/app" element={<Navigate to="/app/home" replace />} />
           <Route path="/app/home" element={<Home />} />
 
