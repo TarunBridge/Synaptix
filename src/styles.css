@@ -1224,3 +1224,25 @@ html[data-contrast='high'] .chip.chip[aria-pressed='true'] {
   color: #fff; border-radius: 12px; padding: 10px 13px;
   font-size: 12.5px; font-weight: 600; text-align: center;
 }
+
+/* Exercise cards.
+   These are the product's main activity and were styled identically to the
+   informational cards around them, so they read as prose rather than as
+   something to tap. An accent edge, an instrument icon and the skill tags
+   separate them from the surrounding content. */
+.exercise-card {
+  border-left: 3px solid var(--accent);
+  transition: transform .14s var(--ease), box-shadow .14s var(--ease);
+}
+.exercise-card:active { transform: scale(.985); }
+.exercise-card__icon {
+  width: 38px; height: 38px; border-radius: 11px; flex: none;
+  display: grid; place-items: center;
+  background: var(--accent-soft); color: var(--accent-strong);
+}
+.exercise-card__skill {
+  font-size: 10.5px; font-weight: 640; letter-spacing: .02em;
+  padding: 4px 9px; border-radius: 999px;
+  background: var(--fill-1); color: var(--text-dim);
+  border: 1px solid var(--line);
+}
