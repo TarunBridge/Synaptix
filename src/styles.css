@@ -1232,36 +1232,43 @@ html[data-contrast='high'] .chip.chip[aria-pressed='true'] {
    separate them from the surrounding content. */
 .exercise-card {
   /*
-   * .card sets `border: 1px solid var(--line)` on all four sides, so the
-   * earlier `border-left` override left three grey edges and one accent
-   * one - which looked like a rendering fault rather than a highlight.
-   * The whole border is set here, with a tint and lift so the drills read
-   * as the primary action on the screen.
+   * v2.10.3: the 1.5px pale border plus a 4px accent border-left still read
+   * as a rendering fault on device - one strong edge, three faint ones. The
+   * card now carries one uniform 2px accent border, a soft accent halo ring,
+   * a stronger tint, a filled accent icon tile and accent-tinted skill tags
+   * so the drills read as the primary action on the screen.
    */
-  border: 1.5px solid color-mix(in srgb, var(--accent) 45%, transparent);
-  border-left: 4px solid var(--accent);
+  border: 2px solid var(--accent);
+  border-radius: 16px;
   background: linear-gradient(
     135deg,
-    color-mix(in srgb, var(--accent) 5%, var(--card)) 0%,
-    var(--card) 45%
+    color-mix(in srgb, var(--accent) 11%, var(--card)) 0%,
+    color-mix(in srgb, var(--accent) 4%, var(--card)) 55%,
+    var(--card) 100%
   );
-  box-shadow: 0 2px 10px -4px color-mix(in srgb, var(--accent) 35%, transparent);
+  box-shadow:
+    0 0 0 4px color-mix(in srgb, var(--accent) 12%, transparent),
+    0 8px 18px -10px color-mix(in srgb, var(--accent) 60%, transparent);
   transition: transform .14s var(--ease), box-shadow .14s var(--ease),
               border-color .14s var(--ease);
 }
 .exercise-card:hover {
-  border-color: var(--accent);
-  box-shadow: 0 6px 18px -6px color-mix(in srgb, var(--accent) 50%, transparent);
+  border-color: var(--accent-strong);
+  box-shadow:
+    0 0 0 5px color-mix(in srgb, var(--accent) 18%, transparent),
+    0 10px 22px -10px color-mix(in srgb, var(--accent) 70%, transparent);
 }
 .exercise-card:active { transform: scale(.985); }
 .exercise-card__icon {
   width: 38px; height: 38px; border-radius: 11px; flex: none;
   display: grid; place-items: center;
-  background: var(--accent-soft); color: var(--accent-strong);
+  background: var(--accent); color: #fff;
+  box-shadow: 0 3px 8px -3px color-mix(in srgb, var(--accent) 70%, transparent);
 }
 .exercise-card__skill {
   font-size: 10.5px; font-weight: 640; letter-spacing: .02em;
   padding: 4px 9px; border-radius: 999px;
-  background: var(--fill-1); color: var(--text-dim);
-  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--accent) 10%, var(--card));
+  color: var(--accent-strong);
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
 }

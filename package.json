@@ -1,7 +1,7 @@
 {
   "name": "synaptix",
   "private": true,
-  "version": "2.10.2",
+  "version": "2.10.3",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -55,5 +55,5 @@
     "typescript": "~6.0.2",
     "vite": "^8.2.0"
   },
-  "description": "SYNAPTIX \u2014 one platform, two experiences. Health understanding and surgical training."
+  "description": "SYNAPTIX — one platform, two experiences. Health understanding and surgical training."
 }
