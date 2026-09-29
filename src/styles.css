@@ -1231,8 +1231,27 @@ html[data-contrast='high'] .chip.chip[aria-pressed='true'] {
    something to tap. An accent edge, an instrument icon and the skill tags
    separate them from the surrounding content. */
 .exercise-card {
-  border-left: 3px solid var(--accent);
-  transition: transform .14s var(--ease), box-shadow .14s var(--ease);
+  /*
+   * .card sets `border: 1px solid var(--line)` on all four sides, so the
+   * earlier `border-left` override left three grey edges and one accent
+   * one - which looked like a rendering fault rather than a highlight.
+   * The whole border is set here, with a tint and lift so the drills read
+   * as the primary action on the screen.
+   */
+  border: 1.5px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  border-left: 4px solid var(--accent);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--accent) 5%, var(--card)) 0%,
+    var(--card) 45%
+  );
+  box-shadow: 0 2px 10px -4px color-mix(in srgb, var(--accent) 35%, transparent);
+  transition: transform .14s var(--ease), box-shadow .14s var(--ease),
+              border-color .14s var(--ease);
+}
+.exercise-card:hover {
+  border-color: var(--accent);
+  box-shadow: 0 6px 18px -6px color-mix(in srgb, var(--accent) 50%, transparent);
 }
 .exercise-card:active { transform: scale(.985); }
 .exercise-card__icon {
