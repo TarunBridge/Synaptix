@@ -42,7 +42,7 @@ if (!findOnly) {
     shell: isWin,
   })
   if (r.status !== 0) {
-    fail(`Gradle failed (${task}).`, 'Run "npm run doctor" to check your toolchain, then "npm run android:clean".')
+    fail(`Gradle failed (${task}).`, 'Check JAVA_HOME points at JDK 21, then run "npm run android:clean".')
   }
 }
 

@@ -252,6 +252,28 @@ afterEvaluate {
 //
 // Create it from keystore.properties.example. It is gitignored. Never commit it.
 // ─────────────────────────────────────────────────────────────
+/*
+ * Version, taken from package.json rather than restated here.
+ *
+ * versionName was left at the Capacitor template's "1.0" while the app went
+ * through two major versions, so every APK, every crash report and every
+ * device's app-info screen claimed 1.0. package.json is the one place the
+ * version is already maintained, so it is the source of truth.
+ *
+ * versionCode has to be a single increasing integer: 2.10.13 becomes
+ * 2 * 10000 + 10 * 100 + 13 = 21013.
+ */
+def webRootDir = resolveWebRoot()
+def pkgFile = new File(webRootDir, 'package.json')
+def appVersionName = '0.0.0'
+if (pkgFile.isFile()) {
+    appVersionName = new groovy.json.JsonSlurper().parseText(pkgFile.text).version
+}
+def versionParts = (appVersionName =~ /^(\d+)\.(\d+)\.(\d+)/)
+def appVersionCode = versionParts.find()
+    ? versionParts[0][1].toInteger() * 10000 + versionParts[0][2].toInteger() * 100 + versionParts[0][3].toInteger()
+    : 1
+
 def keystorePropertiesFile = rootProject.file("keystore.properties")
 def keystoreProperties = new Properties()
 def hasSigningConfig = keystorePropertiesFile.exists()
@@ -261,13 +283,26 @@ if (hasSigningConfig) {
 
 android {
     namespace "za.co.synaptix.app"
+
+    /*
+     * Output file name.
+     *
+     * Gradle names an APK after the module and the build type, so every
+     * project on earth produces app-debug.apk - which is useless the moment
+     * two of them are in a Downloads folder, and worse when handing builds to
+     * testers who cannot tell one from another. archivesName replaces the
+     * module part, giving Synaptix-2.10.13-debug.apk.
+     */
+    base {
+        archivesName = "Synaptix-${appVersionName}"
+    }
     compileSdk rootProject.ext.compileSdkVersion
     defaultConfig {
         applicationId "za.co.synaptix.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode appVersionCode
+        versionName appVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
