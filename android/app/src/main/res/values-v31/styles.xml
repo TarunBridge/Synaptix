@@ -5,7 +5,7 @@
          needing a newer compileSdk fallback on older devices. -->
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
         <item name="android:windowSplashScreenBackground">@color/splashBackground</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_splash_icon</item>
         <!-- One second on the mark before the WebView paints. This is the
              attribute that actually applies on API 31+; the copy in
              values/styles.xml covers 23-30. -->

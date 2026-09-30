@@ -24,7 +24,7 @@
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
         <item name="android:background">@color/splashBackground</item>
         <item name="windowSplashScreenBackground">@color/splashBackground</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_splash_icon</item>
         <!-- Hold the mark on screen for a beat before the WebView takes over,
              so the launch reads as logo then Synaptix splash rather than as a
              flash of teal. 1000ms is the maximum the platform honours. -->

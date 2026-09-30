@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Sampled from the corners of the Synaptix mark so the native launch
-         screen, the adaptive icon background and the artwork are one
-         continuous field with no seam around the logo. -->
-    <color name="splashBackground">#017E8B</color>
+    <!-- The deepest teal in the Synaptix artwork. The API 31+ splash draws a
+         flat colour behind the icon, so this has to match the field the mark
+         sits on or the launch shows a ring. -->
+    <color name="splashBackground">#005664</color>
 </resources>
