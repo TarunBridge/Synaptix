@@ -187,15 +187,100 @@ html[data-theme='dark'] [data-experience='MEDICAL_TRAINEE'] {
 }
 
 /* ── Accessibility switches ──────────────────────────────── */
-html[data-bold='true'] { --weight-bump: 80; }
+
+/*
+ * Bold text.
+ *
+ * This used to set body, .small and .tiny to 600 and declare a --weight-bump
+ * variable that nothing read. Headings, buttons, badges, tab labels, field
+ * labels and table figures were all left alone, so switching it on changed
+ * almost nothing outside paragraph copy. Every text surface is covered now,
+ * and headings step up rather than staying put, so the whole app visibly
+ * thickens.
+ */
 html[data-bold='true'] body,
+html[data-bold='true'] p,
 html[data-bold='true'] .small,
-html[data-bold='true'] .tiny { font-weight: 600; }
+html[data-bold='true'] .tiny,
+html[data-bold='true'] .label,
+html[data-bold='true'] .kv,
+html[data-bold='true'] .metric { font-weight: 600; }
+html[data-bold='true'] h1,
+html[data-bold='true'] h2,
+html[data-bold='true'] h3,
+html[data-bold='true'] h4,
+html[data-bold='true'] .strong { font-weight: 800; }
+html[data-bold='true'] .btn,
+html[data-bold='true'] .chip,
+html[data-bold='true'] .badge,
+html[data-bold='true'] .eyebrow,
+html[data-bold='true'] .a11y-swatch__label,
+html[data-bold='true'] .exercise-card__skill { font-weight: 700; }
+html[data-bold='true'] .tray-item__label { font-weight: 750; }
+html[data-bold='true'] .tray-item[data-selected='true'] .tray-item__label { font-weight: 850; }
+html[data-bold='true'] input,
+html[data-bold='true'] textarea,
+html[data-bold='true'] select { font-weight: 600; }
+/* Faint greys are unreadable once the weight goes up without the tone
+   following it, so the two quietest tiers lift one step. */
 html[data-bold='true'] .dim,
 html[data-bold='true'] .faint { color: var(--text-dim); }
 
-html[data-underline='true'] .btn--quiet,
-html[data-underline='true'] .listrow { text-decoration: underline; text-underline-offset: 3px; }
+/*
+ * Legible typeface.
+ *
+ * The family alone cannot be trusted to differ - Android may resolve both
+ * Standard and Legible to Roboto - so the distinction is made with metrics
+ * that always apply: wider tracking, wider word gaps, a weight floor and a
+ * taller line box.
+ */
+html[data-font='legible'] body {
+  letter-spacing: 0.018em;
+  word-spacing: 0.08em;
+  line-height: 1.62;
+}
+html[data-font='legible'] p,
+html[data-font='legible'] .small,
+html[data-font='legible'] .tiny { font-weight: 500; }
+html[data-font='legible'] .strong,
+html[data-font='legible'] h1,
+html[data-font='legible'] h2,
+html[data-font='legible'] h3 { letter-spacing: 0.008em; }
+
+html[data-font='serif'] body { line-height: 1.58; }
+
+/*
+ * Larger tap targets.
+ *
+ * WCAG 2.2 asks for 24x24 CSS px as a minimum and 44x44 as the comfortable
+ * target. The default controls already clear 24; this raises the interactive
+ * surfaces to 52 for anyone with a tremor or limited dexterity - which, given
+ * the trainee persona, is a population this app is literally measuring.
+ */
+html[data-touch='true'] .btn { min-height: 52px; padding-block: 14px; }
+html[data-touch='true'] .btn--sm { min-height: 44px; }
+html[data-touch='true'] .iconbtn { width: 46px; height: 46px; }
+html[data-touch='true'] .listrow { min-height: 58px; padding-block: 14px; }
+html[data-touch='true'] .chip { min-height: 44px; padding-block: 11px; }
+html[data-touch='true'] .switch { transform: scale(1.18); transform-origin: right center; }
+html[data-touch='true'] .card--tap { padding: 18px; }
+html[data-touch='true'] .pw__toggle { width: 44px; height: 44px; }
+html[data-touch='true'] .sheet__close { width: 44px; height: 44px; }
+
+/*
+ * Extra line spacing.
+ *
+ * Open tracking and generous leading are the two adjustments with the best
+ * evidence behind them for dyslexic readers, and they help anyone reading
+ * clinical copy on a small screen. Headings are left alone so the hierarchy
+ * does not dissolve.
+ */
+html[data-spacing='true'] body { line-height: 1.85; }
+html[data-spacing='true'] p { margin-bottom: 0.7em; letter-spacing: 0.012em; }
+html[data-spacing='true'] .small,
+html[data-spacing='true'] .tiny { line-height: 1.75; }
+html[data-spacing='true'] .listrow { padding-block: 13px; }
+html[data-spacing='true'] .stack.gap-12 { gap: 16px; }
 
 html[data-motion='reduced'] *,
 html[data-motion='reduced'] *::before,

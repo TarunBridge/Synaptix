@@ -26,6 +26,17 @@ const MODES: { id: ThemeMode; label: string; note: string; page: string; card: s
 export default function Accessibility() {
   const [prefs, update] = useA11y()
 
+  // Spelled out next to the preview so it is obvious the sample tracks the
+  // live settings rather than showing a fixed illustration.
+  const summary = [
+    FONT_STACKS[prefs.font].label,
+    SCALE_STEPS.find((step) => step.value === prefs.scale)?.label ?? 'Default',
+    prefs.contrast === 'high' ? 'High contrast' : null,
+    prefs.boldText ? 'Bold' : null,
+    prefs.largeTouch ? 'Large targets' : null,
+    prefs.lineSpacing ? 'Open spacing' : null,
+  ].filter(Boolean).join(' - ')
+
   const set = (patch: Partial<A11yPrefs>, event: string) => {
     update(patch)
     audit('EXPERIENCE_CHANGED', 'SUCCESS', `accessibility: ${event}`)
@@ -143,14 +154,24 @@ export default function Accessibility() {
           </div>
         </section>
 
-        {/* ── Reading aids ── */}
+        {/*
+          * Reading and touch.
+          *
+          * "Underline links" was removed in v2.10.6 - nothing in the app is a
+          * hyperlink, so all it did was underline list rows and quiet buttons
+          * and make them look like web links.
+          * "Reduce motion" went with it: Android carries that switch in its
+          * own accessibility settings and the app still honours it through
+          * the prefers-reduced-motion query, so an in-app duplicate could
+          * only ever contradict the system one.
+          */}
         <section className="stack gap-12">
-          <div className="eyebrow">Reading and motion</div>
+          <div className="eyebrow">Reading and touch</div>
           <Card style={{ padding: '2px 16px' }}>
             {([
-              ['boldText', 'Bold text', 'Heavier weight throughout'],
-              ['underlineLinks', 'Underline links', 'Makes tappable text obvious'],
-              ['reduceMotion', 'Reduce motion', 'Removes sliding and springing animations'],
+              ['boldText', 'Bold text', 'Heavier weight on every label, heading and button'],
+              ['largeTouch', 'Larger tap targets', 'Raises buttons and rows to a 52px hit area'],
+              ['lineSpacing', 'Extra line spacing', 'More room between lines and paragraphs'],
             ] as const).map(([key, title, note]) => (
               <div className="listrow listrow--static" key={key}>
                 <span className="grow stack gap-2" style={{ paddingRight: 12 }}>
@@ -169,19 +190,39 @@ export default function Accessibility() {
           </Card>
         </section>
 
-        {/* ── Live preview ── */}
+        {/*
+          * Live preview.
+          *
+          * Not a mock-up: every setting on this screen is applied as a data
+          * attribute on <html>, so this block is ordinary app markup
+          * inheriting the same rules as the rest of Synaptix, and it restyles
+          * the instant a switch is tapped. Each piece is here so that some
+          * control has something visible to change - heading and body copy
+          * for weight, typeface and spacing, a list row and a full-size
+          * button for tap targets, badges for contrast.
+          */}
         <section className="stack gap-12">
-          <div className="eyebrow">Preview</div>
+          <div className="row between">
+            <div className="eyebrow">Preview</div>
+            <span className="tiny faint">{summary}</span>
+          </div>
           <div className="a11y-sample stack gap-12">
             <div className="strong" style={{ fontSize: 17 }}>Blood Work</div>
             <div className="small" style={{ color: 'var(--calm)' }}>Looking steady</div>
             <p className="small dim">
-              8 results reviewed · 6 within expected range · 2 worth discussing with your
-              healthcare professional
+              8 results reviewed. 6 sit within the expected range and 2 are worth
+              discussing with your healthcare professional at your next visit.
             </p>
             <div className="row gap-8">
               <span className="badge badge--good">In range</span>
               <span className="badge badge--watch">Monitor</span>
+            </div>
+            <div className="listrow listrow--static">
+              <span className="grow stack gap-2">
+                <span className="small strong">Haemoglobin</span>
+                <span className="tiny faint">14.2 g/dL</span>
+              </span>
+              <span className="badge badge--good">Normal</span>
             </div>
             <Button size="sm">View results</Button>
           </div>
@@ -190,7 +231,7 @@ export default function Accessibility() {
         <Button
           variant="ghost"
           onClick={() => set(
-            { mode: 'light', contrast: 'normal', font: 'default', scale: 1, boldText: false, reduceMotion: false, underlineLinks: false },
+            { mode: 'light', contrast: 'normal', font: 'default', scale: 1, boldText: false, largeTouch: false, lineSpacing: false },
             'reset',
           )}
         >

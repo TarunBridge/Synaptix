@@ -10,6 +10,7 @@
  *   contrast  normal | high
  *   font      default | legible | serif
  *   scale     1 | 1.15 | 1.3 | 1.5
+ *   boldText, largeTouch, lineSpacing
  *
  * Everything is applied as data attributes on <html> plus two custom
  * properties. No component reads these directly — they read design tokens,
@@ -26,8 +27,10 @@ export interface A11yPrefs {
   font: FontChoice
   scale: number
   boldText: boolean
-  reduceMotion: boolean
-  underlineLinks: boolean
+  /** Raises every control to a 52px minimum hit area. */
+  largeTouch: boolean
+  /** Opens up line height and paragraph spacing for easier tracking. */
+  lineSpacing: boolean
 }
 
 export const DEFAULT_PREFS: A11yPrefs = {
@@ -36,27 +39,41 @@ export const DEFAULT_PREFS: A11yPrefs = {
   font: 'default',
   scale: 1,
   boldText: false,
-  reduceMotion: false,
-  underlineLinks: false,
+  largeTouch: false,
+  lineSpacing: false,
 }
 
 const KEY = 'synaptix.a11y.v1'
 
+/*
+ * Font stacks.
+ *
+ * The first version listed Verdana and Tahoma for Legible and Inter for
+ * Standard. Android ships none of those, so both fell through to Roboto and
+ * the two options rendered identically on the phone - the setting looked
+ * broken because it was.
+ *
+ * These stacks name families that Android actually installs: Roboto and Noto
+ * Sans are on every device, Noto Serif on all modern ones. Legible then adds
+ * letter spacing, word spacing, a weight floor and a taller line height in
+ * CSS (html[data-font='legible']), so it stays visibly different even where
+ * the family resolves to the same file.
+ */
 export const FONT_STACKS: Record<FontChoice, { label: string; note: string; stack: string }> = {
   default: {
     label: 'Standard',
-    note: 'Clean and compact',
-    stack: "'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
+    note: 'Compact, tightly spaced',
+    stack: "Roboto, system-ui, -apple-system, 'Segoe UI', sans-serif",
   },
   legible: {
     label: 'Legible',
-    note: 'Wider letters, easier to read at distance',
-    stack: "Verdana, Tahoma, 'DejaVu Sans', Geneva, sans-serif",
+    note: 'Wider spacing and heavier strokes',
+    stack: "'Noto Sans', 'Open Sans', Roboto, system-ui, sans-serif",
   },
   serif: {
     label: 'Serif',
     note: 'Traditional letterforms with clear stems',
-    stack: "Georgia, 'Iowan Old Style', 'Times New Roman', serif",
+    stack: "'Noto Serif', Georgia, 'Times New Roman', serif",
   },
 }
 
@@ -102,14 +119,17 @@ export function applyPrefs(p: A11yPrefs) {
   root.dataset.contrast = p.contrast
   root.dataset.font = p.font
   root.dataset.bold = String(p.boldText)
-  root.dataset.underline = String(p.underlineLinks)
+  root.dataset.touch = String(p.largeTouch)
+  root.dataset.spacing = String(p.lineSpacing)
 
   root.style.setProperty('--font-stack', FONT_STACKS[p.font].stack)
   root.style.setProperty('--font-scale', String(p.scale))
 
-  // Respect the OS setting too — the in-app toggle can only add reduction.
+  // The in-app "Reduce motion" switch was removed in v2.10.6 - Android already
+  // exposes one in Settings > Accessibility, and duplicating an OS control in
+  // the app only lets the two disagree. The OS setting is still honoured.
   const osReduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-  root.dataset.motion = p.reduceMotion || osReduce ? 'reduced' : 'full'
+  root.dataset.motion = osReduce ? 'reduced' : 'full'
 
   // Native status-bar / browser chrome colour follows the theme.
   const meta = document.querySelector('meta[name="theme-color"]')
