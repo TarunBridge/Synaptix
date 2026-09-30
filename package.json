@@ -1,7 +1,7 @@
 {
   "name": "synaptix",
   "private": true,
-  "version": "2.10.15",
+  "version": "2.10.16",
   "type": "module",
   "scripts": {
     "build": "tsc -b && vite build",

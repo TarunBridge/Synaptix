@@ -219,8 +219,25 @@ function Desk({ onExit }: { onExit: () => void }) {
   const [toast, setToast] = useState('')
   const [err, setErr] = useState('')
 
+  /*
+   * Load, and say so when it fails.
+   *
+   * This used to be `.catch(() => setRows([]))`, which turned any backend
+   * refusal into an empty desk. identity.review_queue is security_invoker
+   * and joins identity.triage, and that table never received a grant for
+   * authenticated (0001's blanket grant ran before 0006 created it), so
+   * every read raised "permission denied for table triage" and the console
+   * showed "nothing waiting" beside a pending count of 1. Fixed in
+   * migration 0009 - but a swallowed error should never have been able to
+   * present itself as an empty queue in the first place.
+   */
   const load = useCallback(() => {
-    reviewQueue().then(setRows).catch(() => setRows([]))
+    reviewQueue()
+      .then((r) => { setRows(r); setErr('') })
+      .catch((e: unknown) => {
+        setRows([])
+        setErr(`Could not load the queue: ${e instanceof Error ? e.message : String(e)}`)
+      })
     deskStats().then(setStats).catch(() => setStats(null))
   }, [])
   useEffect(load, [load])
