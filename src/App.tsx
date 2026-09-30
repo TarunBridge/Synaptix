@@ -26,7 +26,6 @@ import Account from './screens/Account'
 import {
   AuditLog, Consents, DataAndPrivacy, DataDomains, Devices, Notifications, Security,
 } from './screens/SecurityScreens'
-import SidePanel from './components/SidePanel'
 import Splash from './screens/Splash'
 import Reset from './screens/Reset'
 import Accessibility from './screens/Accessibility'
@@ -68,7 +67,6 @@ function Shell() {
         </div>
         {!immersive && <SurgicalTray tabs={tabs} alertOnProfile={alert} />}
       </PhoneShell>
-      <SidePanel />
     </div>
   )
 }
@@ -106,7 +104,7 @@ function BreathingRedirect() {
 }
 
 function Bare({ children }: { children: React.ReactNode }) {
-  return <div className="stage">{children}<SidePanel /></div>
+  return <div className="stage">{children}</div>
 }
 
 export default function App() {

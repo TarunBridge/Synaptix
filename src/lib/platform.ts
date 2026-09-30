@@ -1,14 +1,15 @@
 // ─────────────────────────────────────────────────────────────
 // Platform abstraction.
 //
-// Synaptix runs in three environments:
-//   1. Browser / installed PWA
-//   2. Native Android (Capacitor WebView)
-//   3. Native iOS (Capacitor WKWebView)
+// Synaptix ships as a native Android app: the React build runs inside a
+// Capacitor WebView. Everything that touches the device - haptics, motion
+// sensors, the status bar - is funnelled through this file so no screen has
+// to know whether a plugin is present. Plugins are imported lazily so a
+// desktop browser used during development still loads the app rather than
+// crashing on a missing bridge.
 //
-// Everything platform-specific is funnelled through this file so the rest of
-// the app never branches on platform. Capacitor plugins are imported lazily so
-// the pure-web build never pays for them and never crashes when they are absent.
+// The iOS project was removed in v2.7.2 and the PWA service worker in
+// v2.10.4, so there is exactly one target: Android.
 // ─────────────────────────────────────────────────────────────
 
 type Cap = {
@@ -25,23 +26,14 @@ export function isNative(): boolean {
   return !!cap()?.isNativePlatform?.()
 }
 
-export function platform(): 'ios' | 'android' | 'web' {
-  const p = cap()?.getPlatform?.()
-  return p === 'ios' || p === 'android' ? p : 'web'
-}
-
-export function isStandalone(): boolean {
-  if (isNative()) return true
-  const nav = navigator as Navigator & { standalone?: boolean }
-  return window.matchMedia('(display-mode: standalone)').matches || !!nav.standalone
+export function platform(): 'android' | 'web' {
+  return cap()?.getPlatform?.() === 'android' ? 'android' : 'web'
 }
 
 // ── Haptics ──────────────────────────────────────────────────
-// iOS Safari does not implement navigator.vibrate at all, and never will.
-// The POP confirmation in Surgeon's Edge is therefore only real on:
-//   · Android (web or native)
-//   · iOS *native* via the Capacitor Haptics plugin (Taptic Engine)
-// On iOS in a browser it degrades to the visual cue only.
+// The native build drives the vibration motor through the Capacitor Haptics
+// plugin. In a development browser it falls back to navigator.vibrate, and
+// where that is absent the cue degrades to the visual one.
 
 type HapticsPlugin = {
   impact: (o: { style: string }) => Promise<void>
@@ -70,7 +62,7 @@ export function preloadHaptics() { void loadHaptics() }
 
 export const hapticEngine = {
   available(): boolean {
-    return isNative() || ('vibrate' in navigator && platform() !== 'ios')
+    return isNative() || 'vibrate' in navigator
   },
 
   /** Low-amplitude continuous bed communicating tissue resistance. */
@@ -111,25 +103,12 @@ export const hapticEngine = {
 }
 
 // ── Motion permission ────────────────────────────────────────
-// iOS 13+ requires DeviceMotionEvent.requestPermission() from inside a user
-// gesture, over HTTPS. Native iOS grants sensors without the prompt.
-
-type MotionCtor = { requestPermission?: () => Promise<'granted' | 'denied'> }
+// Android grants the motion sensors to the WebView without a prompt, so this
+// only has to report whether the sensor API exists at all.
 
 export async function requestMotionAccess(): Promise<boolean> {
   if (isNative()) return true
-  const dme = (window as unknown as { DeviceMotionEvent?: MotionCtor }).DeviceMotionEvent
-  if (typeof dme?.requestPermission === 'function') {
-    try { return (await dme.requestPermission()) === 'granted' } catch { return false }
-  }
   return typeof window !== 'undefined' && 'DeviceMotionEvent' in window
-}
-
-/** True when the platform will refuse motion without an explicit tap. */
-export function motionNeedsGesture(): boolean {
-  if (isNative()) return false
-  const dme = (window as unknown as { DeviceMotionEvent?: MotionCtor }).DeviceMotionEvent
-  return typeof dme?.requestPermission === 'function'
 }
 
 // ── Native chrome ────────────────────────────────────────────
@@ -140,9 +119,7 @@ export async function syncNativeTheme() {
     const { StatusBar, Style } = await import('@capacitor/status-bar')
     const dark = document.documentElement.dataset.theme === 'dark'
     await StatusBar.setStyle({ style: dark ? Style.Dark : Style.Light })
-    if (platform() === 'android') {
-      await StatusBar.setBackgroundColor({ color: dark ? '#15191C' : '#F4F4F4' })
-    }
+    await StatusBar.setBackgroundColor({ color: dark ? '#15191C' : '#F4F4F4' })
   } catch { /* plugin absent */ }
 }
 
@@ -155,63 +132,27 @@ export async function initNativeShell() {
     const dark = document.documentElement.dataset.theme === 'dark'
     // Style.Light means light *content* (for a dark bar), and vice versa.
     await StatusBar.setStyle({ style: dark ? Style.Dark : Style.Light })
-    if (platform() === 'android') {
-      await StatusBar.setBackgroundColor({ color: dark ? '#15191C' : '#F4F4F4' })
-    }
+    await StatusBar.setBackgroundColor({ color: dark ? '#15191C' : '#F4F4F4' })
   } catch { /* plugin absent */ }
   void loadHaptics()
 }
 
-// ── Service worker registration (PWA install) ────────────────
-export function registerServiceWorker() {
-  if (isNative()) return                 // native shell serves its own assets
-  if (!('serviceWorker' in navigator)) return
-
-  // NEVER register during development. Preview environments are served over
-  // HTTPS, so the worker installs happily and then serves its cached shell —
-  // which makes source edits look like they had no effect. Any worker left
-  // behind by a previous production build is torn down here too, along with
-  // its caches, so a dev session always reflects the running source.
-  if (import.meta.env.DEV) {
-    void navigator.serviceWorker.getRegistrations?.()
-      .then((rs) => Promise.all(rs.map((r) => r.unregister())))
-      .then(() => caches?.keys?.())
-      .then((keys) => Promise.all((keys ?? []).map((k) => caches.delete(k))))
-      .catch(() => {})
-    return
-  }
-
-  if (location.protocol !== 'https:' && location.hostname !== 'localhost') return
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {})
-  })
-}
-
 // ── Capability report, surfaced in Sensor Preparation ────────
 export interface Capabilities {
-  platform: 'ios' | 'android' | 'web'
+  platform: 'android' | 'web'
   native: boolean
-  installed: boolean
   motion: boolean
-  motionNeedsGesture: boolean
   haptics: boolean
   hapticsNote: string | null
 }
 
 export function capabilities(): Capabilities {
-  const p = platform()
   const haptics = hapticEngine.available()
   return {
-    platform: p,
+    platform: platform(),
     native: isNative(),
-    installed: isStandalone(),
     motion: typeof window !== 'undefined' && 'DeviceMotionEvent' in window,
-    motionNeedsGesture: motionNeedsGesture(),
     haptics,
-    hapticsNote: !haptics && p === 'ios'
-      ? 'iOS browsers cannot produce haptics. Install the native build for Taptic feedback.'
-      : !haptics
-      ? 'This device reports no vibration hardware.'
-      : null,
+    hapticsNote: haptics ? null : 'This device reports no vibration hardware.',
   }
 }

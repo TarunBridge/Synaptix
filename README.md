@@ -12,9 +12,8 @@ persona.
 
 ```bash
 npm install
-npm run dev                  # http://localhost:5173
+npm run build                # compile the bundle
 npm run sync:web             # build and copy the bundle into the Android project
-npm run doctor               # native build prerequisites
 npm run apk                  # installable Android APK
 npm run test:db              # RLS and privilege-escalation suite
 ```
@@ -29,7 +28,9 @@ Row Level Security) · Resend SMTP. Full detail in
 
 **Android only.** An installed app, not a website: Capacitor packages the
 compiled bundle inside the APK and a WebView loads it from local files. The
-`ios/` project was removed in v2.7.2 - building it needs macOS and Xcode.
+`ios/` project was removed in v2.7.2 - building it needs macOS and Xcode - and
+the PWA install path went in v2.10.4, so there is one target and one way to
+get the app onto a phone.
 
 ## Documentation
 

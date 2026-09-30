@@ -284,9 +284,9 @@ function SensorPrep({ status, setStatus, onNext }: {
   const run = async () => { setProbing(true); setStatus(await probeSensors()); preloadHaptics(); setProbing(false) }
 
   useEffect(() => {
-    // iOS Safari refuses motion access outside a user gesture, so on that
-    // platform we wait for an explicit tap rather than silently failing.
-    if (!status && !caps.motionNeedsGesture) run()
+    // Android releases the motion sensors to the WebView without a prompt,
+    // so the probe can run as soon as the step opens.
+    if (!status) run()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -320,43 +320,11 @@ function SensorPrep({ status, setStatus, onNext }: {
         ))}
       </Card>
 
-      {!status && caps.motionNeedsGesture && (
-        <Card className="card--accent">
-          <div className="strong small">Allow motion access</div>
-          <p className="tiny faint mt-8">
-            This device only releases sensor data after you tap. Nothing is recorded until
-            you start the exercise.
-          </p>
-          <div className="mt-16">
-            <Button onClick={run} disabled={probing}>
-              {probing ? 'Requesting…' : 'Allow motion and orientation'}
-            </Button>
-          </div>
-        </Card>
-      )}
-
-      {status?.fallback && (
-        <Card className="card--quiet">
-          <div className="strong small" style={{ color: 'var(--watch)' }}>Motion sensors unavailable</div>
-          <p className="tiny faint mt-8">
-            Running in pointer mode so you can still complete the exercise. Scores from
-            pointer mode are tracked separately and never appear on cohort leaderboards.
-          </p>
-        </Card>
-      )}
-
-      {caps.hapticsNote && (
-        <Card className="card--quiet">
-          <div className="strong small" style={{ color: 'var(--watch)' }}>No haptic feedback here</div>
-          <p className="tiny faint mt-8">{caps.hapticsNote}</p>
-        </Card>
-      )}
-
       <Card className="card--quiet">
         <div className="eyebrow" style={{ marginBottom: 10 }}>Running on</div>
         <div className="row gap-8 wrap">
           <span className="badge badge--accent">{caps.platform}</span>
-          <span className="badge">{caps.native ? 'native build' : caps.installed ? 'installed PWA' : 'browser'}</span>
+          <span className="badge">{caps.native ? 'native build' : 'browser'}</span>
         </div>
       </Card>
 
@@ -374,8 +342,8 @@ function SensorPrep({ status, setStatus, onNext }: {
       </Card>
 
       <FillIn>
-        <strong>To fill in:</strong> native sensor sampling rates, iOS motion-permission
-        prompt copy, and the calibration profile per supported device class.
+        <strong>To fill in:</strong> native sensor sampling rates and the calibration
+        profile per supported device class.
       </FillIn>
 
       <Button size="wide" disabled={!status} onClick={onNext}>Calibrate</Button>

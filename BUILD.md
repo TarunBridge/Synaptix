@@ -1,70 +1,24 @@
 # Building and installing Synaptix
 
-Short answer to your question:
+Synaptix is an installed Android application. The React/TypeScript source is
+compiled to a static bundle, Capacitor packages that bundle inside the APK, and
+a WebView loads it from local files. There is no server serving the UI and no
+browser involved on the user's side.
 
-- **What you had before** was a web app. It ran in a browser and could not be compiled or installed.
-- **What you have now** is the same codebase wrapped with Capacitor, so it produces a **real Android APK/AAB and a real iOS app** - plus a PWA install path that needs no build tooling at all.
-- **Yes, it works on both Android and iOS**, from one codebase. There is one genuine platform difference, on haptics - details in the capability matrix below. Read that section; it affects Surgeon's Edge.
+Everything else was removed as it stopped being used:
 
----
+- The `ios/` project went in v2.7.2 - building it needs macOS and Xcode.
+- The PWA install path (`public/sw.js`, `public/manifest.webmanifest`, the
+  service worker registration and the Apple standalone meta tags) went in
+  v2.10.4. It was a second delivery mechanism I was never going to demo, and
+  it carried its own caching behaviour that had already made source edits look
+  like they had no effect.
 
-## Three ways to get it on a device
-
-| Route | Effort | Cost | Real haptics | Best for |
-| --- | --- | --- | --- | --- |
-| **A. PWA - Add to Home Screen** | 2 minutes, no tooling | Free | Android only | Testing today, demos, user feedback |
-| **B. Native Android** | ~30 min setup | Free | Yes | Real device testing, Play Store |
-| **C. Native iOS** | ~45 min setup | R1,800/yr Apple account | Yes (Taptic Engine) | Real device testing, App Store |
-
-Start with A today. Move to B and C when you need the Taptic Engine and store distribution.
+So there is exactly one route onto a phone, described below.
 
 ---
 
-## Route A - Install as a PWA (no build tools)
-
-The app already ships a web manifest, service worker, icons and standalone display mode. On a phone it drops the desktop phone-frame and goes full-bleed with safe-area insets.
-
-**Requirement: HTTPS.** Service workers, WebCrypto, WebAuthn and iOS motion access all refuse to run otherwise. `localhost` is exempt.
-
-Publish the `dist/` folder anywhere with HTTPS:
-
-```bash
-npm install
-npm run build
-# then deploy dist/ - Netlify drop, Vercel, Cloudflare Pages, Firebase Hosting, S3+CloudFront
-```
-
-Then on the phone:
-
-- **Android / Chrome** - open the URL -> menu -> *Install app* (or an automatic install prompt).
-- **iOS / Safari** - open the URL -> Share -> *Add to Home Screen*. Must be Safari; Chrome on iOS cannot install PWAs.
-
-You get a home-screen icon, no browser chrome, and offline app-shell loading.
-
-### To test on your phone right now over your local network
-
-```bash
-npm run dev -- --host
-```
-
-Visit `http://<your-laptop-ip>:5173` on a phone on the same Wi-Fi. Note this is **HTTP**, so the service worker and iOS motion access will not work - the UI is fully browsable, the sensors are not. Use a tunnel if you need HTTPS quickly:
-
-```bash
-npx localtunnel --port 5173     # or: ngrok http 5173
-```
-
----
-
-## Route B - Native Android
-
-### Check what you're missing first
-
-```bash
-npm install
-npm run doctor
-```
-
-This reports Node, JDK, Android SDK, API 35, `local.properties`, connected devices and iOS tooling - with the exact fix next to anything that fails. Run it before Gradle, not after.
+## Native Android build
 
 ### Requirements
 
@@ -157,68 +111,19 @@ Never commit the keystore or its passwords. Put them in `android/keystore.proper
 
 ---
 
-## Route C - Native iOS
-
-**Requirements that cannot be worked around:**
-- A **Mac**. Xcode does not exist for Windows or Linux. Options if you don't have one: a Mac mini, MacStadium/Scaleway Mac cloud rental, or a CI service like Codemagic, Bitrise or GitHub Actions macOS runners.
-- **Xcode 16+** and **CocoaPods** (`sudo gem install cocoapods`).
-- An **Apple Developer account** - R1,800/year - for installing on a physical device or shipping to TestFlight. A free account allows a 7-day sideload for testing.
-
-```bash
-npm install
-npm run ios            # builds, syncs, opens Xcode
-```
-
-In Xcode: select your team under *Signing & Capabilities*, pick your device, press **Run ▶**.
-
-For testers, archive and upload to **TestFlight** rather than sideloading - it's far less painful.
-
----
-
-## Capability matrix - the honest version
-
-| Capability | Android browser | Android PWA | Android native | iOS Safari | iOS PWA | iOS native |
-| --- | --- | --- | --- | --- | --- | --- |
-| Full UI, all flows | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| WebCrypto (password/OTP hashing) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Motion + gyroscope | ✅ | ✅ | ✅ | ⚠️ tap to allow | ⚠️ tap to allow | ✅ |
-| **Haptics - the POP effect** | ✅ | ✅ | ✅ | ❌ **never** | ❌ **never** | ✅ Taptic |
-| Passkeys / WebAuthn | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Push notifications | ✅ | ✅ | ✅ | ❌ | ⚠️ iOS 16.4+ installed only | ✅ |
-| Background audio capture | ⚠️ | ⚠️ | ✅ | ❌ | ❌ | ✅ |
-| Blocks OS screenshots of health data | ❌ | ❌ | ✅ FLAG_SECURE | ❌ | ❌ | ⚠️ needs work |
-
-### The one thing you should actually care about
-
-**`navigator.vibrate` does not exist in Safari on iOS and Apple has shown no intention of adding it.** No polyfill, no workaround, no permission to request.
-
-That means the Pop Effect, the layered-resistance haptic bed and the tissue-resistance feedback - the sensory core of Surgeon's Edge - are **silent on any iPhone unless you ship the native build**. On an iPhone PWA, a trainee gets the visual "PRECISION HIT" and nothing under their fingers.
-
-This is handled rather than left to fail quietly:
-
-- `src/lib/platform.ts` routes haptics through the Capacitor Haptics plugin when native (real Taptic Engine, better than `vibrate` ever was) and falls back to `navigator.vibrate` on the web.
-- The Sensor Preparation screen now detects the case and tells the user plainly: *"iOS browsers cannot produce haptics. Install the native build for Taptic feedback."*
-- It also shows which platform and build type it's running on, so a tester can never misreport a silent iPhone as a bug.
-
-**Product decision needed:** if iOS trainees matter, native iOS is not optional, it's a requirement. Worth deciding before anyone invests further in haptic design.
-
----
-
-## What I changed to make this work
+## The files that make it a native app
 
 | File | Change |
 | --- | --- |
-| `capacitor.config.ts` | App ID `za.co.synaptix.app`, HTTPS scheme in both WebViews so WebCrypto/WebAuthn stay in a secure context, WebView debugging off for release |
-| `src/lib/platform.ts` | New. Single funnel for native vs web: haptics, motion permission, status bar, service worker, capability reporting |
+| `capacitor.config.ts` | App ID `za.co.synaptix.app`, HTTPS scheme so WebCrypto stays in a secure context, WebView debugging off for release |
+| `src/lib/platform.ts` | Single funnel for everything device-specific: haptics, motion sensors, status bar colour, capability reporting |
 | `src/lib/training.ts` | Haptics now delegate to the platform layer; sensor probe distinguishes *unavailable* from *permission not yet granted* |
-| `src/screens/Train.tsx` | Sensor Prep handles the iOS tap-to-allow gesture, warns about missing haptics, reports the running platform |
-| `src/styles.css` | Phone frame is now desktop-only. Real devices render full-bleed with safe-area insets, no tap highlight, no accidental text selection |
-| `index.html` | Manifest, apple-touch-icon, standalone meta, `noindex`/`no-referrer` |
-| `public/manifest.webmanifest`, `public/sw.js` | PWA install + app-shell cache. **The service worker never caches health data** - shell assets only, and `/api/` is explicitly excluded |
-| `public/icons/*` | Generated icon set - 192, 512, maskable, apple-touch, splash |
+| `src/screens/Train.tsx` | Sensor Prep probes the gyroscope, accelerometer and haptic engine, and reports which build is running |
+| `src/styles.css` | The handset frame only draws above 720px, where it is a screenshot aid. On a phone the app is full-bleed with safe-area insets, no tap highlight, no text selection |
+| `index.html` | Viewport with `viewport-fit=cover` for the safe-area insets, `noindex`/`no-referrer` |
+| `public/icons/*`, `android/app/src/main/res/mipmap-*` | Launcher icon set |
 | `MainActivity.java` | `FLAG_SECURE` - keeps lab results and credential documents out of the Android task-switcher thumbnail and blocks screenshots |
-| `ios/App/App/Info.plist` | Motion, Face ID and microphone usage strings, written to explain the actual purpose |
-| `package.json` | `npm run android` / `ios` / `android:apk` / `android:bundle` / `sync` |
+| `package.json` | `npm run sync:web` / `apk` / `android:bundle` |
 
 ---
 
@@ -228,13 +133,12 @@ The prototype persists to `localStorage`. That is correct for a prototype and **
 
 Ordered by how much they matter:
 
-1. **Move persistence off `localStorage`.** Use `@capacitor/preferences` backed by Android EncryptedSharedPreferences and the iOS Keychain - already installed, needs wiring in `src/lib/store.ts`.
+1. **Move persistence off `localStorage`.** Use `@capacitor/preferences` backed by Android EncryptedSharedPreferences - already installed, needs wiring in `src/lib/store.ts`.
 2. **Move all of it server-side.** Health data should not live on the device beyond a cache. This is the real fix; item 1 is the stopgap.
 3. **Certificate pinning** on the API once one exists.
 4. **Jailbreak/root detection** before handling real patient data.
-5. **iOS screenshot protection** - there is no `FLAG_SECURE` equivalent; it needs a secure-overlay technique in `AppDelegate.swift`.
-6. **Biometric step-up** - wire the existing step-up gate to Face ID / fingerprint instead of the simulated confirm.
-7. **App Store / Play health-data declarations** - both stores require a privacy manifest and data-safety form. Apple additionally scrutinises anything resembling symptom assessment; the Neutralizer's framing as reassurance rather than diagnosis will matter at review. Budget review time.
+5. **Biometric step-up** - wire the existing step-up gate to Face ID / fingerprint instead of the simulated confirm.
+6. **Play Store health-data declarations** - the data-safety form is required, and anything resembling symptom assessment is scrutinised. The Neutralizer is framed as reassurance rather than diagnosis, which matters at review. Budget review time.
 
 ---
 
@@ -242,16 +146,14 @@ Ordered by how much they matter:
 
 ```bash
 npm install            # once
-npm run dev            # browser, hot reload
-npm run dev -- --host  # test from a phone on your Wi-Fi
 npm run build          # production build -> dist/
-npm run sync           # build + push into the native projects
+npm run sync:web       # build + push the bundle into the Android project
 npm run android        # open in Android Studio
-npm run ios            # open in Xcode (Mac only)
-npm run android:apk    # debug APK you can sideload
+npm run apk            # debug APK you can sideload
+npm run test:db        # RLS and privilege-escalation suite
 ```
 
-Run `npm run sync` after **every** web change, otherwise the native shells keep serving the previous build. That is the single most common Capacitor mistake.
+Run `npm run sync:web` after **every** web change, otherwise the APK keeps the previous bundle. That is the single most common Capacitor mistake. The Gradle `syncWebAssets` task now does it automatically before each Android build, so a stale bundle should not be possible from Android Studio either.
 
 ---
 
@@ -297,7 +199,7 @@ The escaping is not optional - this is a Java `.properties` file, where `\` is a
 
 ### `Unsupported class file major version` / `Android Gradle plugin requires Java 17`
 
-Your JDK is too old, or IntelliJ is pointing at the wrong one. Install JDK 21, then in IntelliJ: **File -> Settings -> Build, Execution, Deployment -> Build Tools -> Gradle -> Gradle JDK** and select it. `npm run doctor` prints the version Gradle will actually use.
+Your JDK is too old, or IntelliJ is pointing at the wrong one. Install JDK 21, then in IntelliJ: **File -> Settings -> Build, Execution, Deployment -> Build Tools -> Gradle -> Gradle JDK** and select it.
 
 ### The app builds but installs an old version of the UI
 
@@ -429,13 +331,10 @@ Almost always one of these:
 
 **3. IntelliJ is configured to run the wrapper task to resolve the distribution.** Settings -> **Build, Execution, Deployment -> Build Tools -> Gradle**, set *Use Gradle from* to **`gradle-wrapper.properties` file** - not *Gradle wrapper task configuration*.
 
-**Fix all three at once:**
-
-```bash
-npm run reset:ide
-```
-
-That clears `.idea/`, `.gradle/`, stale `.iml` files and build output - none of it is source, all of it regenerates. Then follow the steps it prints: close both IDEs, `npm run setup:android`, `npm run sync`, and reopen **only** `synaptix/android`.
+**Fix all three at once:** close both IDEs, delete `android/.idea`, `android/.gradle`,
+any stale `.iml` files and `android/app/build` - none of that is source and all of
+it regenerates - then run `npm run setup:android`, `npm run sync:web`, and reopen
+**only** `synaptix/android`.
 
 If you have both IDEs installed, pick one for this project and stay with it. **Android Studio** is the right choice - it's IntelliJ with the Android tooling already wired up, and its Gradle integration for Android is the one Google actually tests.
 
