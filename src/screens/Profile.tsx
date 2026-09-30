@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button, Card, Icon, Metric, Sheet, fmtDate, fmtDateTime, FillIn } from '../components/ui'
+import { Button, Card, Icon, Metric, PasswordInput, Sheet, fmtDate, fmtDateTime, FillIn } from '../components/ui'
 import { NavBar } from '../components/shell'
 import {
-  advanceVerification, changeExperience, logout, useApp,
+  advanceVerification, changeExperience, checkPassword, logout, useApp,
 } from '../lib/app'
+import { listTotpFactors, signInTotp } from '../lib/auth/supabaseAuth'
 import { audit, markStepUp, currentSession } from '../lib/store'
 import { maskCredential } from '../lib/crypto'
 import { APP_VERSION } from '../lib/version'
@@ -15,33 +16,130 @@ import {
 } from '../lib/rbac'
 import type { VerificationStatus } from '../lib/types'
 
-// ── Step-up gate (§17) ───────────────────────────────────────
+// ── Step-up gate (17) ────────────────────────────────────────
+/*
+ * Re-authentication before a sensitive operation.
+ *
+ * Until v2.10.10 this sheet was theatre: both buttons called markStepUp()
+ * and ran the operation, verifying nothing. Worse, the primary action was
+ * "Use passkey", which the app cannot do at all - WebAuthn binds a
+ * credential to a registered domain and this runs from https://localhost in
+ * a WebView, which is why passkeys were scoped out in the first place.
+ *
+ * It now performs a real check, picked on open:
+ *   - a verified TOTP factor on the account  -> six-digit code, verified by
+ *     Supabase through challengeAndVerify, which also raises the session to
+ *     AAL2 rather than just setting a local timestamp;
+ *   - otherwise                              -> the account password,
+ *     re-entered and checked against the backend.
+ * Only a successful verification calls markStepUp().
+ */
 export function useStepUp() {
   const [pending, setPending] = useState<{ op: SensitiveOperation; run: () => void } | null>(null)
+  const [method, setMethod] = useState<'totp' | 'password' | null>(null)
+  const [code, setCode] = useState('')
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
   const s = useApp()
   const session = currentSession(s)
 
   const require = (op: SensitiveOperation, run: () => void) => {
     if (stepUpValid(session?.lastStepUpAt)) { run(); return }
     audit('STEP_UP_REQUIRED', 'SUCCESS', op)
+    setCode(''); setPassword(''); setError(''); setMethod(null)
     setPending({ op, run })
+    // Which challenge to present depends on what the account actually has.
+    void listTotpFactors()
+      .then((ids) => setMethod(ids.length > 0 ? 'totp' : 'password'))
+      .catch(() => setMethod('password'))
   }
 
+  const close = () => { setPending(null); setMethod(null); setCode(''); setPassword(''); setError('') }
+
+  const succeed = (op: SensitiveOperation, run: () => void) => {
+    markStepUp()
+    audit('STEP_UP_SUCCESS', 'SUCCESS', op)
+    close()
+    run()
+  }
+
+  const submit = async () => {
+    if (!pending || busy) return
+    setBusy(true); setError('')
+    try {
+      if (method === 'totp') {
+        const res = await signInTotp(code)
+        if (!res.ok) {
+          audit('STEP_UP_FAILURE', 'FAILURE', `${pending.op}: ${res.error}`)
+          setError(res.error); return
+        }
+      } else {
+        const email = s.auth?.email ?? ''
+        const ok = email ? await checkPassword(email, password) : false
+        if (!ok) {
+          audit('STEP_UP_FAILURE', 'FAILURE', `${pending.op}: password rejected`)
+          setError('That password does not match this account.'); return
+        }
+      }
+      succeed(pending.op, pending.run)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const ready = method === 'totp' ? code.length === 6 : password.length > 0
+
   const modal = pending ? (
-    <Sheet onClose={() => setPending(null)} title="Verify it's you">
+    <Sheet onClose={close} title="Verify it's you">
       <p className="small dim">
         To continue with <span className="strong" style={{ color: 'var(--text)' }}>{SENSITIVE_OPERATIONS[pending.op].toLowerCase()}</span>,
         confirm your identity again.
       </p>
+
+      {method === null && <p className="small faint mt-24">Checking how this account signs in...</p>}
+
+      {method === 'totp' && (
+        <div className="stack gap-10 mt-24">
+          <label className="label" htmlFor="stepup-code">Code from your authenticator app</label>
+          <input
+            id="stepup-code"
+            className="input"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            /* 12, not 6: Google Authenticator copies codes as "855 636" and a
+               maxLength of 6 truncated the paste before onChange ever saw the
+               last digit. The value is stripped to digits here instead. */
+            maxLength={12}
+            placeholder="123456"
+            value={code}
+            onChange={(e) => { setCode(e.target.value.replace(/\D/g, '').slice(0, 6)); setError('') }}
+          />
+        </div>
+      )}
+
+      {method === 'password' && (
+        <div className="stack gap-10 mt-24">
+          <label className="label" htmlFor="stepup-pw">Your account password</label>
+          <PasswordInput
+            id="stepup-pw"
+            value={password}
+            onChange={(v) => { setPassword(v); setError('') }}
+            autoComplete="current-password"
+            placeholder="Enter your password"
+          />
+        </div>
+      )}
+
+      {error && <p className="small mt-12" style={{ color: 'var(--urgent)' }}>{error}</p>}
+
       <div className="stack gap-10 mt-24">
-        <Button onClick={() => { markStepUp(); audit('STEP_UP_SUCCESS', 'SUCCESS', pending.op); const r = pending.run; setPending(null); r() }}>
-          <Icon.key width={17} height={17} /> Use passkey
+        <Button onClick={() => void submit()} disabled={!ready || busy || method === null}>
+          {busy ? 'Checking...' : 'Confirm'}
         </Button>
-        <Button variant="ghost" onClick={() => { markStepUp(); audit('STEP_UP_SUCCESS', 'SUCCESS', pending.op); const r = pending.run; setPending(null); r() }}>
-          Use authenticator app
-        </Button>
-        <Button variant="quiet" onClick={() => setPending(null)}>Cancel</Button>
+        <Button variant="quiet" onClick={close}>Cancel</Button>
       </div>
+
       <p className="tiny faint mt-16">
         A step-up stays valid for 5 minutes. A stolen unlocked phone should not equal a
         full account takeover.
