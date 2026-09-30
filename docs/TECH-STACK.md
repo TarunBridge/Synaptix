@@ -142,9 +142,12 @@ domain resolves both.
 
 ## Tooling
 
-**sharp** for image processing (launcher icons, instrument assets).
-**esbuild** via Vite. Custom Node scripts in `scripts/` for APK builds,
-environment diagnostics (`doctor.mjs`), Capacitor vendoring and layout tests.
+Custom Node scripts in `scripts/` for APK builds (`apk.mjs`, `gradle.mjs`),
+one-time Android setup (`setup-android.mjs`), Capacitor vendoring
+(`vendor-capacitor.mjs`) and a brace-balance check on the Gradle files
+(`check-gradle.mjs`). The image-processing scripts that generated the launcher
+icons used **sharp**; they and the dependency were removed in v2.10.4 once the
+assets were final, since they were one-time generators.
 A Gradle task `syncWebAssets` rebuilds and copies the web bundle automatically
 before every Android build, so the APK can never ship a stale bundle.
 
@@ -168,7 +171,10 @@ before every Android build, so the APK can never ship a stale bundle.
 
 **Android only.** The `ios/` project was removed in v2.7.2 along with
 `@capacitor/ios`, the `npm run ios` scripts and the `ios` block in
-`capacitor.config.ts`.
+`capacitor.config.ts`. The PWA layer - service worker, web manifest, Apple
+standalone meta tags, the desktop architecture inspector and the iOS branches
+in `platform.ts` - was removed in v2.10.4 for the same reason: one target,
+nothing in the tree that cannot be demonstrated on the device.
 
 Nothing was lost: building for iOS needs macOS and Xcode, which this project
 has no access to, so the folder was 15 files of scaffolding that could never be

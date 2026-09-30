@@ -368,8 +368,8 @@ export function resistanceOffset(resistance: number, tMs: number): { x: number; 
 }
 
 // ── Haptic synthesis (Screen 7) ──────────────────────────────
-// Delegates to the platform layer: Taptic Engine on native iOS, the vibration
-// motor on Android, and nothing at all in an iOS browser (see lib/platform.ts).
+// Delegates to the platform layer: the Capacitor Haptics plugin in the native
+// build, navigator.vibrate in a development browser (see lib/platform.ts).
 export const haptics = {
   enabled: true,
   continuous(resistance: number) { if (this.enabled) hapticEngine.resistance(resistance) },

@@ -437,9 +437,7 @@ function PasswordStep({ draft, set, onNext }: StepProps) {
           It set a local boolean and nothing else - no WebAuthn ceremony, no
           credential, no server record. A passkey is bound to a registered
           domain, and this app runs from https://localhost in a WebView, so
-          one cannot be created. Fingerprint unlock, which IS real on the
-          installed app, is offered in Security as "Device unlock" and is
-          described there as a local lock rather than an account credential. */}
+          one cannot be created. */}
 
       <Field label="Password">
         <PasswordInput value={draft.password} onChange={(v) => set({ password: v })}
