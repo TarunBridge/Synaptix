@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
-import type { ReactNode, SVGProps } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import type { PointerEvent as ReactPointerEvent, ReactNode, SVGProps } from 'react'
 
 const s = (p: SVGProps<SVGSVGElement>) => ({
   viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
@@ -151,32 +152,96 @@ export function FillIn({ children }: { children: ReactNode }) {
 }
 
 export function Sheet({ children, onClose, title }: { children: ReactNode; onClose: () => void; title?: string }) {
-  // Escape closes, as on any modal. Restores the reflex that the grab handle
-  // only implies.
+  /*
+   * Where this renders matters more than how it looks.
+   *
+   * The sheet used to render inline, inside .viewport - and .viewport carries
+   * `zoom: var(--font-scale)` for the text-size setting. In Chromium a zoom
+   * other than 1 rescales the containing block of `position: fixed`
+   * descendants, so .scrim's `inset: 0; height: 100dvh` resolved to
+   * 100dvh / font-scale. At the largest text size the overlay covered only
+   * the top two thirds of the screen: the sheet appeared pinned near the
+   * top with a band of undimmed page visible beneath it, exactly as
+   * reported. At scale 1 it looked correct, which is why it survived.
+   *
+   * A portal into .phone__screen takes the sheet out of the zoomed subtree
+   * entirely, so the overlay is always one full screen. The scale is then
+   * re-applied to the sheet's contents only, through .sheet__scale, which
+   * leaves the box geometry alone.
+   */
+  const [host, setHost] = useState<HTMLElement | null>(null)
+  const [drag, setDrag] = useState(0)
+  const dragFrom = useRef<number | null>(null)
+  const startedAt = useRef(0)
+
+  useEffect(() => {
+    setHost(document.querySelector<HTMLElement>('.phone__screen') ?? document.body)
+  }, [])
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
-  return (
+  /*
+   * Drag the handle down to dismiss.
+   *
+   * The grab bar has always looked draggable and never was, which invites a
+   * swipe that does nothing. Release past 110px, or flick faster than
+   * 0.6px/ms, and the sheet goes; anything less snaps back.
+   */
+  const onPointerDown = (e: ReactPointerEvent) => {
+    dragFrom.current = e.clientY
+    startedAt.current = performance.now()
+    ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+  }
+  const onPointerMove = (e: ReactPointerEvent) => {
+    if (dragFrom.current === null) return
+    setDrag(Math.max(0, e.clientY - dragFrom.current))
+  }
+  const onPointerUp = () => {
+    if (dragFrom.current === null) return
+    const velocity = drag / Math.max(1, performance.now() - startedAt.current)
+    dragFrom.current = null
+    if (drag > 110 || velocity > 0.6) onClose()
+    else setDrag(0)
+  }
+
+  if (!host) return null
+
+  return createPortal(
     <div className="scrim" onClick={onClose} role="presentation">
-      <div className="sheet" onClick={(e) => e.stopPropagation()}
-        role="dialog" aria-modal="true" aria-label={title}>
-        {/* Sticky, so a long sheet can always be dismissed. The grab handle
-            alone was not a control: on the authenticator screen the content
-            was taller than the sheet, so scrolling back to the scrim was the
-            only way out and on some screens not possible at all. */}
-        <div className="sheet__bar">
-          <div className="sheet__grab" />
-          <button className="sheet__close" onClick={onClose} aria-label="Close">
-            <Icon.close width={16} height={16} />
-          </button>
+      <div
+        className="sheet"
+        data-dragging={drag > 0}
+        style={drag ? { transform: `translateY(${drag}px)` } : undefined}
+        onClick={(e) => e.stopPropagation()}
+        role="dialog" aria-modal="true" aria-label={title}
+      >
+        <div className="sheet__scale">
+          {/* Sticky, so a long sheet can always be dismissed. The grab handle
+              alone was not a control: on the authenticator screen the content
+              was taller than the sheet, so scrolling back to the scrim was
+              the only way out and on some screens not possible at all. */}
+          <div
+            className="sheet__bar"
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            onPointerCancel={onPointerUp}
+          >
+            <div className="sheet__grab" />
+            <button className="sheet__close" onClick={onClose} aria-label="Close">
+              <Icon.close width={16} height={16} />
+            </button>
+          </div>
+          {title && <h2 style={{ marginBottom: 14 }}>{title}</h2>}
+          {children}
         </div>
-        {title && <h2 style={{ marginBottom: 14 }}>{title}</h2>}
-        {children}
       </div>
-    </div>
+    </div>,
+    host,
   )
 }
 
