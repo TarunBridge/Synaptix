@@ -25,7 +25,12 @@
 
 param(
   [Parameter(Mandatory = $true)]
-  [string]$Source
+  [string]$Source,
+
+  # Delete the files this script reports as removed upstream. Off by default:
+  # the script's whole purpose is that it never destroys anything you have not
+  # asked it to. Run once without it, read the list, then run again with it.
+  [switch]$PruneOrphans
 )
 
 $ErrorActionPreference = 'Stop'
@@ -113,14 +118,26 @@ if ($LASTEXITCODE -ge 8) {
 #
 # This script deliberately never deletes, which is safe but leaves files
 # behind when something is removed upstream. That has now broken the build
-# three times: src/screens/Admin.tsx, the vendored biometric module, and
-# src/lib/auth/deviceLock.ts all kept compiling against code that was gone.
-# Reporting them costs nothing and turns a confusing type error into an
-# obvious instruction.
+# four times: src/screens/Admin.tsx, the vendored biometric module,
+# src/lib/auth/deviceLock.ts, and the splash.png set that v2.10.8 replaced
+# with splash.jpg - Android refuses two files that resolve to the same
+# resource name and mergeDebugResources failed with "Duplicate resources"
+# on all eleven density folders.
+#
+# android/app/src/main/res is scanned as well for exactly that reason: a
+# leftover there is not a stale import, it is a hard build failure, and the
+# error message names the merger rather than the file you have to delete.
 $orphans = @()
 $skip = '\\(\.git|node_modules|dist|build|\.gradle|\.vite)\\'
-Get-ChildItem -Path (Join-Path $dstFull 'src'), (Join-Path $dstFull 'android\capacitor-modules') `
-              -Recurse -File -ErrorAction SilentlyContinue |
+$scan = @(
+  (Join-Path $dstFull 'src'),
+  (Join-Path $dstFull 'scripts'),
+  (Join-Path $dstFull 'public'),
+  (Join-Path $dstFull 'android\app\src\main\res'),
+  (Join-Path $dstFull 'android\capacitor-modules')
+) | Where-Object { Test-Path $_ }
+
+Get-ChildItem -Path $scan -Recurse -File -ErrorAction SilentlyContinue |
   ForEach-Object {
     $rel = $_.FullName.Substring($dstFull.Length + 1)
     if ($rel -match $skip) { return }
@@ -132,10 +149,23 @@ if ($orphans.Count -gt 0) {
   Write-Host '=== Removed upstream, still on disk ===' -ForegroundColor Yellow
   $orphans | ForEach-Object { Write-Host "  $_" }
   Write-Host ''
-  Write-Host '  These will still be compiled and will usually fail the build.' -ForegroundColor Yellow
-  Write-Host '  Delete them with:' -ForegroundColor Yellow
+  Write-Host '  These will still be compiled or merged, and usually fail the build.' -ForegroundColor Yellow
+  Write-Host ''
+  Write-Host '  Delete all of them in one go:' -ForegroundColor Yellow
+  Write-Host '    powershell -ExecutionPolicy Bypass -File scripts\update-from-zip.ps1 -Source "<same path>" -PruneOrphans' -ForegroundColor Cyan
+  Write-Host ''
+  Write-Host '  Or one at a time:' -ForegroundColor Yellow
   foreach ($o in $orphans) {
     Write-Host ("    Remove-Item '{0}'" -f $o) -ForegroundColor Cyan
+  }
+
+  if ($PruneOrphans) {
+    Write-Host ''
+    Write-Host '  -PruneOrphans given: deleting them now.' -ForegroundColor Yellow
+    foreach ($o in $orphans) {
+      Remove-Item (Join-Path $dstFull $o) -Force -ErrorAction SilentlyContinue
+      Write-Host ("    deleted {0}" -f $o)
+    }
   }
 }
 
