@@ -277,9 +277,36 @@ export async function currentAal(): Promise<1 | 2> {
 }
 
 // ── Reset / recovery ─────────────────────────────────────────
+/*
+ * Recovery by CODE, not by link.
+ *
+ * resetPasswordForEmail sends whatever the Supabase "Reset Password"
+ * template contains. The default template is a {{ .ConfirmationURL }} link
+ * pointing at the project's Site URL - which for this app is nothing at all:
+ * Synaptix is an installed APK whose WebView loads from https://localhost, so
+ * a tapped link opens a browser on localhost and dies there. A working link
+ * would need a registered domain plus an Android App Link intent filter, and
+ * the domain is the same blocker that put passkeys out of scope.
+ *
+ * The template is set to {{ .Token }} instead, so the email carries a
+ * six-digit code, and verifyOtp with type 'recovery' exchanges that code for
+ * a session. Same mechanism as sign-in, nothing to host, works on any
+ * device. See docs/PASSWORD-RECOVERY.md.
+ */
 export async function sendPasswordReset(email: string) {
   const sb = getSupabase()
   const { error } = await sb.auth.resetPasswordForEmail(email.trim().toLowerCase())
+  return error ? { ok: false, error: friendly(error.message) } : { ok: true } as const
+}
+
+/** Exchanges the emailed recovery code for a session that may set a password. */
+export async function verifyRecoveryCode(email: string, code: string) {
+  const sb = getSupabase()
+  const { error } = await sb.auth.verifyOtp({
+    email: email.trim().toLowerCase(),
+    token: code.replace(/\D/g, ''),
+    type: 'recovery',
+  })
   return error ? { ok: false, error: friendly(error.message) } : { ok: true } as const
 }
 
