@@ -97,7 +97,12 @@ export async function reviewQueue(): Promise<ReviewApplicant[]> {
   const { data, error } = await sb
     .schema('identity').from('review_queue')
     .select('*')
-  if (error || !data) return []
+  // Throw rather than return [], so the desk can distinguish "no
+  // applications" from "the read was refused". Returning an empty array on
+  // error is how a missing grant on identity.triage managed to look like an
+  // empty queue for weeks.
+  if (error) throw new Error(error.message)
+  if (!data) return []
   return (data as Record<string, unknown>[])
     .map((r) => ({
       userId: String(r.user_id),

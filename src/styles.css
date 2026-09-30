@@ -1338,8 +1338,30 @@ html[data-contrast='high'] .chip.chip[aria-pressed='true'] {
   height: max(env(safe-area-inset-top, 0px), 24px);
   background: var(--page);
 }
-.phone--admin .viewport { flex: 1; overflow-y: auto; }
-.phone--admin .screen { padding: 16px 18px 24px; }
+/*
+ * Scrolling in the console.
+ *
+ * .viewport is a flex child, and a flex item's default min-height is auto -
+ * meaning "at least as tall as my content". So instead of scrolling, the
+ * viewport simply grew past the bottom of .phone--admin, and .stage
+ * (overflow: hidden on a handset) clipped the overflow. The desk could
+ * therefore list twenty applicants and show four, with no way to reach the
+ * rest. min-height: 0 lets the item be shorter than its content, which is
+ * what makes overflow-y: auto mean anything.
+ *
+ * The app's own .viewport escapes this because .phone__screen sets
+ * overflow: hidden and establishes its own scroll context; the console
+ * renders outside PhoneShell and never had that.
+ */
+.phone--admin { overflow: hidden; }
+.phone--admin .viewport {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.phone--admin .screen { padding: 16px 18px calc(24px + env(safe-area-inset-bottom, 0px)); }
 .phone--admin .admin-header { padding: 10px 0 14px; }
 
 
