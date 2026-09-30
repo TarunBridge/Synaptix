@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button, Card, Field, PasswordInput, Icon, FillIn } from '../components/ui'
+import { Button, Card, Field, PasswordInput, Icon } from '../components/ui'
 import { PhoneShell } from '../components/shell'
 import { OtpStep } from './Onboarding'
 import { Wordmark } from './Splash'
@@ -11,7 +11,9 @@ import {
 import { scorePassword } from '../lib/crypto'
 import { audit } from '../lib/store'
 import { useRealBackend } from '../lib/auth/provider'
-import { signInTotp, signOut as sbSignOut } from '../lib/auth/supabaseAuth'
+import {
+  listTotpFactors, sendPasswordReset, signInTotp, signOut as sbSignOut, verifyRecoveryCode,
+} from '../lib/auth/supabaseAuth'
 import { hydrateFromSupabase } from '../lib/auth/backend'
 
 export default function Login() {
@@ -219,29 +221,98 @@ export default function Login() {
   )
 }
 
-// ── Account recovery (§21) ───────────────────────────────────
+// ── Account recovery (21) ────────────────────────────────────
+/*
+ * Password recovery, by emailed code.
+ *
+ * What stood here was a six-stage timeline the user clicked Continue
+ * through, followed by a password field that called updateUser on whatever
+ * session happened to exist. Nothing was verified and, signed out, there was
+ * no session to update, so it could not have worked.
+ *
+ * The real sequence is:
+ *   1. resetPasswordForEmail sends a six-digit code (the Supabase "Reset
+ *      Password" template must be {{ .Token }}, not {{ .ConfirmationURL }} -
+ *      a link points at the Site URL, which for an APK loading from
+ *      https://localhost goes nowhere).
+ *   2. verifyOtp type 'recovery' exchanges the code for a session.
+ *   3. If the account has a verified authenticator, Supabase refuses to set
+ *      a password from that AAL1 session, so a TOTP code is required first.
+ *   4. updateUser sets the password; every other session is revoked.
+ */
 export function Recovery() {
   const nav = useNavigate()
   const s = useApp()
-  const [i, setI] = useState(0)
+  const real = useRealBackend()
+
+  const [stage, setStage] = useState<'email' | 'code' | 'totp' | 'password'>('email')
+  const [email, setEmail] = useState(s.auth?.email ?? '')
+  const [code, setCode] = useState('')
+  const [totp, setTotp] = useState('')
   const [pw, setPw] = useState('')
   const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [note, setNote] = useState('')
   const strength = scorePassword(pw)
-  const isPro = (s.identity?.role ?? 'PATIENT') !== 'PATIENT'
 
-  const stages = [
-    { t: 'Verify your identity', b: 'Confirm the email on the account and answer the security challenge.' },
-    { t: 'Use a recovery factor', b: 'A saved recovery code, or a second registered device.' },
-    ...(isPro ? [{ t: 'Additional verification', b: 'Verified professionals require an extra identity check before authentication factors change.' }] : []),
-    { t: 'Security review', b: 'Unusual recovery attempts are held for manual review.' },
-    { t: 'Reset authentication', b: 'Set a new password and re-register your factors.' },
-    { t: 'Revoke old sessions', b: 'Every existing session is signed out.' },
+  const fail = (m: string) => { setError(m); setBusy(false) }
+
+  const sendCode = async () => {
+    if (!email.trim()) return
+    setBusy(true); setError('')
+    const res = await sendPasswordReset(email)
+    setBusy(false)
+    if (!res.ok) { setError(res.error || 'Could not send that email.'); return }
+    setNote('Check your inbox, and your spam folder. The code is six digits and lasts one hour.')
+    setStage('code')
+  }
+
+  const checkCode = async () => {
+    setBusy(true); setError('')
+    const res = await verifyRecoveryCode(email, code)
+    if (!res.ok) { fail(res.error || 'That code was not accepted.'); return }
+    // A verified authenticator blocks a password change from an AAL1 session,
+    // and a recovery session is always AAL1.
+    const factors = await listTotpFactors().catch(() => [] as string[])
+    setBusy(false)
+    setNote('')
+    setStage(factors.length > 0 ? 'totp' : 'password')
+  }
+
+  const checkTotp = async () => {
+    setBusy(true); setError('')
+    const res = await signInTotp(totp)
+    if (!res.ok) { fail(res.error || 'That code was not accepted.'); return }
+    setBusy(false)
+    setStage('password')
+  }
+
+  const setPassword = async () => {
+    setBusy(true); setError('')
+    try {
+      await resetPasswordAfterRecovery(pw)
+      nav('/login', { replace: true })
+    } catch {
+      fail('Could not set that password. Request a new code and try again.')
+    }
+  }
+
+  const steps: { id: typeof stage; t: string }[] = [
+    { id: 'email', t: 'Confirm your email' },
+    { id: 'code', t: 'Enter the emailed code' },
+    { id: 'totp', t: 'Authenticator check' },
+    { id: 'password', t: 'Set a new password' },
   ]
+  const shown = steps.filter((x) => x.id !== 'totp' || stage === 'totp')
+  const at = shown.findIndex((x) => x.id === stage)
 
   return (
     <PhoneShell experience={s.identity?.experience ?? 'PATIENT'}>
       <div className="viewport"><div className="screen">
-        <div className="navbar"><button className="iconbtn" onClick={() => nav(-1)}><Icon.back width={19} height={19} /></button><div className="grow strong" style={{ fontSize: 16 }}>Account recovery</div></div>
+        <div className="navbar">
+          <button className="iconbtn" onClick={() => nav(-1)}><Icon.back width={19} height={19} /></button>
+          <div className="grow strong" style={{ fontSize: 16 }}>Account recovery</div>
+        </div>
         <div className="stack gap-20">
           <Card className="card--quiet">
             <p className="small dim">
@@ -249,33 +320,81 @@ export function Recovery() {
               Recovery is a sequence, not a shortcut.
             </p>
           </Card>
+
           <div className="timeline">
-            {stages.map((st, k) => (
-              <div className="tl" key={st.t}>
+            {shown.map((st, k) => (
+              <div className="tl" key={st.id}>
                 <div className="tl__rail">
-                  <span className="tl__node" data-state={k < i ? 'done' : k === i ? 'active' : 'idle'} />
-                  {k < stages.length - 1 && <span className="tl__line" />}
+                  <span className="tl__node" data-state={k < at ? 'done' : k === at ? 'active' : 'idle'} />
+                  {k < shown.length - 1 && <span className="tl__line" />}
                 </div>
                 <div className="tl__body">
-                  <div className="small strong" style={{ opacity: k <= i ? 1 : .5 }}>{st.t}</div>
-                  <div className="tiny faint mt-4">{st.b}</div>
+                  <div className="small strong" style={{ opacity: k <= at ? 1 : .5 }}>{st.t}</div>
                 </div>
               </div>
             ))}
           </div>
-          {i < stages.length - 1 ? (
-            <Button onClick={() => setI(i + 1)}>Continue</Button>
-          ) : (
+
+          {!real && (
+            <div className="fillnote">
+              Demo mode. Set VITE_AUTH_MODE=supabase to exercise the real recovery flow.
+            </div>
+          )}
+
+          {stage === 'email' && (
+            <div className="stack gap-16">
+              <Field label="Email on the account">
+                <input className="input" type="email" inputMode="email" autoComplete="email"
+                  value={email} onChange={(e) => { setEmail(e.target.value); setError('') }}
+                  placeholder="you@example.com" />
+              </Field>
+              <Button disabled={!email.trim() || busy} onClick={() => void sendCode()}>
+                {busy ? 'Sending...' : 'Email me a recovery code'}
+              </Button>
+            </div>
+          )}
+
+          {stage === 'code' && (
+            <div className="stack gap-16">
+              <Field label="Six-digit code from the email">
+                {/* maxLength 12 then stripped: pasted codes often carry a space. */}
+                <input className="input" inputMode="numeric" autoComplete="one-time-code" maxLength={12}
+                  value={code} onChange={(e) => { setCode(e.target.value.replace(/\D/g, '').slice(0, 6)); setError('') }}
+                  placeholder="123456" />
+              </Field>
+              <Button disabled={code.length !== 6 || busy} onClick={() => void checkCode()}>
+                {busy ? 'Checking...' : 'Verify code'}
+              </Button>
+              <Button variant="quiet" disabled={busy} onClick={() => void sendCode()}>Send another code</Button>
+            </div>
+          )}
+
+          {stage === 'totp' && (
+            <div className="stack gap-16">
+              <p className="small dim">
+                This account has an authenticator app. Supabase will not accept a new
+                password until the session is raised to AAL2, so enter a current code.
+              </p>
+              <Field label="Code from your authenticator app">
+                <input className="input" inputMode="numeric" autoComplete="one-time-code" maxLength={12}
+                  value={totp} onChange={(e) => { setTotp(e.target.value.replace(/\D/g, '').slice(0, 6)); setError('') }}
+                  placeholder="123456" />
+              </Field>
+              <Button disabled={totp.length !== 6 || busy} onClick={() => void checkTotp()}>
+                {busy ? 'Checking...' : 'Continue'}
+              </Button>
+            </div>
+          )}
+
+          {stage === 'password' && (
             <div className="stack gap-16">
               <div>
                 <div className="eyebrow">Set a new password</div>
-                <p className="tiny faint mt-4">
-                  Signs out every device, including this one.
-                </p>
+                <p className="tiny faint mt-4">Signs out every device, including this one.</p>
               </div>
 
               <Field label="New password">
-                <PasswordInput value={pw} onChange={setPw}
+                <PasswordInput value={pw} onChange={(v) => { setPw(v); setError('') }}
                   autoComplete="new-password" placeholder="At least 12 characters" />
               </Field>
 
@@ -288,30 +407,20 @@ export function Recovery() {
                     }}>{strength.label}</span>
                   </div>
                   <div className="blocks">{[0, 1, 2, 3].map((n) => <span key={n} data-on={n < strength.score} />)}</div>
-                  {strength.failures.map((f) => <div key={f} className="tiny faint">· {f}</div>)}
+                  {strength.failures.map((f) => <div key={f} className="tiny faint">- {f}</div>)}
                 </div>
               )}
 
-              <Button
-                disabled={strength.score < 3 || busy}
-                onClick={async () => {
-                  setBusy(true)
-                  await resetPasswordAfterRecovery(pw)
-                  setBusy(false)
-                  nav('/login', { replace: true })
-                }}
-              >
-                {busy ? 'Updating…' : 'Set password and sign in'}
+              <Button disabled={strength.score < 3 || busy} onClick={() => void setPassword()}>
+                {busy ? 'Updating...' : 'Set password and sign in'}
               </Button>
-              <Button variant="quiet" onClick={() => nav('/login')}>Cancel</Button>
             </div>
           )}
-          <FillIn>
-            <strong>To fill in:</strong> the recovery SLA, who staffs the manual security
-            review, and the fraud thresholds that force a recovery attempt into review.
-            The steps above are illustrative — in production none of them may be skipped
-            before the password is reset.
-          </FillIn>
+
+          {note && <p className="tiny faint">{note}</p>}
+          {error && <p className="small" style={{ color: 'var(--urgent)' }}>{error}</p>}
+
+          <Button variant="quiet" onClick={() => nav('/login')}>Cancel</Button>
         </div>
       </div></div>
     </PhoneShell>

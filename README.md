@@ -39,6 +39,7 @@ get the app onto a phone.
 | **[docs/TECH-STACK.md](docs/TECH-STACK.md)** | Every technology used, and what was deliberately avoided |
 | **[docs/GIT-WORKFLOW.md](docs/GIT-WORKFLOW.md)** | Branching model, commit style, release procedure |
 | **[docs/REVIEW-DESK.md](docs/REVIEW-DESK.md)** | Admin verification desk, and why applicants cannot self-approve |
+| **[docs/PASSWORD-RECOVERY.md](docs/PASSWORD-RECOVERY.md)** | Recovery by emailed code, why a link cannot work, and the SMTP delivery limit |
 | [docs/UPDATING.md](docs/UPDATING.md) | Applying a new build without destroying `.git` |
 | **[docs/v3](docs/v3/)** | Auth plan, adversarial testing, AI plan |
 | [docs/v2](docs/v2/) | Design system, navigation, asset pipeline, screens, content and security |
