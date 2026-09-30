@@ -45,6 +45,20 @@ if (-not (Test-Path (Join-Path $Source 'package.json'))) {
   exit 1
 }
 
+# The destination is always the current directory. Running this from a
+# SUBFOLDER of the repo (android\, for example) still finds .git by way of
+# the parent check above on some layouts, and robocopy then mirrors the whole
+# project into that subfolder - which is how android\src and android\package.json
+# appeared once. Require the current directory to look like the project root.
+if (-not (Test-Path (Join-Path $PWD 'package.json')) -or -not (Test-Path (Join-Path $PWD 'src'))) {
+  Write-Host 'ERROR: this is not the project root.' -ForegroundColor Red
+  Write-Host 'Current directory:' -ForegroundColor Yellow
+  Write-Host "  $PWD"
+  Write-Host 'Run it from the folder that holds package.json and src:' -ForegroundColor Yellow
+  Write-Host '  cd "C:\Users\Tarun\Desktop\Synaptix\synaptix"' -ForegroundColor Cyan
+  exit 1
+}
+
 $srcFull = (Resolve-Path $Source).Path
 $dstFull = (Resolve-Path $PWD).Path
 
