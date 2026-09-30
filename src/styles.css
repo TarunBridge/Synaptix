@@ -879,13 +879,35 @@ p { margin: 0; line-height: 1.55; }
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
 }
+
+/* While the handle is being dragged the sheet follows the finger, so the
+   entry animation must not fight the inline transform, and the snap back
+   should be quick rather than eased over 300ms. */
+.sheet[data-dragging='true'] { animation: none; transition: none; }
+.sheet:not([data-dragging='true']) { transition: transform .22s var(--ease); }
+
+/*
+ * Text scaling for the sheet.
+ *
+ * .viewport applies `zoom: var(--font-scale)` to the app, but the sheet is
+ * portalled out of .viewport so that zoom cannot rescale the fixed overlay's
+ * containing block (which pinned the sheet to the top two thirds of the
+ * screen at the largest text size). The scale is re-applied here, to the
+ * CONTENTS only, so the sheet box geometry stays in real pixels.
+ */
+.sheet__scale { zoom: var(--font-scale, 1); }
 
 /* Grab handle + close, pinned so they survive scrolling a long sheet.
    Previously the only way out of a tall sheet was to scroll back up and
    find the scrim, which on the TOTP screen was not reachable at all. */
 .sheet__bar {
   position: sticky;
+  /* The whole bar is the drag handle, not just the 38px pill, and it must
+     not hand the gesture to the scroll container mid-drag. */
+  touch-action: none;
+  cursor: grab;
   /* -1px, not 0. A sticky element pinned at exactly 0 can leave a sub-pixel
      seam on fractional-density screens, which is what let content bleed
      through above the handle. */
@@ -905,7 +927,7 @@ p { margin: 0; line-height: 1.55; }
 }
 .sheet__close:active { background: var(--fill-2); }
 @keyframes slideup { from { transform: translateY(100%); } }
-.sheet__grab { grid-column: 2; width: 38px; height: 4px; border-radius: 2px; background: var(--fill-3); margin: 0 auto; }
+.sheet__grab { grid-column: 2; width: 38px; height: 4px; border-radius: 2px; background: var(--fill-3); margin: 0 auto; pointer-events: none; }
 
 .toast {
   position: absolute; left: 16px; right: 16px; bottom: 96px; z-index: 90;
