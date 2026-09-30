@@ -25,6 +25,10 @@
         <item name="android:background">@color/splashBackground</item>
         <item name="windowSplashScreenBackground">@color/splashBackground</item>
         <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
+        <!-- Hold the mark on screen for a beat before the WebView takes over,
+             so the launch reads as logo then Synaptix splash rather than as a
+             flash of teal. 1000ms is the maximum the platform honours. -->
+        <item name="windowSplashScreenAnimationDuration">1000</item>
         <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
     </style>
 </resources>

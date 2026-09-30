@@ -34,11 +34,13 @@ const config: CapacitorConfig = {
       overlaysWebView: false,
     },
     SplashScreen: {
-      // White while the new neuron/synaptic mark is designed. The native
-      // splash and the web splash must agree or the launch flashes.
-      backgroundColor: '#FFFFFF',
+      // Teal, sampled from the Synaptix mark, so the native launch screen and
+      // the artwork on it are one field. The WebView then paints the white
+      // wordmark splash.
+      backgroundColor: '#017E8B',
       androidSplashResourceName: 'splash',
       showSpinner: false,
+      launchShowDuration: 1000,
       launchAutoHide: true,
     },
   },
