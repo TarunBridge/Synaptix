@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button, Card, Field, PasswordInput, Icon } from '../components/ui'
 import { PhoneShell } from '../components/shell'
@@ -26,23 +26,60 @@ export default function Login() {
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const [totp, setTotp] = useState('')
+  const [restoring, setRestoring] = useState(real)
+  // Set the moment the user touches a credential field. A restore that
+  // finishes after that must not steer the screen out from under them.
+  const typing = useRef(false)
 
-  // Restore any persisted Supabase session so returning users land signed-in.
-  //
-  // Skipped while a sign-out is in flight: this effect used to race
-  // logout() and win, finding the not-yet-revoked session and signing the
-  // user back in as a PATIENT. Also skipped when the user arrived here by
-  // pressing Sign out, which is what `deliberate` detects - landing on
-  // /login on purpose should never bounce straight back into the app.
+  /*
+   * Restoring a persisted Supabase session.
+   *
+   * Two faults, reported as "if I tap the password field, tap away, come
+   * back and type a few letters, it signs me in":
+   *
+   * 1. The restore ran in the background while the sign-in form was already
+   *    interactive. hydrateFromSupabase() is a network call, so it resolved
+   *    a second or two later and navigated to /app/home regardless of what
+   *    had been typed. The typing was coincidence - the tapping simply used
+   *    up the time the request needed. Anything on screen at that moment was
+   *    replaced.
+   *
+   * 2. Worse, the restore never asked for a second factor. A persisted
+   *    session is AAL1, so an account with a verified authenticator was
+   *    landing on the home screen with no code - the MFA enforcement that
+   *    submit() performs was absent from this path entirely. On a shared or
+   *    stolen phone that is a straight bypass.
+   *
+   * Now the form is not shown until the restore has settled, a restored
+   * session that owes a factor lands on the MFA step rather than the home
+   * screen, and touching either field cancels the navigation.
+   */
   useEffect(() => {
-    if (!real) return
+    if (!real) { setRestoring(false); return }
     // Consumed exactly once. If the user arrived here by pressing Sign out,
     // do not restore the session they just left - that was the bug where the
     // app silently signed them back in as a PATIENT a few seconds later.
-    if (consumeSignedOutIntent()) return
-    hydrateFromSupabase().then((h) => {
-      if (h) { void refreshAdminFlag(); nav('/app/home', { replace: true }) }
-    }).catch(() => {})
+    if (consumeSignedOutIntent()) { setRestoring(false); return }
+
+    let cancelled = false
+    hydrateFromSupabase()
+      .then(async (h) => {
+        if (cancelled || typing.current) { setRestoring(false); return }
+        if (!h) { setRestoring(false); return }
+        const needs = await mfaRequired()
+        if (cancelled || typing.current) { setRestoring(false); return }
+        if (needs) {
+          audit('MFA_CHALLENGE', 'SUCCESS', 'restored session')
+          setStage('mfa')
+          setRestoring(false)
+          return
+        }
+        void refreshAdminFlag()
+        nav('/app/home', { replace: true })
+      })
+      .catch(() => setRestoring(false))
+
+    return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [real])
 
@@ -65,6 +102,21 @@ export default function Login() {
   }
 
   const exp = s.identity?.experience ?? 'PATIENT'
+
+  // Nothing interactive until the restore has settled, so the screen cannot
+  // change under the user's hands.
+  if (restoring) {
+    return (
+      <PhoneShell experience={exp}>
+        <div className="viewport">
+          <div className="screen stack gap-16 center" style={{ paddingTop: 120 }}>
+            <Wordmark />
+            <p className="small faint">Checking your session...</p>
+          </div>
+        </div>
+      </PhoneShell>
+    )
+  }
 
   const submit = async () => {
     setBusy(true); setErr('')
@@ -113,10 +165,13 @@ export default function Login() {
                   account that had the local passkeyRegistered flag set.
                   Removed with the rest of the passkey stub in v2.7.0. */}
               <Field label="Email">
-                <input className="input" type="email" autoCapitalize="off" value={email} onChange={(e) => setEmail(e.target.value)} />
+                <input className="input" type="email" autoCapitalize="off" value={email}
+                  onFocus={() => { typing.current = true }}
+                  onChange={(e) => { typing.current = true; setEmail(e.target.value) }} />
               </Field>
               <Field label="Password">
-                <PasswordInput value={password} onChange={setPassword}
+                <PasswordInput value={password}
+                  onChange={(v) => { typing.current = true; setPassword(v) }}
                   autoComplete="current-password" onEnter={submit} />
               </Field>
               {err && <div className="tiny" style={{ color: 'var(--urgent)' }}>{err}</div>}
