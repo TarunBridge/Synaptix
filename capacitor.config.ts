@@ -37,7 +37,7 @@ const config: CapacitorConfig = {
       // Teal, sampled from the Synaptix mark, so the native launch screen and
       // the artwork on it are one field. The WebView then paints the white
       // wordmark splash.
-      backgroundColor: '#017E8B',
+      backgroundColor: '#005664',
       androidSplashResourceName: 'splash',
       showSpinner: false,
       launchShowDuration: 1000,

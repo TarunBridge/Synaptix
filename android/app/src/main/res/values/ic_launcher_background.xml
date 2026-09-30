@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#017E8B</color>
+    <!-- Retained for any legacy reference; the adaptive icon now uses the
+         full-bleed bitmap @mipmap/ic_launcher_backdrop instead of a flat
+         colour behind the mark. -->
+    <color name="ic_launcher_background">#005664</color>
 </resources>
