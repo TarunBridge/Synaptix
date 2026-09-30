@@ -737,10 +737,16 @@ export async function resetPasswordAfterRecovery(nextPassword: string): Promise<
     // A recovery reset is a fresh sign-in with the new password; Supabase
     // revokes other sessions when the password changes.
     const res = await sbChangePassword(nextPassword)
-    if (res.ok) {
-      audit('PASSWORD_RESET')
-      audit('ALL_SESSIONS_REVOKED', 'SUCCESS', 'after recovery')
+    if (!res.ok) {
+      audit('PASSWORD_RESET', 'FAILURE', res.error ?? 'update refused')
+      // Surfaced by the caller. Silently swallowing this was how the old
+      // recovery screen managed to report success after changing nothing.
+      throw new Error(res.error ?? 'Could not set that password.')
     }
+    audit('PASSWORD_RESET')
+    audit('ALL_SESSIONS_REVOKED', 'SUCCESS', 'after recovery')
+    // End the recovery session too, so the new password has to be used.
+    try { await sbSignOut() } catch { /* offline; local state still clears */ }
     store.set((s) => ({ ...s, authenticated: false, sessions: [] }))
     return
   }
