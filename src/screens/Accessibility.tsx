@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react'
 import { useEffect, useState } from 'react'
 import { Button, Card, Icon, FillIn } from '../components/ui'
 import { NavBar } from '../components/shell'
@@ -15,6 +16,23 @@ export function useA11y(): [A11yPrefs, (patch: Partial<A11yPrefs>) => void] {
 
   const update = (patch: Partial<A11yPrefs>) => setPrefs((p) => ({ ...p, ...patch }))
   return [prefs, update]
+}
+
+/*
+ * Preview metrics for the typeface swatches.
+ *
+ * Choosing a typeface applies more than a family: Legible also sets letter
+ * spacing, word spacing, a weight floor and a taller line height in
+ * html[data-font='legible'], because Android may resolve Legible and Standard
+ * to the same font file. The swatches were only setting fontFamily, so the
+ * Legible sample looked identical to Standard even though selecting it
+ * changed the rest of the app. These mirror the CSS so what you see in the
+ * swatch is what you get.
+ */
+const FONT_SAMPLE: Record<FontChoice, CSSProperties> = {
+  default: {},
+  legible: { letterSpacing: '0.018em', wordSpacing: '0.08em', fontWeight: 500, lineHeight: 1.62 },
+  serif: { lineHeight: 1.58 },
 }
 
 const MODES: { id: ThemeMode; label: string; note: string; page: string; card: string; text: string }[] = [
@@ -139,13 +157,13 @@ export default function Accessibility() {
               >
                 <span
                   className="a11y-swatch__label"
-                  style={{ fontFamily: FONT_STACKS[f].stack, fontSize: 17 }}
+                  style={{ fontFamily: FONT_STACKS[f].stack, fontSize: 17, ...FONT_SAMPLE[f] }}
                 >
                   {FONT_STACKS[f].label}
                 </span>
                 <span
                   className="a11y-swatch__note"
-                  style={{ fontFamily: FONT_STACKS[f].stack, fontSize: 12.5, marginTop: 4 }}
+                  style={{ fontFamily: FONT_STACKS[f].stack, fontSize: 12.5, marginTop: 4, ...FONT_SAMPLE[f] }}
                 >
                   Blood results are looking steady — {FONT_STACKS[f].note.toLowerCase()}
                 </span>
@@ -173,19 +191,20 @@ export default function Accessibility() {
               ['largeTouch', 'Larger tap targets', 'Raises buttons and rows to a 52px hit area'],
               ['lineSpacing', 'Extra line spacing', 'More room between lines and paragraphs'],
             ] as const).map(([key, title, note]) => (
-              <div className="listrow listrow--static" key={key}>
+              <button
+                key={key}
+                type="button"
+                className="listrow listrow--toggle"
+                role="switch"
+                aria-checked={prefs[key]}
+                onClick={() => set({ [key]: !prefs[key] } as Partial<A11yPrefs>, `${key}=${!prefs[key]}`)}
+              >
                 <span className="grow stack gap-2" style={{ paddingRight: 12 }}>
                   <span className="small strong">{title}</span>
                   <span className="tiny faint">{note}</span>
                 </span>
-                <button
-                  className="switch"
-                  role="switch"
-                  aria-checked={prefs[key]}
-                  aria-label={title}
-                  onClick={() => set({ [key]: !prefs[key] } as Partial<A11yPrefs>, `${key}=${!prefs[key]}`)}
-                />
-              </div>
+                <span className="switch" aria-hidden="true" data-on={prefs[key]} />
+              </button>
             ))}
           </Card>
         </section>

@@ -11,7 +11,12 @@ import { useEffect, useState } from 'react'
  * launch regardless of the user's day/night preference.
  */
 
-export const SPLASH_MS = 2000
+/*
+ * The launch is two stages: Android draws the teal logo screen for 1000ms
+ * (windowSplashScreenAnimationDuration in styles.xml), then the WebView
+ * paints this one. 1600 keeps the whole sequence under three seconds.
+ */
+export const SPLASH_MS = 1600
 
 export default function Splash({ onDone }: { onDone?: () => void }) {
   const [leaving, setLeaving] = useState(false)

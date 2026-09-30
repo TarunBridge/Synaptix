@@ -466,7 +466,9 @@ p { margin: 0; line-height: 1.55; }
 }
 .card--tap { cursor: pointer; transition: transform .16s var(--ease), border-color .16s; }
 .card--tap:active { transform: scale(.985); }
-.card--tap:hover { border-color: var(--accent); }
+@media (hover: hover) and (pointer: fine) {
+  .card--tap:hover { border-color: var(--accent); }
+}
 .card--accent { border-color: color-mix(in srgb, var(--accent) 32%, transparent); background: linear-gradient(150deg, var(--accent-soft), transparent 70%), var(--card); }
 .card--quiet { background: var(--fill-1); box-shadow: none; }
 .card--flat { background: transparent; border-style: dashed; box-shadow: none; }
@@ -493,9 +495,13 @@ p { margin: 0; line-height: 1.55; }
 .btn:active:not(:disabled) { transform: scale(.975); }
 .btn:disabled { opacity: .38; cursor: not-allowed; }
 .btn--ghost { background: var(--card); color: var(--accent-strong); border: 1.5px solid var(--line); box-shadow: var(--shadow-1); }
-.btn--ghost:hover:not(:disabled) { background: var(--fill-1); border-color: var(--accent); }
+@media (hover: hover) and (pointer: fine) {
+  .btn--ghost:hover:not(:disabled) { background: var(--fill-1); border-color: var(--accent); }
+}
 .btn--quiet { background: transparent; color: var(--text-dim); font-weight: 560; }
-.btn--quiet:hover { color: var(--text); }
+@media (hover: hover) and (pointer: fine) {
+  .btn--quiet:hover { color: var(--text); }
+}
 .btn--danger { background: color-mix(in srgb, var(--urgent) 12%, transparent); color: var(--urgent); border: 1px solid color-mix(in srgb, var(--urgent) 35%, transparent); }
 .btn--sm { padding: 10px 14px; font-size: 13.5px; border-radius: 11px; width: auto; }
 .btn--wide { letter-spacing: .06em; text-transform: uppercase; font-size: 13.5px; font-weight: 750; padding: 17px; }
@@ -509,7 +515,9 @@ p { margin: 0; line-height: 1.55; }
   cursor: pointer; transition: all .15s var(--ease); text-align: left;
   font-family: inherit;
 }
-.chip:hover { border-color: var(--line); }
+@media (hover: hover) and (pointer: fine) {
+  .chip:hover { border-color: var(--line); }
+}
 /* Wraps only when it must: at the largest text size the icon, label and tier
    badge together exceed the row, and "Preferred" is one word so the badge
    cannot shrink. The badge drops to a second line instead of overflowing. */
@@ -554,7 +562,9 @@ p { margin: 0; line-height: 1.55; }
   color: var(--text-faint);
   transition: color .14s, background .14s;
 }
-.pw__toggle:hover { color: var(--text-dim); background: var(--fill-1); }
+@media (hover: hover) and (pointer: fine) {
+  .pw__toggle:hover { color: var(--text-dim); background: var(--fill-1); }
+}
 .pw__toggle:active { background: var(--fill-2); }
 .pw__toggle[aria-pressed='true'] { color: var(--accent-strong); }
 /* Chromium and Safari add their own reveal control; two is confusing. */
@@ -603,12 +613,17 @@ p { margin: 0; line-height: 1.55; }
   width: 46px; height: 27px; border-radius: 14px; background: var(--fill-2); border: 1px solid var(--line);
   position: relative; cursor: pointer; flex: none; transition: background .18s; padding: 0;
 }
-.switch[aria-checked='true'] { background: var(--accent); border-color: transparent; }
+/* The visual state is keyed off both the ARIA attribute (when the switch is
+   itself the button) and data-on (when the whole row is the button and the
+   switch is a decorative span carrying no role of its own). */
+.switch[aria-checked='true'],
+.switch[data-on='true'] { background: var(--accent); border-color: transparent; }
 .switch::after {
   content: ''; position: absolute; top: 2.5px; left: 3px; width: 20px; height: 20px;
   border-radius: 50%; background: var(--knob, #fff); transition: transform .2s var(--ease);
 }
-.switch[aria-checked='true']::after { transform: translateX(19px); }
+.switch[aria-checked='true']::after,
+.switch[data-on='true']::after { transform: translateX(19px); }
 
 /* ── Meters / bars ───────────────────────────────────────── */
 .bar { height: 8px; border-radius: 4px; background: var(--fill-3); overflow: hidden; }
@@ -666,7 +681,9 @@ p { margin: 0; line-height: 1.55; }
   background: var(--fill-2); border: 1px solid var(--line); color: var(--text);
   cursor: pointer; flex: none; transition: background .15s;
 }
-.iconbtn:hover { background: var(--fill-3); }
+@media (hover: hover) and (pointer: fine) {
+  .iconbtn:hover { background: var(--fill-3); }
+}
 
 /* ── Lists ───────────────────────────────────────────────── */
 .list { display: flex; flex-direction: column; }
@@ -677,8 +694,41 @@ p { margin: 0; line-height: 1.55; }
   font-family: inherit; width: 100%;
 }
 .listrow:last-child { border-bottom: 0; }
-.listrow:hover { background: var(--fill-1); }
+/*
+ * Hover is a desktop idea.
+ *
+ * Android's WebView applies :hover on touch and then leaves it applied until
+ * something else is tapped, so every row kept a grey wash after it was
+ * pressed - most visibly on the Accessibility switch rows, where it looked
+ * like the control had been disabled. Every hover rule in this file is now
+ * behind a capability query, so a touch device never enters the state at all.
+ */
+@media (hover: hover) and (pointer: fine) {
+  .listrow:hover { background: var(--fill-1); }
+}
 .listrow--static { cursor: default; }
+
+/*
+ * Switch rows.
+ *
+ * The switch used to be the only hit target, so tapping the label did
+ * nothing except leave the row in :hover. The whole row is a button now -
+ * one control, one obvious target - and the switch inside it is decorative,
+ * so pointer-events are taken off it and the row handles the press.
+ */
+.listrow--toggle {
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+.listrow--toggle .switch { pointer-events: none; }
+.listrow--toggle:active .switch { transform: scale(0.96); }
+.listrow--toggle:focus { outline: none; }
+.listrow--toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 10px; }
 .listrow__icon {
   width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center;
   background: var(--accent-soft); color: var(--accent); flex: none;
@@ -1013,7 +1063,9 @@ html[data-theme='dark'] .wordmark__tag { color: var(--teal-400); }
   margin-bottom: 16px;
 }
 .panel-slate .btn { background: var(--teal-600); color: #FFFFFF; border-radius: 10px; }
-.panel-slate .btn:hover:not(:disabled) { background: var(--teal-500); }
+@media (hover: hover) and (pointer: fine) {
+  .panel-slate .btn:hover:not(:disabled) { background: var(--teal-500); }
+}
 html[data-theme='dark'] .panel-slate { border: 1px solid var(--line); }
 
 /* ═══════════════════════════════════════════════════════════
@@ -1324,11 +1376,13 @@ html[data-contrast='high'] .chip.chip[aria-pressed='true'] {
   transition: transform .14s var(--ease), box-shadow .14s var(--ease),
               border-color .14s var(--ease);
 }
-.exercise-card:hover {
-  border-color: var(--accent-strong);
-  box-shadow:
-    0 0 0 5px color-mix(in srgb, var(--accent) 18%, transparent),
-    0 10px 22px -10px color-mix(in srgb, var(--accent) 70%, transparent);
+@media (hover: hover) and (pointer: fine) {
+  .exercise-card:hover {
+    border-color: var(--accent-strong);
+    box-shadow:
+      0 0 0 5px color-mix(in srgb, var(--accent) 18%, transparent),
+      0 10px 22px -10px color-mix(in srgb, var(--accent) 70%, transparent);
+  }
 }
 .exercise-card:active { transform: scale(.985); }
 .exercise-card__icon {
