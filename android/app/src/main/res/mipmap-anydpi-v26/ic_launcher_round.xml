@@ -1,5 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Adaptive launcher icon.
+
+  The Synaptix mark is a full-bleed field with no separable subject, so the
+  artwork is the BACKGROUND layer and fills the whole 108dp canvas. Whatever
+  mask the launcher applies - circle, squircle, rounded square, teardrop - it
+  is filled edge to edge with no letterboxing and nothing important is lost,
+  because the network reads the same everywhere in the frame.
+
+  The foreground layer is intentionally an empty transparent bitmap. Putting a
+  copy of the mark there as well would double every highlight the moment a
+  launcher applied parallax between the two layers.
+-->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/ic_launcher_background"/>
+    <background android:drawable="@mipmap/ic_launcher_backdrop"/>
     <foreground android:drawable="@mipmap/ic_launcher_foreground"/>
 </adaptive-icon>
