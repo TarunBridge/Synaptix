@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Splash background. White for now; revisit when the neuron/synaptic
-         firing mark replaces the placeholder logo. -->
-    <color name="splashBackground">#FFFFFF</color>
+    <!-- Sampled from the corners of the Synaptix mark so the native launch
+         screen, the adaptive icon background and the artwork are one
+         continuous field with no seam around the logo. -->
+    <color name="splashBackground">#017E8B</color>
 </resources>
