@@ -13,6 +13,9 @@ project(':capacitor-app').projectDir = new File(rootDir, 'capacitor-modules/capa
 include ':capacitor-haptics'
 project(':capacitor-haptics').projectDir = new File(rootDir, 'capacitor-modules/capacitor-haptics')
 
+include ':capacitor-local-notifications'
+project(':capacitor-local-notifications').projectDir = new File(rootDir, 'capacitor-modules/capacitor-local-notifications')
+
 include ':capacitor-preferences'
 project(':capacitor-preferences').projectDir = new File(rootDir, 'capacitor-modules/capacitor-preferences')
 

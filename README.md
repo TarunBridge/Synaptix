@@ -41,6 +41,7 @@ get the app onto a phone.
 | **[docs/REVIEW-DESK.md](docs/REVIEW-DESK.md)** | Admin verification desk, and why applicants cannot self-approve |
 | **[docs/PASSWORD-RECOVERY.md](docs/PASSWORD-RECOVERY.md)** | Recovery by emailed code, why a link cannot work, and the SMTP delivery limit |
 | **[docs/TESTER-SETUP.md](docs/TESTER-SETUP.md)** | Putting the APK on other people's phones with working email, MFA and admin access |
+| **[docs/NOTIFICATIONS.md](docs/NOTIFICATIONS.md)** | Daily reminders: why local rather than push, what each persona is sent, and the FCM seam |
 | [docs/UPDATING.md](docs/UPDATING.md) | Applying a new build without destroying `.git` |
 | **[docs/v3](docs/v3/)** | Auth plan, adversarial testing, AI plan |
 | [docs/v2](docs/v2/) | Design system, navigation, asset pipeline, screens, content and security |

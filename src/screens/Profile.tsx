@@ -246,6 +246,22 @@ export default function Profile() {
         })}
       </Card>
 
+      <div className="eyebrow mt-8">Reminders</div>
+      <Card style={{ padding: '2px 16px' }}>
+        <button className="listrow" onClick={() => nav('/app/profile/reminders')}>
+          <span className="listrow__icon"><Icon.clock width={17} height={17} /></span>
+          <span className="grow stack gap-2">
+            <span className="small strong">Daily reminder</span>
+            <span className="tiny faint">
+              {isMedical
+                ? 'A nudge to train, and how close you are to your best'
+                : 'A check-in, and a way back to your calm tools'}
+            </span>
+          </span>
+          <Icon.chev width={15} height={15} style={{ color: 'var(--text-faint)' }} />
+        </button>
+      </Card>
+
       <div className="eyebrow mt-8">Accessibility</div>
       <Card style={{ padding: '2px 16px' }}>
         <button className="listrow" onClick={() => nav('/app/profile/accessibility')}>
