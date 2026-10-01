@@ -5,11 +5,12 @@ import {
 import { MEDICAL_TABS, PATIENT_TABS, PhoneShell } from './components/shell'
 import SurgicalTray from './components/tray/SurgicalTray'
 import { experienceOf, useApp } from './lib/app'
-import { touchSession } from './lib/store'
+import { store, touchSession } from './lib/store'
 import { professionalFeaturesUnlocked } from './lib/rbac'
 
 import Onboarding from './screens/Onboarding'
 import Login, { Recovery } from './screens/Login'
+import NotificationSettings from './screens/NotificationSettings'
 import PatientHome from './screens/PatientHome'
 import Tests, {
   Breathing, LabDetail, LabList, Learn, Monitoring, PreviousAnalyses, Trends,
@@ -30,6 +31,7 @@ import Splash from './screens/Splash'
 import Reset from './screens/Reset'
 import Accessibility from './screens/Accessibility'
 import { applyPrefs, loadPrefs, watchSystemScheme } from './lib/theme'
+import { initNotificationRouting, loadNotifPrefs, scheduleDaily } from './lib/notifications'
 
 /** Routes that take over the whole screen (no tab bar). */
 const IMMERSIVE = ['/app/train/edge', '/app/calm/check']
@@ -114,6 +116,24 @@ export default function App() {
 
   useEffect(() => watchSystemScheme(() => applyPrefs(loadPrefs())), [])
 
+  /*
+   * Notifications.
+   *
+   * The tap listener is attached once, at launch, so a reminder opened
+   * from the lock screen still routes after whatever sign-in the app
+   * demands - the hash is set, and the guards decide when it resolves.
+   *
+   * Rescheduling on every launch is deliberate: a local notification
+   * carries fixed text, so the only way the message can track the
+   * account's current state is to rewrite it each time the app is
+   * opened.
+   */
+  useEffect(() => {
+    void initNotificationRouting()
+    const prefs = loadNotifPrefs()
+    if (prefs.enabled) void scheduleDaily(prefs, store.get())
+  }, [])
+
   if (!booted) {
     return (
       <div className="stage">
@@ -186,6 +206,7 @@ export default function App() {
           <Route path="/app/profile/experience" element={<ExperienceSettings />} />
           <Route path="/app/profile/verification" element={<ProfessionalVerification />} />
 
+          <Route path="/app/profile/reminders" element={<NotificationSettings />} />
           <Route path="/app/profile/security" element={<Security />} />
           <Route path="/app/profile/devices" element={<Devices />} />
           <Route path="/app/profile/notifications" element={<Notifications />} />

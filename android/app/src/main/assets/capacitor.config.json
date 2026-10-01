@@ -17,9 +17,10 @@
 			"overlaysWebView": false
 		},
 		"SplashScreen": {
-			"backgroundColor": "#FFFFFF",
+			"backgroundColor": "#005664",
 			"androidSplashResourceName": "splash",
 			"showSpinner": false,
+			"launchShowDuration": 1000,
 			"launchAutoHide": true
 		}
 	}
