@@ -1,0 +1,292 @@
+// ─────────────────────────────────────────────────────────────
+// Daily reminders.
+//
+// LOCAL notifications, not push. The device schedules and fires these
+// itself, so there is no Firebase project, no server, no device-token
+// table and no cost - and they work with no connection. Everything the
+// app currently needs to say is a reminder on a timer, which is exactly
+// what a local notification is for.
+//
+// Push (FCM) would only be required for messages the SERVER has to
+// originate: "your verification was approved", "a new application
+// reached the review desk". Those are listed as a seam in
+// docs/NOTIFICATIONS.md rather than half-built here.
+//
+// The plugin is imported lazily, so a browser used during development
+// loads the app rather than failing on a missing native bridge.
+// ─────────────────────────────────────────────────────────────
+
+import { isNative } from './platform'
+import type { AppState } from './types'
+import { outOfRange } from '../screens/PatientHome'
+
+const KEY = 'synaptix.notifications.v1'
+
+/** One daily reminder, one time. Per-type toggles were considered and
+ *  rejected: four switches to govern one message a day is a settings
+ *  screen pretending to be a feature. */
+export interface NotifPrefs {
+  enabled: boolean
+  /** 24-hour local time. */
+  hour: number
+  minute: number
+}
+
+export const DEFAULT_NOTIF_PREFS: NotifPrefs = { enabled: false, hour: 19, minute: 0 }
+
+/** Fixed id, so rescheduling replaces rather than stacks. */
+const DAILY_ID = 1001
+
+export function loadNotifPrefs(): NotifPrefs {
+  try {
+    const raw = localStorage.getItem(KEY)
+    if (raw) return { ...DEFAULT_NOTIF_PREFS, ...JSON.parse(raw) }
+  } catch { /* corrupt - fall through */ }
+  return { ...DEFAULT_NOTIF_PREFS }
+}
+
+export function saveNotifPrefs(p: NotifPrefs) {
+  try { localStorage.setItem(KEY, JSON.stringify(p)) } catch { /* quota */ }
+}
+
+type Plugin = {
+  requestPermissions: () => Promise<{ display: string }>
+  checkPermissions: () => Promise<{ display: string }>
+  schedule: (o: unknown) => Promise<unknown>
+  cancel: (o: { notifications: { id: number }[] }) => Promise<void>
+  createChannel?: (o: unknown) => Promise<void>
+  addListener: (e: string, cb: (x: { notification: { extra?: { route?: string } } }) => void) => Promise<unknown>
+}
+
+let plugin: Plugin | null = null
+let loaded = false
+
+async function load(): Promise<Plugin | null> {
+  if (loaded) return plugin
+  loaded = true
+  if (!isNative()) return null
+  try {
+    const mod = await import('@capacitor/local-notifications')
+    plugin = mod.LocalNotifications as unknown as Plugin
+    // Android 8+ requires a channel before anything will appear. Without
+    // one the schedule call succeeds and nothing is ever displayed, which
+    // is a miserable thing to debug.
+    await plugin.createChannel?.({
+      id: 'synaptix-daily',
+      name: 'Daily reminders',
+      description: 'Training nudges and check-ins',
+      importance: 4,
+      visibility: 1,
+    })
+  } catch {
+    plugin = null
+  }
+  return plugin
+}
+
+export async function notificationsAvailable(): Promise<boolean> {
+  return (await load()) !== null
+}
+
+/** Android 13+ requires the POST_NOTIFICATIONS runtime permission. */
+export async function requestNotificationPermission(): Promise<boolean> {
+  const p = await load()
+  if (!p) return false
+  const current = await p.checkPermissions()
+  if (current.display === 'granted') return true
+  const asked = await p.requestPermissions()
+  return asked.display === 'granted'
+}
+
+// ── Message selection ────────────────────────────────────────
+export interface Reminder {
+  title: string
+  body: string
+  /** Hash route opened when the notification is tapped. */
+  route: string
+}
+
+const DAY = 86_400_000
+
+/**
+ * Picks the message from what the account has actually been doing.
+ *
+ * Generic daily nudges get dismissed on sight; one that knows you have
+ * not trained in four days, or that you are eleven points off your best,
+ * is worth opening. All of this is read from the local store - nothing is
+ * sent anywhere to produce it.
+ */
+export function pickReminder(s: AppState): Reminder {
+  const medical = s.identity?.experience === 'MEDICAL_TRAINEE'
+  const now = Date.now()
+
+  if (medical) {
+    const sessions = [...(s.training.sessions ?? [])].sort(
+      (a, b) => (b.completedAt ?? b.startedAt) - (a.completedAt ?? a.startedAt),
+    )
+    const last = sessions[0]
+    const daysSince = last ? Math.floor((now - (last.completedAt ?? last.startedAt)) / DAY) : null
+    const best = s.training.identity?.personalBest ?? 0
+    const streak = s.training.identity?.streakDays ?? 0
+
+    if (daysSince === null) {
+      return {
+        title: 'Start your first drill',
+        body: 'Layered Resistance takes four minutes and sets your baseline.',
+        route: '#/app/train',
+      }
+    }
+    if (daysSince >= 3) {
+      return {
+        title: `${daysSince} days since your last session`,
+        body: 'Steadiness decays faster than it builds. One drill is four minutes.',
+        route: '#/app/train',
+      }
+    }
+    if (streak >= 2) {
+      return {
+        title: `${streak} day streak`,
+        body: 'One session keeps it alive.',
+        route: '#/app/train',
+      }
+    }
+    if (best > 0) {
+      const current = s.training.identity?.edgeScore ?? 0
+      const gap = Math.max(0, best - current)
+      return {
+        title: 'Beat your personal best',
+        body: gap > 0 && gap < 40
+          ? `You are ${gap} points off ${best}. Close it today.`
+          : `Your best is ${best}. Tremor Hold is where most of the margin is.`,
+        route: '#/app/train',
+      }
+    }
+    return {
+      title: 'Time to train',
+      body: 'Pick a drill and keep the hand calibrated.',
+      route: '#/app/train',
+    }
+  }
+
+  // Patient experience.
+  const flagged = (s.health.labs ?? []).reduce(
+    (n, p) => n + p.analytes.filter(outOfRange).length, 0,
+  )
+  const breathing = s.health.breathing ?? []
+  const lastCalm = breathing.length ? Math.max(...breathing.map((b) => b.recordedAt)) : 0
+  const daysSinceCalm = lastCalm ? Math.floor((now - lastCalm) / DAY) : null
+
+  if (flagged > 0) {
+    return {
+      title: 'Something on your mind?',
+      body: `You have ${flagged} result${flagged > 1 ? 's' : ''} worth discussing. Worrying about them is normal - here is a way to settle first.`,
+      route: '#/app/calm',
+    }
+  }
+  if (daysSinceCalm === null) {
+    return {
+      title: 'Feeling anxious?',
+      body: 'Two minutes of guided breathing can take the edge off.',
+      route: '#/app/calm/breathe',
+    }
+  }
+  if (daysSinceCalm >= 2) {
+    return {
+      title: 'A moment to check in',
+      body: 'It has been a few days. How are you doing today?',
+      route: '#/app/calm/check',
+    }
+  }
+  return {
+    title: 'Feeling anxious?',
+    body: 'Your calm tools are a tap away.',
+    route: '#/app/calm',
+  }
+}
+
+// ── Scheduling ───────────────────────────────────────────────
+function nextOccurrence(hour: number, minute: number): Date {
+  const at = new Date()
+  at.setHours(hour, minute, 0, 0)
+  if (at.getTime() <= Date.now()) at.setDate(at.getDate() + 1)
+  return at
+}
+
+/**
+ * Schedules (or reschedules) the single daily reminder.
+ *
+ * The message is chosen when the reminder is SCHEDULED, not when it
+ * fires, because a local notification carries fixed text. It is therefore
+ * rescheduled on every app open, so the content follows the user's
+ * current state rather than whatever was true the day they enabled it.
+ */
+export async function scheduleDaily(prefs: NotifPrefs, s: AppState): Promise<boolean> {
+  const p = await load()
+  if (!p) return false
+
+  await p.cancel({ notifications: [{ id: DAILY_ID }] }).catch(() => undefined)
+  if (!prefs.enabled) return true
+
+  const granted = await requestNotificationPermission()
+  if (!granted) return false
+
+  const msg = pickReminder(s)
+  await p.schedule({
+    notifications: [{
+      id: DAILY_ID,
+      title: msg.title,
+      body: msg.body,
+      channelId: 'synaptix-daily',
+      smallIcon: 'ic_stat_synaptix',
+      extra: { route: msg.route },
+      schedule: { at: nextOccurrence(prefs.hour, prefs.minute), repeats: true, every: 'day' },
+    }],
+  })
+  return true
+}
+
+export async function cancelDaily(): Promise<void> {
+  const p = await load()
+  await p?.cancel({ notifications: [{ id: DAILY_ID }] }).catch(() => undefined)
+}
+
+/** Fires in ten seconds, so the setting can be proven rather than trusted. */
+export async function sendTestNotification(s: AppState): Promise<boolean> {
+  const p = await load()
+  if (!p) return false
+  if (!(await requestNotificationPermission())) return false
+  const msg = pickReminder(s)
+  await p.schedule({
+    notifications: [{
+      id: DAILY_ID + 1,
+      title: msg.title,
+      body: msg.body,
+      channelId: 'synaptix-daily',
+      smallIcon: 'ic_stat_synaptix',
+      extra: { route: msg.route },
+      schedule: { at: new Date(Date.now() + 10_000) },
+    }],
+  })
+  return true
+}
+
+/**
+ * Routes a tapped notification.
+ *
+ * Assigning location.hash rather than calling the router's navigate:
+ * the tap can arrive before React has mounted a router, and HashRouter
+ * picks the change up either way. Routing happens after whatever sign-in
+ * the app requires, because the route only resolves once the guards in
+ * App.tsx allow it - a tap on a locked device lands on the login screen
+ * and continues to the right tab afterwards.
+ */
+export async function initNotificationRouting(): Promise<void> {
+  const p = await load()
+  if (!p) return
+  await p.addListener('localNotificationActionPerformed', (event) => {
+    const route = event?.notification?.extra?.route
+    if (typeof route === 'string' && route.startsWith('#/')) {
+      window.location.hash = route.slice(1)
+    }
+  })
+}
