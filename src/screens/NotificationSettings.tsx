@@ -28,21 +28,43 @@ export default function NotificationSettings() {
 
   const preview = pickReminder(s)
 
+  /*
+   * Always clear the busy flag.
+   *
+   * This used to be setBusy(true), await, setBusy(false) with nothing
+   * guarding the middle. A native promise that rejects - or never
+   * settles, which is what a permission dialog dismissed by tapping
+   * outside it produces - skipped the final setBusy(false) and left the
+   * time picker and the test button disabled. Navigating away and back
+   * remounted the component and "fixed" it, which is what made the bug
+   * look intermittent. The timeouts in lib/notifications.ts stop the
+   * hang; the finally stops it mattering if one gets through.
+   */
   const apply = async (next: NotifPrefs) => {
     setPrefs(next)
     saveNotifPrefs(next)
     setBusy(true); setMsg('')
-    const ok = await scheduleDaily(next, s)
-    setBusy(false)
-    if (!next.enabled) { setMsg('Reminders off.'); audit('EXPERIENCE_CHANGED', 'SUCCESS', 'notifications=off'); return }
-    if (!ok) {
-      setMsg('Android refused the permission. Enable notifications for Synaptix in system settings.')
-      setPrefs({ ...next, enabled: false })
-      saveNotifPrefs({ ...next, enabled: false })
-      return
+    try {
+      const ok = await scheduleDaily(next, s)
+      if (!next.enabled) {
+        setMsg('Reminders off.')
+        audit('EXPERIENCE_CHANGED', 'SUCCESS', 'notifications=off')
+        return
+      }
+      if (!ok) {
+        const off = { ...next, enabled: false }
+        setPrefs(off)
+        saveNotifPrefs(off)
+        setMsg('Android did not grant permission. Allow notifications for Synaptix in system settings, then switch this back on.')
+        return
+      }
+      setMsg(`Scheduled daily at ${label(next)}.`)
+      audit('EXPERIENCE_CHANGED', 'SUCCESS', `notifications=${label(next)}`)
+    } catch (e) {
+      setMsg(`Could not schedule it: ${e instanceof Error ? e.message : String(e)}`)
+    } finally {
+      setBusy(false)
     }
-    setMsg(`Scheduled daily at ${label(next)}.`)
-    audit('EXPERIENCE_CHANGED', 'SUCCESS', `notifications=${label(next)}`)
   }
 
   const label = (p: NotifPrefs) =>
@@ -96,7 +118,10 @@ export default function NotificationSettings() {
               className="input"
               type="time"
               value={label(prefs)}
-              disabled={!prefs.enabled || busy}
+              /* Not gated on `busy`. Rescheduling is idempotent and takes
+                 milliseconds, and a disabled picker mid-write is how the
+                 control came to feel like it only worked sometimes. */
+              disabled={!prefs.enabled}
               onChange={(e) => {
                 const [h, m] = e.target.value.split(':').map(Number)
                 if (Number.isFinite(h) && Number.isFinite(m)) {
@@ -128,22 +153,28 @@ export default function NotificationSettings() {
             disabled={busy || available === false}
             onClick={async () => {
               setBusy(true)
-              const ok = await sendTestNotification(s)
-              setBusy(false)
-              setMsg(ok
-                ? 'Test reminder will arrive in about ten seconds. Leave the app to see it.'
-                : 'Could not send it. Check notification permission for Synaptix.')
+              try {
+                const ok = await sendTestNotification(s)
+                setMsg(ok
+                  ? 'Test reminder will arrive in about ten seconds. Leave the app to see it.'
+                  : 'Could not send it. Check notification permission for Synaptix.')
+              } catch (e) {
+                setMsg(`Could not send it: ${e instanceof Error ? e.message : String(e)}`)
+              } finally {
+                setBusy(false)
+              }
             }}
           >
             Send a test now
           </Button>
         </section>
 
+        {busy && <p className="small faint">Working...</p>}
         {msg && <p className="small dim">{msg}</p>}
 
         <Button
           variant="quiet"
-          onClick={() => { void cancelDaily(); void apply({ ...prefs, enabled: false }) }}
+          onClick={() => { void cancelDaily().then(() => apply({ ...prefs, enabled: false })) }}
         >
           Cancel all reminders
         </Button>

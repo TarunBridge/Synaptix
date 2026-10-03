@@ -94,6 +94,24 @@ verification, each with its own switch - and rejected. Four controls
 governing one message a day is a settings screen pretending to be a feature,
 and each switch is another state to test. The message adapts instead.
 
+## Native calls are always guarded by a timeout
+
+Capacitor bridges a JS promise to an Android callback. If that callback is
+never delivered - the permission dialog dismissed by tapping outside it, the
+activity recreated mid-call, the plugin failing quietly - the promise never
+settles. Any UI that set a busy flag before awaiting it then stays disabled
+until the screen is remounted.
+
+That is what made the Reminders screen feel unreliable in v2.11.0: the time
+picker would not open and "Send a test now" sat greyed out, but going back
+and returning fixed it, because the component remounted with a fresh flag.
+
+Every plugin call now goes through `withTimeout()` with a sensible ceiling
+(4s for checks and cancels, 6s for scheduling, 30s for the permission dialog
+since a person has to read it), and every handler clears its busy flag in a
+`finally`. The timeouts stop the hang; the `finally` stops it mattering if
+one ever gets through.
+
 ## Testing it on a device
 
 1. Reminders on, set the time two minutes ahead, leave the app.
