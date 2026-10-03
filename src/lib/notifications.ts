@@ -61,6 +61,26 @@ type Plugin = {
 let plugin: Plugin | null = null
 let loaded = false
 
+/*
+ * Never await a native promise unguarded.
+ *
+ * Capacitor bridges a JS promise to an Android callback. If the callback
+ * is not delivered - the permission dialog dismissed by tapping outside
+ * it, the activity recreated mid-call, the plugin refusing silently - the
+ * promise never settles, and any UI that set a busy flag before awaiting
+ * it stays disabled until the screen is remounted. That is exactly how
+ * the Reminders screen ended up with a dead time picker and a greyed-out
+ * test button that came back only after navigating away.
+ */
+function withTimeout<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
+  return new Promise<T>((resolve) => {
+    let settled = false
+    const t = setTimeout(() => { if (!settled) { settled = true; resolve(fallback) } }, ms)
+    p.then((v) => { if (!settled) { settled = true; clearTimeout(t); resolve(v) } })
+     .catch(() => { if (!settled) { settled = true; clearTimeout(t); resolve(fallback) } })
+  })
+}
+
 async function load(): Promise<Plugin | null> {
   if (loaded) return plugin
   loaded = true
@@ -71,13 +91,13 @@ async function load(): Promise<Plugin | null> {
     // Android 8+ requires a channel before anything will appear. Without
     // one the schedule call succeeds and nothing is ever displayed, which
     // is a miserable thing to debug.
-    await plugin.createChannel?.({
+    await withTimeout(plugin.createChannel?.({
       id: 'synaptix-daily',
       name: 'Daily reminders',
       description: 'Training nudges and check-ins',
       importance: 4,
       visibility: 1,
-    })
+    }) ?? Promise.resolve(), 4000, undefined)
   } catch {
     plugin = null
   }
@@ -92,9 +112,11 @@ export async function notificationsAvailable(): Promise<boolean> {
 export async function requestNotificationPermission(): Promise<boolean> {
   const p = await load()
   if (!p) return false
-  const current = await p.checkPermissions()
+  const current = await withTimeout(p.checkPermissions(), 4000, { display: 'prompt' })
   if (current.display === 'granted') return true
-  const asked = await p.requestPermissions()
+  // 30s: long enough for someone to read the system dialog, short enough
+  // that a dismissed dialog cannot wedge the screen.
+  const asked = await withTimeout(p.requestPermissions(), 30_000, { display: 'denied' })
   return asked.display === 'granted'
 }
 
@@ -224,14 +246,14 @@ export async function scheduleDaily(prefs: NotifPrefs, s: AppState): Promise<boo
   const p = await load()
   if (!p) return false
 
-  await p.cancel({ notifications: [{ id: DAILY_ID }] }).catch(() => undefined)
+  await withTimeout(p.cancel({ notifications: [{ id: DAILY_ID }] }), 4000, undefined)
   if (!prefs.enabled) return true
 
   const granted = await requestNotificationPermission()
   if (!granted) return false
 
   const msg = pickReminder(s)
-  await p.schedule({
+  await withTimeout(p.schedule({
     notifications: [{
       id: DAILY_ID,
       title: msg.title,
@@ -241,7 +263,7 @@ export async function scheduleDaily(prefs: NotifPrefs, s: AppState): Promise<boo
       extra: { route: msg.route },
       schedule: { at: nextOccurrence(prefs.hour, prefs.minute), repeats: true, every: 'day' },
     }],
-  })
+  }), 6000, undefined)
   return true
 }
 
@@ -256,7 +278,7 @@ export async function sendTestNotification(s: AppState): Promise<boolean> {
   if (!p) return false
   if (!(await requestNotificationPermission())) return false
   const msg = pickReminder(s)
-  await p.schedule({
+  await withTimeout(p.schedule({
     notifications: [{
       id: DAILY_ID + 1,
       title: msg.title,
@@ -266,7 +288,7 @@ export async function sendTestNotification(s: AppState): Promise<boolean> {
       extra: { route: msg.route },
       schedule: { at: new Date(Date.now() + 10_000) },
     }],
-  })
+  }), 6000, undefined)
   return true
 }
 
