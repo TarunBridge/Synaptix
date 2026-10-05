@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
-import { Button, Card, FillIn } from '../components/ui'
+import { Button, Card, FillIn, Metric } from '../components/ui'
 import { NavBar } from '../components/shell'
 import { useApp } from '../lib/app'
 import { audit } from '../lib/store'
 import {
-  cancelDaily, loadNotifPrefs, notificationsAvailable, pickReminder,
-  saveNotifPrefs, scheduleDaily, sendTestNotification, type NotifPrefs,
+  cancelDaily, loadNotifPrefs, notificationDiagnostics, notificationsAvailable,
+  pickReminder, saveNotifPrefs, scheduleDaily, sendImmediateNotification,
+  sendTestNotification, type NotifDiagnostics, type NotifPrefs,
 } from '../lib/notifications'
 
 /**
@@ -23,8 +24,13 @@ export default function NotificationSettings() {
   const [available, setAvailable] = useState<boolean | null>(null)
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
+  const [diag, setDiag] = useState<NotifDiagnostics | null>(null)
 
-  useEffect(() => { void notificationsAvailable().then(setAvailable) }, [])
+  const refreshDiag = () => { void notificationDiagnostics().then(setDiag) }
+  useEffect(() => {
+    void notificationsAvailable().then(setAvailable)
+    refreshDiag()
+  }, [])
 
   const preview = pickReminder(s)
 
@@ -148,6 +154,32 @@ export default function NotificationSettings() {
             <div className="tiny dim mt-4">{preview.body}</div>
             <div className="tiny faint mt-12">Opens {preview.route.replace('#', '')}</div>
           </Card>
+          {/*
+            * Two tests, because "nothing arrived" has several causes that
+            * look identical. The immediate one posts with no schedule at
+            * all, so it exercises only the permission and the channel. The
+            * timed one goes through AlarmManager. If the first appears and
+            * the second does not, the fault is alarm delivery - battery
+            * optimisation or refused exact alarms - not notifications.
+            */}
+          <Button
+            disabled={busy || available === false}
+            onClick={async () => {
+              setBusy(true)
+              try {
+                const ok = await sendImmediateNotification(s)
+                setMsg(ok
+                  ? 'Posted now. It should already be in the shade - pull down to check.'
+                  : 'Refused. See the diagnostics below.')
+              } catch (e) {
+                setMsg(`Refused: ${e instanceof Error ? e.message : String(e)}`)
+              } finally {
+                setBusy(false); refreshDiag()
+              }
+            }}
+          >
+            Show one right now
+          </Button>
           <Button
             variant="ghost"
             disabled={busy || available === false}
@@ -156,16 +188,16 @@ export default function NotificationSettings() {
               try {
                 const ok = await sendTestNotification(s)
                 setMsg(ok
-                  ? 'Test reminder will arrive in about ten seconds. Leave the app to see it.'
-                  : 'Could not send it. Check notification permission for Synaptix.')
+                  ? 'Scheduled for ten seconds from now.'
+                  : 'Could not schedule it. See the diagnostics below.')
               } catch (e) {
-                setMsg(`Could not send it: ${e instanceof Error ? e.message : String(e)}`)
+                setMsg(`Could not schedule it: ${e instanceof Error ? e.message : String(e)}`)
               } finally {
-                setBusy(false)
+                setBusy(false); refreshDiag()
               }
             }}
           >
-            Send a test now
+            Test the timed path (10 seconds)
           </Button>
         </section>
 
@@ -178,6 +210,32 @@ export default function NotificationSettings() {
         >
           Cancel all reminders
         </Button>
+
+        <section className="stack gap-10">
+          <div className="row between">
+            <div className="eyebrow">Diagnostics</div>
+            <button className="btn btn--quiet btn--sm" onClick={refreshDiag}>Refresh</button>
+          </div>
+          <Card>
+            {diag ? (
+              <>
+                <Metric label="Native build" value={diag.native ? 'yes' : 'no'} />
+                <Metric label="Plugin loaded" value={diag.pluginLoaded ? 'yes' : 'no'} />
+                <Metric label="Permission" value={diag.permission} />
+                <Metric label="Channel" value={diag.channel} />
+                <Metric label="Scheduled" value={diag.pending.length ? diag.pending.join(', ') : 'none'} />
+                {diag.error && (
+                  <p className="tiny mt-8" style={{ color: 'var(--urgent)' }}>{diag.error}</p>
+                )}
+              </>
+            ) : <p className="tiny faint">Checking...</p>}
+            <p className="tiny faint mt-12">
+              Permission must read granted, the channel must be present with an
+              importance of 3 or more, and an enabled reminder should appear
+              under Scheduled as 1001.
+            </p>
+          </Card>
+        </section>
 
         <FillIn>
           <strong>To fill in:</strong> server-originated push for review-desk

@@ -55,8 +55,14 @@ type Plugin = {
   schedule: (o: unknown) => Promise<unknown>
   cancel: (o: { notifications: { id: number }[] }) => Promise<void>
   createChannel?: (o: unknown) => Promise<void>
+  listChannels?: () => Promise<{ channels: { id: string; importance: number }[] }>
+  getPending: () => Promise<{ notifications: { id: number }[] }>
   addListener: (e: string, cb: (x: { notification: { extra?: { route?: string } } }) => void) => Promise<unknown>
 }
+
+/** Last native error, surfaced in the diagnostics card. */
+let lastError = ''
+export function lastNotificationError(): string { return lastError }
 
 let plugin: Plugin | null = null
 let loaded = false
@@ -98,10 +104,81 @@ async function load(): Promise<Plugin | null> {
       importance: 4,
       visibility: 1,
     }) ?? Promise.resolve(), 4000, undefined)
-  } catch {
+  } catch (e) {
+    lastError = `plugin load: ${e instanceof Error ? e.message : String(e)}`
     plugin = null
   }
   return plugin
+}
+
+/**
+ * Everything needed to tell which stage is failing, in one object.
+ *
+ * "Nothing arrived" has at least four causes that look identical from
+ * the outside: the plugin is not loaded, the permission is denied, the
+ * channel is missing or muted, or the alarm was scheduled and the system
+ * has not fired it yet. Reporting all four removes the guesswork.
+ */
+export interface NotifDiagnostics {
+  native: boolean
+  pluginLoaded: boolean
+  permission: string
+  channel: string
+  pending: number[]
+  error: string
+}
+
+export async function notificationDiagnostics(): Promise<NotifDiagnostics> {
+  const native = isNative()
+  const p = await load()
+  if (!p) {
+    return { native, pluginLoaded: false, permission: 'unknown', channel: 'unknown', pending: [], error: lastError }
+  }
+  const perm = await withTimeout(p.checkPermissions(), 4000, { display: 'timed out' })
+  const chans = await withTimeout(
+    p.listChannels?.() ?? Promise.resolve({ channels: [] }), 4000, { channels: [] },
+  )
+  const pend = await withTimeout(p.getPending(), 4000, { notifications: [] })
+  const mine = chans.channels.find((c) => c.id === 'synaptix-daily')
+  return {
+    native,
+    pluginLoaded: true,
+    permission: perm.display,
+    channel: mine ? `present, importance ${mine.importance}` : 'missing',
+    pending: pend.notifications.map((n) => n.id),
+    error: lastError,
+  }
+}
+
+/**
+ * Posts a notification with NO schedule, so it displays immediately.
+ *
+ * This bypasses AlarmManager entirely. If this one appears and the timed
+ * test does not, the fault is alarm delivery - battery optimisation, or
+ * exact alarms being refused. If neither appears, it is the permission
+ * or the channel.
+ */
+export async function sendImmediateNotification(s: AppState): Promise<boolean> {
+  const p = await load()
+  if (!p) return false
+  if (!(await requestNotificationPermission())) { lastError = 'permission not granted'; return false }
+  const msg = pickReminder(s)
+  try {
+    await withTimeout(p.schedule({
+      notifications: [{
+        id: DAILY_ID + 2,
+        title: msg.title,
+        body: msg.body,
+        channelId: 'synaptix-daily',
+        smallIcon: 'ic_stat_synaptix',
+        extra: { route: msg.route },
+      }],
+    }), 6000, undefined)
+    return true
+  } catch (e) {
+    lastError = `immediate: ${e instanceof Error ? e.message : String(e)}`
+    return false
+  }
 }
 
 export async function notificationsAvailable(): Promise<boolean> {
@@ -309,8 +386,8 @@ export async function cancelDaily(): Promise<void> {
 /** Fires in ten seconds, so the setting can be proven rather than trusted. */
 export async function sendTestNotification(s: AppState): Promise<boolean> {
   const p = await load()
-  if (!p) return false
-  if (!(await requestNotificationPermission())) return false
+  if (!p) { lastError = 'plugin not available'; return false }
+  if (!(await requestNotificationPermission())) { lastError = 'permission not granted'; return false }
   const msg = pickReminder(s)
   await withTimeout(p.schedule({
     notifications: [{
