@@ -1,2 +1,2 @@
 /** Kept in step with package.json by hand — it appears in the Profile footer. */
-export const APP_VERSION = '2.11.3'
+export const APP_VERSION = '2.11.4'
