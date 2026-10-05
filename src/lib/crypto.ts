@@ -58,13 +58,32 @@ export interface Strength {
   score: 0 | 1 | 2 | 3 | 4
   label: string
   failures: string[]
+  /**
+   * Whether this password may actually be used.
+   *
+   * The score alone is not a gate. It is a 0-4 bar derived from six
+   * criteria, so a password missing ONE of them still scores 3 - and
+   * length was one of the six. An eleven character password with upper,
+   * lower, digit, symbol and nothing common therefore scored 3 and every
+   * screen let it through, despite "At least 12 characters" sitting in
+   * the failure list underneath. Length is a floor, not a contributor.
+   */
+  acceptable: boolean
 }
+
+/** Below this, nothing else about the password matters. */
+export const PASSWORD_MIN_LENGTH = 12
 
 const COMMON = ['password', '12345678', 'qwerty', 'letmein', 'synaptix', 'welcome']
 
 export function scorePassword(pw: string): Strength {
   const failures: string[] = []
-  if (pw.length < 12) failures.push('At least 12 characters')
+  // Two of the six criteria are hard floors rather than contributors:
+  // a short password and a password containing a known-common string are
+  // refused outright, whatever else they satisfy.
+  const tooShort = pw.length < PASSWORD_MIN_LENGTH
+  const common = COMMON.some((c) => pw.toLowerCase().includes(c))
+  if (pw.length < PASSWORD_MIN_LENGTH) failures.push(`At least ${PASSWORD_MIN_LENGTH} characters`)
   if (!/[a-z]/.test(pw)) failures.push('A lowercase letter')
   if (!/[A-Z]/.test(pw)) failures.push('An uppercase letter')
   if (!/[0-9]/.test(pw)) failures.push('A number')
@@ -73,7 +92,12 @@ export function scorePassword(pw: string): Strength {
   const passed = 6 - failures.length
   const score = Math.max(0, Math.min(4, passed - 2)) as Strength['score']
   const label = ['Very weak', 'Weak', 'Fair', 'Strong', 'Very strong'][score]
-  return { score, label, failures }
+  return {
+    score,
+    label,
+    failures,
+    acceptable: !tooShort && !common && score >= 3,
+  }
 }
 
 // ── OTP (§10) ────────────────────────────────────────────────
