@@ -31,6 +31,7 @@ import {
 import { signInTotp, signInWithPassword, signOut } from '../lib/auth/supabaseAuth'
 import { useRealBackend } from '../lib/auth/provider'
 import { audit } from '../lib/store'
+import { useAction } from '../lib/useAction'
 import { logout, mfaRequired } from '../lib/app'
 
 type Tab = 'overview' | 'queue' | 'decided'
@@ -82,22 +83,21 @@ function AdminGate({ real, onIn, onBack }: {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [err, setErr] = useState('')
-  const [busy, setBusy] = useState(false)
   const [needsTotp, setNeedsTotp] = useState(false)
   const [totp, setTotp] = useState('')
+  const { busy, run } = useAction()
 
   /** Second factor, then the same desk-membership check as the password path. */
-  const submitTotp = async (code: string) => {
-    if (code.length !== 6 || busy) return
-    setBusy(true); setErr('')
+  const submitTotp = (code: string) => run(async () => {
+    if (code.length !== 6) return
+    setErr('')
     const v = await signInTotp(code)
     if (!v.ok) {
-      setBusy(false); setErr(v.error); setTotp('')
+      setErr(v.error); setTotp('')
       audit('MFA_FAILURE', 'FAILURE', 'admin console')
       return
     }
     const ok = await isAdmin()
-    setBusy(false)
     if (!ok) {
       await signOut()
       setNeedsTotp(false)
@@ -106,18 +106,17 @@ function AdminGate({ real, onIn, onBack }: {
     }
     audit('MFA_SUCCESS', 'SUCCESS', 'admin console')
     onIn()
-  }
+  })
 
-  const submit = async () => {
-    setBusy(true); setErr('')
+  const submit = () => run(async () => {
+    setErr('')
     const r = await signInWithPassword(email, password)
-    if (!r.ok) { setBusy(false); setErr(r.error); return }
+    if (!r.ok) { setErr(r.error); return }
 
     // A reviewer who has enrolled an authenticator must use it. Skipping
     // this on the staff door would make the console the weakest way in -
     // exactly the account worth attacking, since it can verify others.
     if (await mfaRequired()) {
-      setBusy(false)
       setNeedsTotp(true)
       return
     }
@@ -125,7 +124,6 @@ function AdminGate({ real, onIn, onBack }: {
     // Authentication is not authorisation. Signing in proves who you are;
     // identity.admins decides whether you may review.
     const ok = await isAdmin()
-    setBusy(false)
     if (!ok) {
       await signOut()
       audit('STEP_UP_REQUIRED', 'FAILURE', 'admin console: not on the review desk')
@@ -134,7 +132,7 @@ function AdminGate({ real, onIn, onBack }: {
     }
     audit('LOGIN_SUCCESS', 'SUCCESS', 'admin console')
     onIn()
-  }
+  })
 
   return (
     <Screen>
@@ -215,7 +213,7 @@ function Desk({ onExit }: { onExit: () => void }) {
   const [rows, setRows] = useState<ReviewApplicant[] | null>(null)
   const [stats, setStats] = useState<DeskStats | null>(null)
   const [selected, setSelected] = useState<ReviewApplicant | null>(null)
-  const [busy, setBusy] = useState(false)
+  const { busy, run } = useAction()
   const [toast, setToast] = useState('')
   const [err, setErr] = useState('')
 
@@ -246,17 +244,16 @@ function Desk({ onExit }: { onExit: () => void }) {
   const open = (rows ?? []).filter((r) => OPEN.includes(r.status))
   const decided = (rows ?? []).filter((r) => !OPEN.includes(r.status))
 
-  const triage = async () => {
-    setBusy(true); setErr(''); setToast('')
+  const triage = () => run(async () => {
+    setErr(''); setToast('')
     const r = await runTriage()
-    setBusy(false)
     if (!r.ok) { setErr(r.error); return }
     setToast(
       `${r.result.processed} scored - ${r.result.autoRejected} rejected, ` +
       `${r.result.needsInfo} sent back for information, ${r.result.flagged} for you`,
     )
     load()
-  }
+  })
 
   return (
     <Screen>
@@ -444,7 +441,7 @@ function ApplicantSheet({ applicant, onClose, onDecided }: {
   const [history, setHistory] = useState<ReviewEvent[]>([])
   const [docs, setDocs] = useState<CredentialDoc[]>([])
   const [opening, setOpening] = useState('')
-  const [busy, setBusy] = useState(false)
+  const { busy, run } = useAction()
   const [err, setErr] = useState('')
   const [note, setNote] = useState('')
 
@@ -464,14 +461,23 @@ function ApplicantSheet({ applicant, onClose, onDecided }: {
   const isStudent = applicant.category === 'MEDICAL_STUDENT' || applicant.role === 'MEDICAL_STUDENT'
   const approveTo: ReviewOutcome = isStudent ? 'INSTITUTION_VERIFIED' : 'PROFESSIONAL_VERIFIED'
 
-  const decide = async (outcome: ReviewOutcome, fallback: string) => {
-    setBusy(true); setErr('')
+  /*
+   * One decision per applicant, even on a double tap.
+   *
+   * useAction holds a synchronous latch, so the second tap is ignored
+   * rather than racing the first. `disabled` alone could not do this:
+   * it only applies after React re-renders, and two taps in the same
+   * frame both see the enabled button. decide_review() is idempotent
+   * server-side, but a duplicate would still write a second audit row
+   * and a second review_events entry.
+   */
+  const decide = (outcome: ReviewOutcome, fallback: string) => run(async () => {
+    setErr('')
     const r = await decideReview(applicant.userId, outcome, note.trim() || fallback)
-    setBusy(false)
     if (!r.ok) { setErr(r.error); return }
     audit('VERIFICATION_STATUS_CHANGED', 'SUCCESS', `${applicant.userId.slice(0, 8)} -> ${outcome}`)
     onDecided()
-  }
+  })
 
   return (
     <Sheet onClose={onClose} title="Application">

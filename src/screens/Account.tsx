@@ -3,6 +3,7 @@ import { Button, Card, Field, PasswordInput, Icon, Metric, Sheet, fmtDate, FillI
 import { NavBar } from '../components/shell'
 import { changePassword, setAvatar, useApp } from '../lib/app'
 import { maskCredential, scorePassword } from '../lib/crypto'
+import { useAction } from '../lib/useAction'
 import { AVATAR_DIM, initials, processAvatar } from '../lib/image'
 import { StatusPill, useStepUp } from './Profile'
 
@@ -157,20 +158,22 @@ function PasswordSheet({ onClose }: { onClose: () => void }) {
   const [next, setNext] = useState('')
   const [confirm, setConfirm] = useState('')
   const [err, setErr] = useState('')
-  const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(false)
+  const { busy, run } = useAction()
 
   const strength = scorePassword(next)
   const mismatch = confirm.length > 0 && next !== confirm
-  const ready = current.length > 0 && strength.score >= 3 && next === confirm && !busy
+  // strength.acceptable, not score >= 3: the score treats length as one
+  // criterion among six, so an 11 character password that met the other
+  // five still scored 3 and was accepted. See lib/crypto.ts.
+  const ready = current.length > 0 && strength.acceptable && next === confirm && !busy
 
-  const submit = async () => {
-    setBusy(true); setErr('')
+  const submit = () => run(async () => {
+    setErr('')
     const r = await changePassword(current, next)
-    setBusy(false)
     if (!r.ok) { setErr(r.reason); return }
     setDone(true)
-  }
+  })
 
   if (done) {
     return (

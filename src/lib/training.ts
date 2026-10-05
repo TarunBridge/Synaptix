@@ -240,6 +240,30 @@ export interface Baseline {
   quality: number // 0..1
 }
 
+/**
+ * Noise, in DEGREES, at which calibration quality starts to fall and the
+ * point at which it reaches zero.
+ *
+ * These are the numbers that broke calibration. Quality used to be
+ * `1 - noise * 3`, written when SensorSource emitted normalised units
+ * roughly in -1..1. v2.9.0 changed the sensor to report RAW DEGREES, with
+ * the difficulty gain applied in the run loop instead - deliberately, so
+ * one sensitivity was not baked into every exercise - and nothing updated
+ * this formula. A hand holding a phone as still as a hand can manage
+ * varies by about half a degree, which `1 - 0.5 * 3` scores as 0, so
+ * calibration failed however steady the user was.
+ *
+ * Measured references: a phone resting on a table drifts under 0.05
+ * degrees; a steady hand sits near 0.3 to 0.8; a deliberately shaky hand
+ * reaches 3 to 5; waving it about exceeds 10.
+ *
+ * The run-loop sensitivity is untouched by this. Calibration only has to
+ * decide whether the capture was usable, which is a different and much
+ * more forgiving question than how hard the exercise should be.
+ */
+export const CALIBRATION_NOISE_CLEAN = 0.6   // degrees: full marks at or below
+export const CALIBRATION_NOISE_FLOOR = 4.0   // degrees: zero at or above
+
 export function computeBaseline(samples: Sample[], windowMs: number): Baseline | null {
   if (samples.length < 8) return null
   const xs = samples.map((s) => s.x)
@@ -251,10 +275,27 @@ export function computeBaseline(samples: Sample[], windowMs: number): Baseline |
   const noise = (sd(xs, ox) + sd(ys, oy)) / 2
   const micro = mean(samples.map((s) => s.mag))
   const rate = (samples.length / windowMs) * 1000
-  const quality = Math.max(0, Math.min(1, 1 - noise * 3)) * Math.min(1, rate / 20)
+
+  const steadiness = Math.max(0, Math.min(1,
+    (CALIBRATION_NOISE_FLOOR - noise) / (CALIBRATION_NOISE_FLOOR - CALIBRATION_NOISE_CLEAN)))
+  // The capture loop ticks every 60ms (about 17Hz) and sensor events add
+  // more on top, so 12Hz is the floor for a usable sample - not 20, which
+  // the tick rate alone could never reach.
+  const sampling = Math.min(1, rate / 12)
+  const quality = steadiness * sampling
+
   return { originX: ox, originY: oy, noise, microMovement: micro, sampleRateHz: rate, quality }
 }
 
+/**
+ * The bar a capture has to clear.
+ *
+ * With the degree-based noise model above, 0.18 corresponds to roughly
+ * 3.4 degrees of variation - a hand that is visibly moving, not one that
+ * is merely human. A resting or steadily-held phone lands between 0.8 and
+ * 1.0, so the step passes immediately, which is the point: calibration
+ * records a baseline, it is not a test the user can fail at.
+ */
 export const CALIBRATION_MIN_QUALITY = 0.18
 
 // ── Layered resistance ───────────────────────────────────────

@@ -9,6 +9,7 @@ import {
   refreshAdminFlag, resetPasswordAfterRecovery, useApp,
 } from '../lib/app'
 import { scorePassword } from '../lib/crypto'
+import { useAction } from '../lib/useAction'
 import { audit } from '../lib/store'
 import { useRealBackend } from '../lib/auth/provider'
 import {
@@ -24,8 +25,9 @@ export default function Login() {
   const [email, setEmail] = useState(s.auth?.email ?? '')
   const [password, setPassword] = useState('')
   const [err, setErr] = useState('')
-  const [busy, setBusy] = useState(false)
   const [totp, setTotp] = useState('')
+  // One action at a time, and the flag always clears - see lib/useAction.
+  const { busy, run } = useAction()
   const [restoring, setRestoring] = useState(real)
   // Set the moment the user touches a credential field. A restore that
   // finishes after that must not steer the screen out from under them.
@@ -118,26 +120,24 @@ export default function Login() {
     )
   }
 
-  const submit = async () => {
-    setBusy(true); setErr('')
+  const submit = () => run(async () => {
+    setErr('')
     const ok = await checkPassword(email, password)
-    if (!ok) { setBusy(false); setErr('That email and password do not match.'); return }
+    if (!ok) { setErr('That email and password do not match.'); return }
 
     // Ask Supabase whether this session still owes a second factor, rather
     // than trusting a local boolean. A password alone yields an aal1
     // session; an account with a verified TOTP factor needs aal2.
     const needs = await mfaRequired()
-    setBusy(false)
     if (!needs) { completeLogin(); nav('/app/home', { replace: true }); return }
     audit('MFA_CHALLENGE')
     setStage('mfa')
-  }
+  })
 
-  const submitTotp = async (code: string) => {
-    if (code.length !== 6 || busy) return
-    setBusy(true); setErr('')
+  const submitTotp = (code: string) => run(async () => {
+    if (code.length !== 6) return
+    setErr('')
     const r = await signInTotp(code)
-    setBusy(false)
     if (!r.ok) {
       audit('MFA_FAILURE', 'FAILURE', 'AUTHENTICATOR')
       setErr(r.error); setTotp('')
@@ -146,7 +146,7 @@ export default function Login() {
     audit('MFA_SUCCESS', 'SUCCESS', 'AUTHENTICATOR')
     completeLogin()
     nav('/app/home', { replace: true })
-  }
+  })
 
   return (
     <PhoneShell experience={exp}>
@@ -305,52 +305,46 @@ export function Recovery() {
   const [code, setCode] = useState('')
   const [totp, setTotp] = useState('')
   const [pw, setPw] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
   const [note, setNote] = useState('')
+  const { busy, run, error, setError } = useAction()
   const strength = scorePassword(pw)
 
-  const fail = (m: string) => { setError(m); setBusy(false) }
-
-  const sendCode = async () => {
+  const sendCode = () => run(async () => {
     if (!email.trim()) return
-    setBusy(true); setError('')
+    setError('')
     const res = await sendPasswordReset(email)
-    setBusy(false)
     if (!res.ok) { setError(res.error || 'Could not send that email.'); return }
     setNote('Check your inbox, and your spam folder. The code is six digits and lasts one hour.')
     setStage('code')
-  }
+  })
 
-  const checkCode = async () => {
-    setBusy(true); setError('')
+  const checkCode = () => run(async () => {
+    setError('')
     const res = await verifyRecoveryCode(email, code)
-    if (!res.ok) { fail(res.error || 'That code was not accepted.'); return }
+    if (!res.ok) { setError(res.error || 'That code was not accepted.'); return }
     // A verified authenticator blocks a password change from an AAL1 session,
     // and a recovery session is always AAL1.
     const factors = await listTotpFactors().catch(() => [] as string[])
-    setBusy(false)
     setNote('')
     setStage(factors.length > 0 ? 'totp' : 'password')
-  }
+  })
 
-  const checkTotp = async () => {
-    setBusy(true); setError('')
+  const checkTotp = () => run(async () => {
+    setError('')
     const res = await signInTotp(totp)
-    if (!res.ok) { fail(res.error || 'That code was not accepted.'); return }
-    setBusy(false)
+    if (!res.ok) { setError(res.error || 'That code was not accepted.'); return }
     setStage('password')
-  }
+  })
 
-  const setPassword = async () => {
-    setBusy(true); setError('')
+  const setPassword = () => run(async () => {
+    setError('')
     try {
       await resetPasswordAfterRecovery(pw)
       nav('/login', { replace: true })
     } catch {
-      fail('Could not set that password. Request a new code and try again.')
+      setError('Could not set that password. Request a new code and try again.')
     }
-  }
+  })
 
   const steps: { id: typeof stage; t: string }[] = [
     { id: 'email', t: 'Confirm your email' },
@@ -466,7 +460,7 @@ export function Recovery() {
                 </div>
               )}
 
-              <Button disabled={strength.score < 3 || busy} onClick={() => void setPassword()}>
+              <Button disabled={!strength.acceptable || busy} onClick={() => void setPassword()}>
                 {busy ? 'Updating...' : 'Set password and sign in'}
               </Button>
             </div>

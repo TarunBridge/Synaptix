@@ -227,7 +227,33 @@ export function pickReminder(s: AppState): Reminder {
 }
 
 // ── Scheduling ───────────────────────────────────────────────
-function nextOccurrence(hour: number, minute: number): Date {
+/*
+ * Daily at a fixed time means `on`, NOT `at` with repeats.
+ *
+ * The first version used { at: <next occurrence>, repeats: true,
+ * every: 'day' }, which reads correctly and does not work. Reading the
+ * plugin's LocalNotificationManager.java:
+ *
+ *   Date at = schedule.getAt();
+ *   if (at != null) {
+ *     if (schedule.isRepeating()) {
+ *       long interval = at.getTime() - new Date().getTime();
+ *       alarmManager.setRepeating(AlarmManager.RTC, at.getTime(), interval, pi);
+ *     }
+ *     ...
+ *     return;                      // `every` is never reached
+ *   }
+ *
+ * The repeat interval is the gap between NOW and the first fire, not a
+ * day. Scheduling 19:00 at 18:00 would have repeated hourly, and the
+ * "set it two minutes ahead to test" instruction would have produced a
+ * notification every two minutes until it was cancelled.
+ *
+ * The `on` branch is the cron-style one: DateMatch computes the next
+ * trigger, and TimedNotificationPublisher reschedules the following day
+ * after each fire. That is a genuine daily reminder.
+ */
+export function nextOccurrence(hour: number, minute: number): Date {
   const at = new Date()
   at.setHours(hour, minute, 0, 0)
   if (at.getTime() <= Date.now()) at.setDate(at.getDate() + 1)
@@ -261,7 +287,15 @@ export async function scheduleDaily(prefs: NotifPrefs, s: AppState): Promise<boo
       channelId: 'synaptix-daily',
       smallIcon: 'ic_stat_synaptix',
       extra: { route: msg.route },
-      schedule: { at: nextOccurrence(prefs.hour, prefs.minute), repeats: true, every: 'day' },
+      schedule: {
+        // Fires at this hour and minute every day; the hour/minute pair
+        // with no date is what makes it recur.
+        on: { hour: prefs.hour, minute: prefs.minute },
+        // Without this the alarm is a plain set() on a device that has not
+        // granted exact alarms, which Doze can hold until the screen comes
+        // on. A once-a-day reminder is cheap enough to wake for.
+        allowWhileIdle: true,
+      },
     }],
   }), 6000, undefined)
   return true
@@ -286,7 +320,8 @@ export async function sendTestNotification(s: AppState): Promise<boolean> {
       channelId: 'synaptix-daily',
       smallIcon: 'ic_stat_synaptix',
       extra: { route: msg.route },
-      schedule: { at: new Date(Date.now() + 10_000) },
+      // One-shot, so `at` is correct here - there is no repeat to get wrong.
+      schedule: { at: new Date(Date.now() + 10_000), allowWhileIdle: true },
     }],
   }), 6000, undefined)
   return true
