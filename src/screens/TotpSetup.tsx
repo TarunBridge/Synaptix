@@ -17,6 +17,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Button, Card, Sheet } from '../components/ui'
 import { enrollTotp, verifyTotp, unenrollTotp, type TotpEnrollment } from '../lib/auth/supabaseAuth'
 import { audit } from '../lib/store'
+import { useAction } from '../lib/useAction'
 
 export function TotpSetupSheet({ onClose, onDone }: {
   onClose: () => void
@@ -25,8 +26,8 @@ export function TotpSetupSheet({ onClose, onDone }: {
 }) {
   const [enrollment, setEnrollment] = useState<TotpEnrollment | null>(null)
   const [err, setErr] = useState('')
-  const [busy, setBusy] = useState(false)
   const [code, setCode] = useState('')
+  const { busy, run } = useAction()
   const [copied, setCopied] = useState(false)
   const started = useRef(false)
 
@@ -48,12 +49,11 @@ export function TotpSetupSheet({ onClose, onDone }: {
     onClose()
   }
 
-  const submit = async (value: string = code) => {
+  const submit = (value: string = code) => run(async () => {
     const digits = value.replace(/\D/g, '')
-    if (!enrollment || digits.length !== 6 || busy) return
-    setBusy(true); setErr('')
+    if (!enrollment || digits.length !== 6) return
+    setErr('')
     const r = await verifyTotp(enrollment.factorId, digits)
-    setBusy(false)
     if (r.ok) {
       audit('MFA_ENABLED', 'SUCCESS', 'AUTHENTICATOR')
       onDone()
@@ -62,7 +62,7 @@ export function TotpSetupSheet({ onClose, onDone }: {
     audit('MFA_ENABLED', 'FAILURE', 'AUTHENTICATOR')
     setErr(r.error)
     setCode('')
-  }
+  })
 
   const copySecret = async () => {
     if (!enrollment) return

@@ -468,7 +468,10 @@ function PasswordStep({ draft, set, onNext }: StepProps) {
         </p>
       </Card>
 
-      <Button disabled={st.score < 3} onClick={onNext}>Continue</Button>
+      {/* st.acceptable, not st.score: length is a floor, and the score
+          treats it as one criterion among six - which is how 11 characters
+          got through. See lib/crypto.ts. */}
+      <Button disabled={!st.acceptable} onClick={onNext}>Continue</Button>
     </div>
   )
 }

@@ -51,6 +51,34 @@ Patient:
 Nothing clinical is asserted and no result value appears in a notification,
 which would otherwise be health data on a lock screen.
 
+## Daily means `on`, not `at` with repeats
+
+The obvious schedule - `{ at: nextOccurrence, repeats: true, every: 'day' }` -
+is wrong, and wrong in a way that looks right. From the plugin's
+`LocalNotificationManager.java`:
+
+```java
+Date at = schedule.getAt();
+if (at != null) {
+  if (schedule.isRepeating()) {
+    long interval = at.getTime() - new Date().getTime();
+    alarmManager.setRepeating(AlarmManager.RTC, at.getTime(), interval, pi);
+  }
+  ...
+  return;            // `every` is never reached
+}
+```
+
+The repeat interval is the gap between **now** and the first fire, not a
+day. Scheduling 19:00 while it is 18:00 repeats hourly; testing it by
+setting a time two minutes ahead would fire every two minutes forever.
+
+`{ on: { hour, minute } }` is the cron-style branch: `DateMatch` computes the
+next trigger and `TimedNotificationPublisher` reschedules the following day
+after each fire. `allowWhileIdle: true` is set alongside it, because without
+exact-alarm permission the alarm is otherwise a plain `set()` that Doze can
+hold until the screen comes on.
+
 ## Why it reschedules on every launch
 
 A local notification carries fixed text, decided when it is scheduled. If it
