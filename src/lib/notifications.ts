@@ -60,7 +60,7 @@ type Plugin = {
   addListener: (e: string, cb: (x: { notification: { extra?: { route?: string } } }) => void) => Promise<unknown>
 }
 
-/** Last native error, surfaced in the diagnostics card. */
+/** Last native error, appended to whatever the settings screen reports. */
 let lastError = ''
 export function lastNotificationError(): string { return lastError }
 
@@ -155,120 +155,6 @@ async function load(): Promise<Plugin | null> {
     }
   }
   return plugin
-}
-
-/**
- * What the bridge says, with no promises involved.
- *
- * Every async path can hang; this one cannot, so the diagnostics card
- * always has something truthful to show even when the plugin is wedged.
- */
-export interface BridgeFacts {
-  capacitor: boolean
-  platform: string
-  native: boolean
-  pluginOnBridge: boolean
-  registered: string[]
-}
-
-export function bridgeFacts(): BridgeFacts {
-  const w = window as unknown as {
-    Capacitor?: {
-      getPlatform?: () => string
-      isNativePlatform?: () => boolean
-      Plugins?: Record<string, unknown>
-    }
-  }
-  const c = w.Capacitor
-  return {
-    capacitor: !!c,
-    platform: c?.getPlatform?.() ?? 'none',
-    native: !!c?.isNativePlatform?.(),
-    pluginOnBridge: !!c?.Plugins?.LocalNotifications,
-    registered: Object.keys(c?.Plugins ?? {}).sort(),
-  }
-}
-
-/**
- * Everything needed to tell which stage is failing, in one object.
- *
- * "Nothing arrived" has at least four causes that look identical from
- * the outside: the plugin is not loaded, the permission is denied, the
- * channel is missing or muted, or the alarm was scheduled and the system
- * has not fired it yet. Reporting all four removes the guesswork.
- */
-export interface NotifDiagnostics {
-  native: boolean
-  pluginLoaded: boolean
-  permission: string
-  channel: string
-  pending: number[]
-  error: string
-  facts: BridgeFacts
-}
-
-export async function notificationDiagnostics(): Promise<NotifDiagnostics> {
-  const facts = bridgeFacts()
-  const native = facts.native
-  // Bounded, because the whole point of this function is to report a
-  // wedged plugin - it must not wedge alongside it.
-  const p = await withTimeout(load(), 6000, null)
-  if (!p) {
-    return {
-      native, pluginLoaded: false, permission: 'unknown', channel: 'unknown',
-      pending: [], error: lastError || 'plugin unavailable', facts,
-    }
-  }
-  const perm = await withTimeout(p.checkPermissions(), 4000, { display: 'timed out' })
-  const chans = await withTimeout(
-    p.listChannels?.() ?? Promise.resolve({ channels: [] }), 4000, { channels: [] },
-  )
-  const pend = await withTimeout(p.getPending(), 4000, { notifications: [] })
-  const mine = chans.channels.find((c) => c.id === 'synaptix-daily')
-  return {
-    native,
-    pluginLoaded: true,
-    permission: perm.display,
-    channel: mine ? `present, importance ${mine.importance}` : 'missing',
-    pending: pend.notifications.map((n) => n.id),
-    error: lastError,
-    facts,
-  }
-}
-
-/**
- * Posts a notification with NO schedule, so it displays immediately.
- *
- * This bypasses AlarmManager entirely. If this one appears and the timed
- * test does not, the fault is alarm delivery - battery optimisation, or
- * exact alarms being refused. If neither appears, it is the permission
- * or the channel.
- */
-export async function sendImmediateNotification(s: AppState): Promise<boolean> {
-  const p = await withTimeout(load(), 6000, null)
-  if (!p) return false
-  if (!(await requestNotificationPermission())) { lastError = 'permission not granted'; return false }
-  const msg = pickReminder(s)
-  try {
-    await withTimeout(p.schedule({
-      notifications: [{
-        id: DAILY_ID + 2,
-        title: msg.title,
-        body: msg.body,
-        channelId: 'synaptix-daily',
-        smallIcon: 'ic_stat_synaptix',
-        extra: { route: msg.route },
-      }],
-    }), 6000, undefined)
-    return true
-  } catch (e) {
-    lastError = `immediate: ${e instanceof Error ? e.message : String(e)}`
-    return false
-  }
-}
-
-export async function notificationsAvailable(): Promise<boolean> {
-  return (await withTimeout(load(), 6000, null)) !== null
 }
 
 /** Android 13+ requires the POST_NOTIFICATIONS runtime permission. */
@@ -469,25 +355,38 @@ export async function cancelDaily(): Promise<void> {
   await p?.cancel({ notifications: [{ id: DAILY_ID }] }).catch(() => undefined)
 }
 
-/** Fires in ten seconds, so the setting can be proven rather than trusted. */
+export async function notificationsAvailable(): Promise<boolean> {
+  return (await withTimeout(load(), 6000, null)) !== null
+}
+
+/**
+ * Posts a test notification immediately, with NO schedule.
+ *
+ * Deliberately not routed through AlarmManager: the point of the button
+ * is to prove permission and the channel in a second, and a scheduled
+ * test makes the user wait and then wonder whether Doze ate it.
+ */
 export async function sendTestNotification(s: AppState): Promise<boolean> {
   const p = await withTimeout(load(), 6000, null)
-  if (!p) { lastError = 'plugin not available'; return false }
+  if (!p) return false
   if (!(await requestNotificationPermission())) { lastError = 'permission not granted'; return false }
   const msg = pickReminder(s)
-  await withTimeout(p.schedule({
-    notifications: [{
-      id: DAILY_ID + 1,
-      title: msg.title,
-      body: msg.body,
-      channelId: 'synaptix-daily',
-      smallIcon: 'ic_stat_synaptix',
-      extra: { route: msg.route },
-      // One-shot, so `at` is correct here - there is no repeat to get wrong.
-      schedule: { at: new Date(Date.now() + 10_000), allowWhileIdle: true },
-    }],
-  }), 6000, undefined)
-  return true
+  try {
+    await withTimeout(p.schedule({
+      notifications: [{
+        id: DAILY_ID + 2,
+        title: msg.title,
+        body: msg.body,
+        channelId: 'synaptix-daily',
+        smallIcon: 'ic_stat_synaptix',
+        extra: { route: msg.route },
+      }],
+    }), 6000, undefined)
+    return true
+  } catch (e) {
+    lastError = `test: ${e instanceof Error ? e.message : String(e)}`
+    return false
+  }
 }
 
 /**

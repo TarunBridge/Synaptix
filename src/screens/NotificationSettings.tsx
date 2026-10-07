@@ -1,13 +1,11 @@
 import { useEffect, useState } from 'react'
-import { Button, Card, FillIn, Metric } from '../components/ui'
+import { Button, Card } from '../components/ui'
 import { NavBar } from '../components/shell'
 import { useApp } from '../lib/app'
 import { audit } from '../lib/store'
 import {
-  bridgeFacts, cancelDaily, loadNotifPrefs, notificationDiagnostics,
-  notificationsAvailable, pickReminder, saveNotifPrefs, scheduleDaily,
-  sendImmediateNotification, sendTestNotification,
-  type NotifDiagnostics, type NotifPrefs,
+  cancelDaily, loadNotifPrefs, notificationsAvailable, pickReminder,
+  saveNotifPrefs, scheduleDaily, sendTestNotification, type NotifPrefs,
 } from '../lib/notifications'
 
 /**
@@ -25,26 +23,7 @@ export default function NotificationSettings() {
   const [available, setAvailable] = useState<boolean | null>(null)
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
-  const [diag, setDiag] = useState<NotifDiagnostics | null>(null)
-
-  /*
-   * The bridge facts are read synchronously, during render. Everything
-   * else on this card goes through the plugin, and the whole reason the
-   * card exists is to describe a plugin that is not answering - so it
-   * cannot depend on the plugin answering.
-   */
-  const facts = bridgeFacts()
-
-  const refreshDiag = () => {
-    setDiag(null)
-    void notificationDiagnostics()
-      .then(setDiag)
-      .catch((e) => setMsg(`Diagnostics failed: ${e instanceof Error ? e.message : String(e)}`))
-  }
-  useEffect(() => {
-    void notificationsAvailable().then(setAvailable)
-    refreshDiag()
-  }, [])
+  useEffect(() => { void notificationsAvailable().then(setAvailable) }, [])
 
   const preview = pickReminder(s)
 
@@ -168,32 +147,6 @@ export default function NotificationSettings() {
             <div className="tiny dim mt-4">{preview.body}</div>
             <div className="tiny faint mt-12">Opens {preview.route.replace('#', '')}</div>
           </Card>
-          {/*
-            * Two tests, because "nothing arrived" has several causes that
-            * look identical. The immediate one posts with no schedule at
-            * all, so it exercises only the permission and the channel. The
-            * timed one goes through AlarmManager. If the first appears and
-            * the second does not, the fault is alarm delivery - battery
-            * optimisation or refused exact alarms - not notifications.
-            */}
-          <Button
-            disabled={busy || available === false}
-            onClick={async () => {
-              setBusy(true)
-              try {
-                const ok = await sendImmediateNotification(s)
-                setMsg(ok
-                  ? 'Posted now. It should already be in the shade - pull down to check.'
-                  : 'Refused. See the diagnostics below.')
-              } catch (e) {
-                setMsg(`Refused: ${e instanceof Error ? e.message : String(e)}`)
-              } finally {
-                setBusy(false); refreshDiag()
-              }
-            }}
-          >
-            Show one right now
-          </Button>
           <Button
             variant="ghost"
             disabled={busy || available === false}
@@ -202,16 +155,16 @@ export default function NotificationSettings() {
               try {
                 const ok = await sendTestNotification(s)
                 setMsg(ok
-                  ? 'Scheduled for ten seconds from now.'
-                  : 'Could not schedule it. See the diagnostics below.')
+                  ? 'Posted. Pull down the notification shade to see it.'
+                  : 'Android refused it. Check notifications are allowed for Synaptix in system settings.')
               } catch (e) {
-                setMsg(`Could not schedule it: ${e instanceof Error ? e.message : String(e)}`)
+                setMsg(`Could not post it: ${e instanceof Error ? e.message : String(e)}`)
               } finally {
-                setBusy(false); refreshDiag()
+                setBusy(false)
               }
             }}
           >
-            Test the timed path (10 seconds)
+            Send a test now
           </Button>
         </section>
 
@@ -225,46 +178,6 @@ export default function NotificationSettings() {
           Cancel all reminders
         </Button>
 
-        <section className="stack gap-10">
-          <div className="row between">
-            <div className="eyebrow">Diagnostics</div>
-            <button className="btn btn--quiet btn--sm" onClick={refreshDiag}>Refresh</button>
-          </div>
-          <Card>
-            {/* Synchronous: always true, always instant. */}
-            <Metric label="Capacitor bridge" value={facts.capacitor ? 'present' : 'ABSENT'} />
-            <Metric label="Platform" value={facts.platform} />
-            <Metric label="Plugin on bridge" value={facts.pluginOnBridge ? 'yes' : 'NO'} />
-
-            {/* Asynchronous: may legitimately be unavailable. */}
-            {diag ? (
-              <>
-                <Metric label="Plugin answering" value={diag.pluginLoaded ? 'yes' : 'NO'} />
-                <Metric label="Permission" value={diag.permission} />
-                <Metric label="Channel" value={diag.channel} />
-                <Metric label="Scheduled" value={diag.pending.length ? diag.pending.join(', ') : 'none'} />
-                {diag.error && (
-                  <p className="tiny mt-8" style={{ color: 'var(--urgent)' }}>{diag.error}</p>
-                )}
-              </>
-            ) : <p className="tiny faint mt-8">Querying the plugin...</p>}
-
-            <p className="tiny faint mt-12">
-              Registered plugins: {facts.registered.length ? facts.registered.join(', ') : 'none'}
-            </p>
-            <p className="tiny faint mt-8">
-              Permission must read granted, the channel must be present with an
-              importance of 3 or more, and an enabled reminder should appear
-              under Scheduled as 1001.
-            </p>
-          </Card>
-        </section>
-
-        <FillIn>
-          <strong>To fill in:</strong> server-originated push for review-desk
-          decisions, which needs Firebase Cloud Messaging and a device-token
-          table. Scoped out for now - see docs/NOTIFICATIONS.md.
-        </FillIn>
       </div>
     </div>
   )

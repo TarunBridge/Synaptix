@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Button, Card, Field, PasswordInput, Icon, Metric, Sheet, fmtDate, FillIn } from '../components/ui'
+import { Button, Card, Field, PasswordInput, Icon, Metric, Sheet, fmtDate } from '../components/ui'
 import { NavBar } from '../components/shell'
 import { changePassword, setAvatar, useApp } from '../lib/app'
 import { maskCredential, scorePassword } from '../lib/crypto'
@@ -138,12 +138,6 @@ export default function Account() {
           </Card>
         </section>
 
-        <FillIn>
-          <strong>To fill in:</strong> where profile photos live in production — they are
-          personal data and belong in private object storage with the same controls as
-          credential documents, not in the identity record. Also the name/email
-          re-verification flow.
-        </FillIn>
       </div>
 
       {pwOpen && <PasswordSheet onClose={() => setPwOpen(false)} />}

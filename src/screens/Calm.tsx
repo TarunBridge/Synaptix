@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Bar, Button, Card, Icon, timeAgo, FillIn } from '../components/ui'
+import { Bar, Button, Card, Icon, timeAgo } from '../components/ui'
 import { NavBar } from '../components/shell'
 import { useApp } from '../lib/app'
 import { audit, store } from '../lib/store'
@@ -232,10 +232,6 @@ export function Neutralizer() {
               someone who needs to be seen.
             </p>
           </Card>
-          <FillIn>
-            <strong>To fill in:</strong> the full red-flag rule set, authored and signed off
-            by clinical governance, versioned and regression tested.
-          </FillIn>
           <Button onClick={submitFlags}>Continue</Button>
         </div>
       )}
@@ -278,12 +274,6 @@ export function Neutralizer() {
               deliberate.
             </p>
           </Card>
-
-          <FillIn>
-            <strong>To fill in:</strong> South African emergency numbers to surface
-            (10177 / 112), the nearest-facility data source, and whether Synaptix stores an
-            emergency contact.
-          </FillIn>
 
           <Button variant="quiet" onClick={() => nav('/app/home')}>Return home</Button>
         </div>
@@ -443,12 +433,6 @@ export function Neutralizer() {
               Knowing what actually matters is more useful than a percentage.
             </p>
           </Card>
-
-          <FillIn>
-            <strong>To fill in:</strong> whether any probability band is clinically
-            validated for this population. If not, ship the language-only version and
-            hide the bars entirely.
-          </FillIn>
 
           <Button onClick={() => setStage('close')}>Continue</Button>
         </div>
@@ -668,10 +652,6 @@ export function WorryPatterns() {
           </div>
         </Card>
 
-        <FillIn>
-          <strong>To fill in:</strong> whether pattern insights are shown at all before a
-          minimum number of entries, and how to avoid this becoming another thing to monitor.
-        </FillIn>
       </div>
     </div>
   )
@@ -713,10 +693,6 @@ export function WarningSigns() {
             ))}
           </div>
         </Card>
-        <FillIn>
-          <strong>To fill in:</strong> clinical sign-off on this list, and localised
-          emergency numbers and care pathways for each launch market.
-        </FillIn>
       </div>
     </div>
   )

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button, Card, Field, PasswordInput, Icon, Steps, FillIn, Metric } from '../components/ui'
+import { Button, Card, Field, PasswordInput, Icon, Steps, Metric } from '../components/ui'
 import { PhoneShell } from '../components/shell'
 import { Wordmark } from './Splash'
 import { scorePassword, issueOtp, validateOtp, OTP_MAX_RESENDS, OTP_RESEND_COOLDOWN_MS, type OtpChallenge } from '../lib/crypto'
@@ -10,7 +10,7 @@ import { createAccount, emptyDraft, roleFromIntent, experienceForRole, type Draf
 import { screenText } from '../lib/moderation'
 import { TotpSetupSheet } from './TotpSetup'
 import {
-  MIN_AGE, ageFrom, initials, maxDobIso, processAvatar, sanitiseName,
+  ageFrom, initials, maxDobIso, processAvatar, sanitiseName,
   validateDob, validateName,
 } from '../lib/image'
 import type { MfaMethod, Role } from '../lib/types'
@@ -126,10 +126,6 @@ function Welcome({ onNext }: { onNext: () => void }) {
             navigation, language, and priorities — shapes itself around that.
           </p>
         </Card>
-        <FillIn>
-          <strong>To fill in:</strong> product name lock-up / logo asset, App Store copy,
-          and the legal entity operating Synaptix (needed on consent screens).
-        </FillIn>
       </div>
 
       {/* Actions sit on the bottom edge, in thumb reach. margin-top: auto on
@@ -222,10 +218,6 @@ function RoleDetail({ draft, set, onNext }: StepProps) {
           </button>
         ))}
       </div>
-      <FillIn>
-        <strong>To fill in:</strong> the confirmed list of professional categories Synaptix
-        will support at launch, and which regulatory board each maps to.
-      </FillIn>
       <Button disabled={!draft.role} onClick={onNext}>Continue</Button>
     </div>
   )
@@ -374,12 +366,6 @@ function IdentityStep({ draft, set, onNext }: StepProps) {
           </div>
         </div>
       </Card>
-
-      <FillIn>
-        <strong>To fill in:</strong> Synaptix is {MIN_AGE}+ only. If minors are ever
-        supported, it needs guardian consent, a separate clinical review of the
-        Neutralizer, and age-appropriate reference ranges — not just a lower floor.
-      </FillIn>
 
       <Button disabled={!ok} onClick={onNext}>Continue</Button>
     </div>
@@ -631,11 +617,6 @@ function DemoOtp({ channel, destination, onNext, title }: {
         </div>
       </Card>
 
-      <FillIn>
-        <strong>To fill in:</strong> transactional email/SMS provider credentials, sender
-        identity, and message templates. Codes must never appear in logs in production.
-      </FillIn>
-
       <Button disabled={filled.length !== 6} onClick={() => submit(filled)}>Verify</Button>
     </div>
   )
@@ -793,11 +774,6 @@ function IdentityVerifyStep({ onNext }: { onNext: () => void }) {
               </div>
             ))}
           </Card>
-          <FillIn>
-            <strong>To fill in:</strong> chosen identity-verification vendor
-            (<code>onfido</code> / <code>sumsub</code> / <code>smileid</code>), SDK keys,
-            and the data-processing agreement covering biometric data under POPIA.
-          </FillIn>
           <Button onClick={() => setState('running')}>Start identity check</Button>
         </>
       )}
@@ -840,10 +816,6 @@ function InstitutionStep({ draft, set, onNext }: StepProps) {
         <input className="input" value={draft.studentNumber} placeholder="e.g. 220145678"
           onChange={(e) => set({ studentNumber: e.target.value })} />
       </Field>
-      <FillIn>
-        <strong>To fill in:</strong> the authoritative institution list, plus which
-        universities have agreed to an administrator-confirmation channel.
-      </FillIn>
       <Button disabled={!draft.institution || !draft.studentNumber} onClick={onNext}>Continue</Button>
     </div>
   )
@@ -907,11 +879,6 @@ function RegistrationStep({ draft, set, onNext }: StepProps) {
       <Field label="Professional category">
         <input className="input" value={body} readOnly style={{ opacity: .65 }} />
       </Field>
-      <FillIn>
-        <strong>To fill in:</strong> whether a lawful, contracted verification route into
-        HPCSA/SANC registers exists, or whether a human review desk handles this at launch.
-        <strong> Legal sign-off required before any registry integration.</strong>
-      </FillIn>
       <Button disabled={!draft.registryBody || draft.registrationNumber.length < 4} onClick={onNext}>Continue</Button>
     </div>
   )
@@ -979,12 +946,6 @@ function DocumentsStep({ draft, set, onNext }: StepProps) {
         ))}
       </Card>
 
-      <FillIn>
-        <strong>To fill in:</strong> storage bucket + KMS key, document-retention period
-        agreed with legal, and the OCR/extraction vendor used to compare document fields
-        against the submitted account details.
-      </FillIn>
-
       <Button disabled={!optional && draft.documents.length === 0} onClick={onNext}>Continue</Button>
       {optional && <Button variant="quiet" onClick={onNext}>Skip for now</Button>}
     </div>
@@ -1027,11 +988,6 @@ function ConsentStep({ draft, set, onNext, isLast, busy, error }: StepProps & {
           </button>
         ))}
       </div>
-      <FillIn>
-        <strong>To fill in:</strong> final Terms, Privacy Notice and POPIA-compliant
-        health-information consent wording, each with a version number recorded against
-        the user's acceptance.
-      </FillIn>
       {error && (
         <Card className="card--quiet">
           <div className="tiny" style={{ color: 'var(--urgent)' }}>{error}</div>
@@ -1082,11 +1038,6 @@ function ReviewStep({ draft, onFinish, busy, error }: {
           </div>
         </div>
       </Card>
-
-      <FillIn>
-        <strong>To fill in:</strong> expected turnaround time to show the user
-        (e.g. "usually within 2 business days") and who staffs the review queue.
-      </FillIn>
 
       {error && (
         <Card className="card--quiet">
