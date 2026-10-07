@@ -146,11 +146,6 @@ export function Metric({ label, value }: { label: string; value: ReactNode }) {
   return <div className="metric"><span className="small dim">{label}</span><span className="metric__v">{value}</span></div>
 }
 
-/** Marks a value the team still has to supply. Visible on purpose. */
-export function FillIn({ children }: { children: ReactNode }) {
-  return <div className="fillnote">{children}</div>
-}
-
 export function Sheet({ children, onClose, title }: { children: ReactNode; onClose: () => void; title?: string }) {
   /*
    * Where this renders matters more than how it looks.

@@ -19,7 +19,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button, Card, Field, PasswordInput, Icon, Sheet, FillIn } from '../components/ui'
+import { Button, Card, Field, PasswordInput, Icon, Sheet } from '../components/ui'
 import { Wordmark } from './Splash'
 import { StatusPill } from './Profile'
 import {
@@ -358,11 +358,6 @@ function Overview({ stats, open, busy, onTriage }: {
         </>
       )}
 
-      <FillIn>
-        <strong>To fill in:</strong> a contracted lookup into the HPCSA and SANC
-        registers. Until that exists triage can only judge how plausible a form
-        looks, which is why it is never allowed to verify on its own.
-      </FillIn>
     </div>
   )
 }

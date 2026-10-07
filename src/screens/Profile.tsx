@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button, Card, Icon, Metric, PasswordInput, Sheet, fmtDate, fmtDateTime, FillIn } from '../components/ui'
+import { Button, Card, Icon, Metric, PasswordInput, Sheet, fmtDate, fmtDateTime } from '../components/ui'
 import { NavBar } from '../components/shell'
 import {
   advanceVerification, changeExperience, checkPassword, logout, useApp,
@@ -507,11 +507,6 @@ export function ProfessionalVerification() {
             ))}
           </Card>
         )}
-
-        <FillIn>
-          <strong>To fill in:</strong> the verification vendor or internal review desk,
-          the SLA shown to users, and the appeal path for a rejected application.
-        </FillIn>
 
         {/* The applicant cannot decide their own application.
             These controls used to live here, which meant a trainee could

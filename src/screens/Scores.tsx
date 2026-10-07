@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button, Card, Field, Icon, Sheet, timeAgo, FillIn } from '../components/ui'
+import { Button, Card, Field, Icon, Sheet, timeAgo } from '../components/ui'
 import { NavBar } from '../components/shell'
 import { setTrainingHandle, useApp } from '../lib/app'
 import { professionalFeaturesUnlocked } from '../lib/rbac'
@@ -99,10 +99,6 @@ export default function Scores() {
         {s.training.sessions.length === 0 && <div className="small faint" style={{ padding: 14 }}>No sessions yet.</div>}
       </Card>
 
-      <FillIn>
-        <strong>To fill in:</strong> cohort definitions, how often rankings reset, and
-        whether instructors can see individual trainee scores.
-      </FillIn>
       <div style={{ height: 8 }} />
       </div>
     </div>
@@ -168,10 +164,6 @@ export function Leaderboard() {
 
         <DisplayNameCard handle={ti?.handle ?? ''} />
 
-        <FillIn>
-          <strong>To fill in:</strong> display-name moderation rules and whether opting
-          into a real name requires institution consent.
-        </FillIn>
       </div>
     </div>
   )
@@ -273,10 +265,6 @@ function DisplayNameCard({ handle }: { handle: string }) {
             <Button variant="quiet" onClick={() => setOpen(false)}>Cancel</Button>
           </div>
 
-          <FillIn>
-            <strong>To fill in:</strong> profanity and impersonation moderation, and whether
-            opting into a real name needs institution consent.
-          </FillIn>
         </Sheet>
       )}
     </>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Button, Card, Icon, Metric, Sheet, fmtDateTime, timeAgo, FillIn } from '../components/ui'
+import { Button, Card, Icon, Metric, Sheet, fmtDateTime, timeAgo } from '../components/ui'
 import { NavBar } from '../components/shell'
 import {
   acknowledgeNotification, revokeAllOther, revokeSession, useApp,
@@ -116,11 +116,6 @@ export function Security() {
           <Metric label="Revocation" value="Server-side" />
         </Card>
 
-        <FillIn>
-          <strong>To fill in:</strong> the managed identity platform (Auth0 / Entra /
-          Cognito / Keycloak) and its tenant configuration. Building this layer in-house
-          is not recommended.
-        </FillIn>
       </div>
 
       {codes && (
@@ -206,10 +201,6 @@ export function Notifications() {
             )}
           </Card>
         ))}
-        <FillIn>
-          <strong>To fill in:</strong> push/email delivery for these events and the
-          incident-response runbook triggered by "Secure my account".
-        </FillIn>
       </div>
     </div>
   )
@@ -260,10 +251,6 @@ export function AuditLog() {
           {rows.length === 0 && <div className="small faint" style={{ padding: 14 }}>No entries.</div>}
         </Card>
 
-        <FillIn>
-          <strong>To fill in:</strong> log shipping to a WORM store or SIEM, retention
-          period, and which events page an on-call engineer.
-        </FillIn>
       </div>
     </div>
   )
@@ -325,11 +312,6 @@ export function DataAndPrivacy() {
           </p>
         </Card>
 
-        <FillIn>
-          <strong>To fill in:</strong> POPIA data-subject request workflow, statutory
-          response deadline, retention schedule, and what "delete" means for records under
-          a legal hold.
-        </FillIn>
       </div>
       {modal}
     </div>
@@ -404,11 +386,6 @@ export function DataDomains() {
           <p className="tiny faint mt-12">That is the entire record. Nothing else is exposed.</p>
         </Card>
 
-        <FillIn>
-          <strong>To fill in:</strong> POPIA vs HIPAA applicability analysis, cross-border
-          transfer basis if data leaves South Africa, the information officer's details,
-          and breach-notification procedure.
-        </FillIn>
       </div>
     </div>
   )
@@ -450,10 +427,6 @@ export function Consents() {
             the rest of your account.
           </p>
         </Card>
-        <FillIn>
-          <strong>To fill in:</strong> versioned consent documents, the timestamp and
-          version recorded against each acceptance, and the withdrawal audit event.
-        </FillIn>
       </div>
     </div>
   )

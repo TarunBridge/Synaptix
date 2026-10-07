@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button, Card, Icon, greeting, FillIn } from '../components/ui'
+import { Button, Card, Icon, greeting } from '../components/ui'
 import { useApp } from '../lib/app'
 import { professionalFeaturesUnlocked } from '../lib/rbac'
 import { EXERCISES, dailyChallengeRemainingMs, leaderboard, rankOf } from '../lib/training'
@@ -190,10 +190,6 @@ export default function MedicalHome() {
         )}
       </Card>
 
-      <FillIn>
-        <strong>To fill in:</strong> the real exercise catalogue and curriculum mapping,
-        plus how Edge Score relates (or explicitly does not relate) to any academic assessment.
-      </FillIn>
       <div style={{ height: 8 }} />
     </div>
   )

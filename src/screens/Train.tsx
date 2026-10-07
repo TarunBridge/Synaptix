@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Button, Card, Icon, Metric, timeAgo, FillIn } from '../components/ui'
+import { Button, Card, Icon, Metric, timeAgo } from '../components/ui'
 import { NavBar } from '../components/shell'
 import { useApp } from '../lib/app'
 import { audit, store } from '../lib/store'
@@ -131,10 +131,6 @@ export default function Train() {
         })}
       </Card>
 
-      <FillIn>
-        <strong>To fill in:</strong> exercise definitions, difficulty curves, and the
-        validation work showing Edge Score correlates with anything meaningful.
-      </FillIn>
       <div style={{ height: 8 }} />
     </div>
   )
@@ -340,11 +336,6 @@ function SensorPrep({ status, setStatus, onNext }: {
           Motion data stays in the training domain. It is never written to your health record.
         </p>
       </Card>
-
-      <FillIn>
-        <strong>To fill in:</strong> native sensor sampling rates and the calibration
-        profile per supported device class.
-      </FillIn>
 
       <Button size="wide" disabled={!status} onClick={onNext}>Calibrate</Button>
     </div>
@@ -876,11 +867,6 @@ function EdgeScoreScreen({ session, onNext }: { session: TrainingSession; onNext
           Every point is attributable to something you did. No hidden weighting.
         </p>
       </Card>
-
-      <FillIn>
-        <strong>To fill in:</strong> the final Edge Score formula, its normalisation across
-        device classes, and whether it is ever shared with an institution.
-      </FillIn>
 
       <Button size="wide" onClick={onNext}>Continue</Button>
     </div>

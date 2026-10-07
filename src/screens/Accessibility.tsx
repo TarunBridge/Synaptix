@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react'
 import { useEffect, useState } from 'react'
-import { Button, Card, Icon, FillIn } from '../components/ui'
+import { Button, Card, Icon } from '../components/ui'
 import { NavBar } from '../components/shell'
 import {
   applyPrefs, FONT_STACKS, loadPrefs, savePrefs, SCALE_STEPS,
@@ -257,11 +257,6 @@ export default function Accessibility() {
           Reset to defaults
         </Button>
 
-        <FillIn>
-          <strong>To fill in:</strong> a screen-reader pass with TalkBack and VoiceOver, a
-          formal WCAG contrast audit of the final palette, and whether Synaptix should honour
-          the OS dynamic-type setting in addition to this in-app control.
-        </FillIn>
       </div>
     </div>
   )
