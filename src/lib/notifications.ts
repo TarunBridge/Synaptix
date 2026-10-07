@@ -87,28 +87,106 @@ function withTimeout<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
   })
 }
 
+/**
+ * Reads the plugin straight off the Capacitor bridge.
+ *
+ * The first version did `await import('@capacitor/local-notifications')`,
+ * which in a Capacitor WebView is a lazy chunk fetched over
+ * https://localhost. When that request stalls the promise never settles -
+ * and since load() is awaited by every function in this file, the whole
+ * feature wedged: diagnostics stuck on "Checking...", every button stuck
+ * on "Working...", Cancel all reminders doing nothing. One unguarded
+ * await, four dead controls.
+ *
+ * On a native build the plugin is already registered on
+ * window.Capacitor.Plugins by the bridge, so there is nothing to fetch
+ * and nothing to wait for. The dynamic import is kept only as the
+ * fallback for a browser during development, and it is raced against a
+ * timeout so it can never hang again.
+ */
+function fromBridge(): Plugin | null {
+  const w = window as unknown as { Capacitor?: { Plugins?: Record<string, unknown> } }
+  const p = w.Capacitor?.Plugins?.LocalNotifications
+  return (p ?? null) as Plugin | null
+}
+
 async function load(): Promise<Plugin | null> {
   if (loaded) return plugin
-  loaded = true
-  if (!isNative()) return null
-  try {
-    const mod = await import('@capacitor/local-notifications')
-    plugin = mod.LocalNotifications as unknown as Plugin
+  if (!isNative()) { loaded = true; return null }
+
+  const direct = fromBridge()
+  if (direct) {
+    plugin = direct
+  } else {
+    try {
+      // 5s ceiling: a chunk that has not arrived by then is not arriving.
+      const mod = await withTimeout(
+        import('@capacitor/local-notifications'),
+        5000,
+        null as unknown as typeof import('@capacitor/local-notifications'),
+      )
+      plugin = (mod?.LocalNotifications ?? null) as Plugin | null
+      if (!plugin) lastError = 'plugin module did not load (chunk fetch timed out)'
+    } catch (e) {
+      lastError = `plugin load: ${e instanceof Error ? e.message : String(e)}`
+      plugin = null
+    }
+  }
+
+  // Only latch success. A failed attempt used to poison the flag, so every
+  // later call returned null without retrying - the feature stayed broken
+  // for the rest of the session even once the cause had passed.
+  if (plugin) loaded = true
+
+  if (plugin) {
     // Android 8+ requires a channel before anything will appear. Without
     // one the schedule call succeeds and nothing is ever displayed, which
     // is a miserable thing to debug.
-    await withTimeout(plugin.createChannel?.({
-      id: 'synaptix-daily',
-      name: 'Daily reminders',
-      description: 'Training nudges and check-ins',
-      importance: 4,
-      visibility: 1,
-    }) ?? Promise.resolve(), 4000, undefined)
-  } catch (e) {
-    lastError = `plugin load: ${e instanceof Error ? e.message : String(e)}`
-    plugin = null
+    try {
+      await withTimeout(plugin.createChannel?.({
+        id: 'synaptix-daily',
+        name: 'Daily reminders',
+        description: 'Training nudges and check-ins',
+        importance: 4,
+        visibility: 1,
+      }) ?? Promise.resolve(), 4000, undefined)
+    } catch (e) {
+      lastError = `createChannel: ${e instanceof Error ? e.message : String(e)}`
+    }
   }
   return plugin
+}
+
+/**
+ * What the bridge says, with no promises involved.
+ *
+ * Every async path can hang; this one cannot, so the diagnostics card
+ * always has something truthful to show even when the plugin is wedged.
+ */
+export interface BridgeFacts {
+  capacitor: boolean
+  platform: string
+  native: boolean
+  pluginOnBridge: boolean
+  registered: string[]
+}
+
+export function bridgeFacts(): BridgeFacts {
+  const w = window as unknown as {
+    Capacitor?: {
+      getPlatform?: () => string
+      isNativePlatform?: () => boolean
+      Plugins?: Record<string, unknown>
+    }
+  }
+  const c = w.Capacitor
+  return {
+    capacitor: !!c,
+    platform: c?.getPlatform?.() ?? 'none',
+    native: !!c?.isNativePlatform?.(),
+    pluginOnBridge: !!c?.Plugins?.LocalNotifications,
+    registered: Object.keys(c?.Plugins ?? {}).sort(),
+  }
 }
 
 /**
@@ -126,13 +204,20 @@ export interface NotifDiagnostics {
   channel: string
   pending: number[]
   error: string
+  facts: BridgeFacts
 }
 
 export async function notificationDiagnostics(): Promise<NotifDiagnostics> {
-  const native = isNative()
-  const p = await load()
+  const facts = bridgeFacts()
+  const native = facts.native
+  // Bounded, because the whole point of this function is to report a
+  // wedged plugin - it must not wedge alongside it.
+  const p = await withTimeout(load(), 6000, null)
   if (!p) {
-    return { native, pluginLoaded: false, permission: 'unknown', channel: 'unknown', pending: [], error: lastError }
+    return {
+      native, pluginLoaded: false, permission: 'unknown', channel: 'unknown',
+      pending: [], error: lastError || 'plugin unavailable', facts,
+    }
   }
   const perm = await withTimeout(p.checkPermissions(), 4000, { display: 'timed out' })
   const chans = await withTimeout(
@@ -147,6 +232,7 @@ export async function notificationDiagnostics(): Promise<NotifDiagnostics> {
     channel: mine ? `present, importance ${mine.importance}` : 'missing',
     pending: pend.notifications.map((n) => n.id),
     error: lastError,
+    facts,
   }
 }
 
@@ -159,7 +245,7 @@ export async function notificationDiagnostics(): Promise<NotifDiagnostics> {
  * or the channel.
  */
 export async function sendImmediateNotification(s: AppState): Promise<boolean> {
-  const p = await load()
+  const p = await withTimeout(load(), 6000, null)
   if (!p) return false
   if (!(await requestNotificationPermission())) { lastError = 'permission not granted'; return false }
   const msg = pickReminder(s)
@@ -182,12 +268,12 @@ export async function sendImmediateNotification(s: AppState): Promise<boolean> {
 }
 
 export async function notificationsAvailable(): Promise<boolean> {
-  return (await load()) !== null
+  return (await withTimeout(load(), 6000, null)) !== null
 }
 
 /** Android 13+ requires the POST_NOTIFICATIONS runtime permission. */
 export async function requestNotificationPermission(): Promise<boolean> {
-  const p = await load()
+  const p = await withTimeout(load(), 6000, null)
   if (!p) return false
   const current = await withTimeout(p.checkPermissions(), 4000, { display: 'prompt' })
   if (current.display === 'granted') return true
@@ -346,7 +432,7 @@ export function nextOccurrence(hour: number, minute: number): Date {
  * current state rather than whatever was true the day they enabled it.
  */
 export async function scheduleDaily(prefs: NotifPrefs, s: AppState): Promise<boolean> {
-  const p = await load()
+  const p = await withTimeout(load(), 6000, null)
   if (!p) return false
 
   await withTimeout(p.cancel({ notifications: [{ id: DAILY_ID }] }), 4000, undefined)
@@ -379,13 +465,13 @@ export async function scheduleDaily(prefs: NotifPrefs, s: AppState): Promise<boo
 }
 
 export async function cancelDaily(): Promise<void> {
-  const p = await load()
+  const p = await withTimeout(load(), 6000, null)
   await p?.cancel({ notifications: [{ id: DAILY_ID }] }).catch(() => undefined)
 }
 
 /** Fires in ten seconds, so the setting can be proven rather than trusted. */
 export async function sendTestNotification(s: AppState): Promise<boolean> {
-  const p = await load()
+  const p = await withTimeout(load(), 6000, null)
   if (!p) { lastError = 'plugin not available'; return false }
   if (!(await requestNotificationPermission())) { lastError = 'permission not granted'; return false }
   const msg = pickReminder(s)
@@ -415,7 +501,7 @@ export async function sendTestNotification(s: AppState): Promise<boolean> {
  * and continues to the right tab afterwards.
  */
 export async function initNotificationRouting(): Promise<void> {
-  const p = await load()
+  const p = await withTimeout(load(), 6000, null)
   if (!p) return
   await p.addListener('localNotificationActionPerformed', (event) => {
     const route = event?.notification?.extra?.route

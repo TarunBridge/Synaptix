@@ -4,9 +4,10 @@ import { NavBar } from '../components/shell'
 import { useApp } from '../lib/app'
 import { audit } from '../lib/store'
 import {
-  cancelDaily, loadNotifPrefs, notificationDiagnostics, notificationsAvailable,
-  pickReminder, saveNotifPrefs, scheduleDaily, sendImmediateNotification,
-  sendTestNotification, type NotifDiagnostics, type NotifPrefs,
+  bridgeFacts, cancelDaily, loadNotifPrefs, notificationDiagnostics,
+  notificationsAvailable, pickReminder, saveNotifPrefs, scheduleDaily,
+  sendImmediateNotification, sendTestNotification,
+  type NotifDiagnostics, type NotifPrefs,
 } from '../lib/notifications'
 
 /**
@@ -26,7 +27,20 @@ export default function NotificationSettings() {
   const [busy, setBusy] = useState(false)
   const [diag, setDiag] = useState<NotifDiagnostics | null>(null)
 
-  const refreshDiag = () => { void notificationDiagnostics().then(setDiag) }
+  /*
+   * The bridge facts are read synchronously, during render. Everything
+   * else on this card goes through the plugin, and the whole reason the
+   * card exists is to describe a plugin that is not answering - so it
+   * cannot depend on the plugin answering.
+   */
+  const facts = bridgeFacts()
+
+  const refreshDiag = () => {
+    setDiag(null)
+    void notificationDiagnostics()
+      .then(setDiag)
+      .catch((e) => setMsg(`Diagnostics failed: ${e instanceof Error ? e.message : String(e)}`))
+  }
   useEffect(() => {
     void notificationsAvailable().then(setAvailable)
     refreshDiag()
@@ -217,10 +231,15 @@ export default function NotificationSettings() {
             <button className="btn btn--quiet btn--sm" onClick={refreshDiag}>Refresh</button>
           </div>
           <Card>
+            {/* Synchronous: always true, always instant. */}
+            <Metric label="Capacitor bridge" value={facts.capacitor ? 'present' : 'ABSENT'} />
+            <Metric label="Platform" value={facts.platform} />
+            <Metric label="Plugin on bridge" value={facts.pluginOnBridge ? 'yes' : 'NO'} />
+
+            {/* Asynchronous: may legitimately be unavailable. */}
             {diag ? (
               <>
-                <Metric label="Native build" value={diag.native ? 'yes' : 'no'} />
-                <Metric label="Plugin loaded" value={diag.pluginLoaded ? 'yes' : 'no'} />
+                <Metric label="Plugin answering" value={diag.pluginLoaded ? 'yes' : 'NO'} />
                 <Metric label="Permission" value={diag.permission} />
                 <Metric label="Channel" value={diag.channel} />
                 <Metric label="Scheduled" value={diag.pending.length ? diag.pending.join(', ') : 'none'} />
@@ -228,8 +247,12 @@ export default function NotificationSettings() {
                   <p className="tiny mt-8" style={{ color: 'var(--urgent)' }}>{diag.error}</p>
                 )}
               </>
-            ) : <p className="tiny faint">Checking...</p>}
+            ) : <p className="tiny faint mt-8">Querying the plugin...</p>}
+
             <p className="tiny faint mt-12">
+              Registered plugins: {facts.registered.length ? facts.registered.join(', ') : 'none'}
+            </p>
+            <p className="tiny faint mt-8">
               Permission must read granted, the channel must be present with an
               importance of 3 or more, and an enabled reminder should appear
               under Scheduled as 1001.
