@@ -122,6 +122,34 @@ verification, each with its own switch - and rejected. Four controls
 governing one message a day is a settings screen pretending to be a feature,
 and each switch is another state to test. The message adapts instead.
 
+## The plugin is read off the bridge, not imported
+
+`await import('@capacitor/local-notifications')` looks harmless and is the
+pattern the rest of `platform.ts` uses. Inside a Capacitor WebView it is a
+lazy chunk fetched over `https://localhost`, and when that request stalls the
+promise never settles.
+
+Because `load()` is awaited by every function in `lib/notifications.ts`, one
+stalled fetch wedged the entire feature: the diagnostics card sat on
+"Checking..." forever, every button sat on "Working...", and Cancel all
+reminders did nothing - all of which were reported together, from that single
+line.
+
+On a native build the plugin is already registered at
+`window.Capacitor.Plugins.LocalNotifications`, so it is read directly from
+there: nothing to fetch, nothing to await. The dynamic import remains only as
+the development-browser fallback, raced against a five second timeout.
+
+Two related repairs went in alongside it:
+
+- `load()` only latches its `loaded` flag on SUCCESS. It used to latch
+  before the attempt, so one failure poisoned the flag and every later call
+  returned null without retrying, for the rest of the session.
+- The diagnostics card reads the bridge SYNCHRONOUSLY - Capacitor present,
+  platform, whether the plugin is registered, and the full list of
+  registered plugins. The card's job is to describe a plugin that is not
+  answering, so it must not depend on that plugin answering.
+
 ## Native calls are always guarded by a timeout
 
 Capacitor bridges a JS promise to an Android callback. If that callback is
