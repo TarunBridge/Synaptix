@@ -3,7 +3,8 @@ import { useNavigate } from 'react-router-dom'
 import { Button, Card, Icon, greeting } from '../components/ui'
 import { useApp } from '../lib/app'
 import { professionalFeaturesUnlocked } from '../lib/rbac'
-import { EXERCISES, dailyChallengeRemainingMs, leaderboard, rankOf } from '../lib/training'
+import { useBoard } from '../lib/useBoard'
+import { EXERCISES, dailyChallengeRemainingMs } from '../lib/training'
 import { audit } from '../lib/store'
 
 function fmtCountdown(ms: number) {
@@ -25,8 +26,8 @@ export default function MedicalHome() {
   const last = s.training.sessions[0]
   const ex = EXERCISES.find((e) => e.exerciseId === last?.exerciseId) ?? EXERCISES[0]
   const progress = last ? Math.round((last.layersCleared / ex.layers) * 100) : 0
-  const rows = ti ? leaderboard(ti) : []
-  const myRank = rows.length ? rankOf(rows) : 0
+  // Real board when a backend is configured; the old local array otherwise.
+  const { rows, rank: myRank } = useBoard(ti)
   const window3 = rows.slice(Math.max(0, myRank - 2), myRank + 1)
   const weekSessions = s.training.sessions.filter((x) => Date.now() - x.startedAt < 7 * 864e5)
   const weekDelta = weekSessions.reduce((n, x) => n + x.edgeDelta, 0)
