@@ -385,9 +385,11 @@ export function Recovery() {
           </div>
 
           {!real && (
-            <div className="fillnote">
-              Demo mode. Set VITE_AUTH_MODE=supabase to exercise the real recovery flow.
-            </div>
+            <Card className="card--quiet">
+              <div className="tiny" style={{ color: 'var(--watch)' }}>
+                Demo mode. Set VITE_AUTH_MODE=supabase to exercise the real recovery flow.
+              </div>
+            </Card>
           )}
 
           {stage === 'email' && (

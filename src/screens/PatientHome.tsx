@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom'
-import { Button, Card, Icon, timeAgo, greeting, FillIn } from '../components/ui'
+import { Button, Card, Icon, timeAgo, greeting } from '../components/ui'
 import { useApp } from '../lib/app'
 import { audit } from '../lib/store'
 import type { Analyte, LabPanel } from '../lib/types'
@@ -131,10 +131,6 @@ export default function PatientHome() {
         })}
       </Card>
 
-      <FillIn>
-        <strong>To fill in:</strong> real lab-result ingestion (HL7/FHIR feed or lab
-        partner API), and the clinically approved wording for each interpretive band.
-      </FillIn>
       <div style={{ height: 8 }} />
     </div>
   )

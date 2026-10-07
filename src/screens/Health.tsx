@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { Bar, Button, Card, Icon, timeAgo, fmtDate, FillIn } from '../components/ui'
+import { Bar, Button, Card, Icon, timeAgo, fmtDate } from '../components/ui'
 import { NavBar } from '../components/shell'
 import { experienceOf, useApp } from '../lib/app'
 import { audit } from '../lib/store'
@@ -112,8 +112,6 @@ export function LabList() {
             </Card>
           )
         })}
-        <FillIn><strong>To fill in:</strong> lab partner integration and the reference
-        ranges appropriate to each assay, age band and sex.</FillIn>
       </div>
     </div>
   )
@@ -268,11 +266,6 @@ export function Breathing() {
           ))}
         </Card>
 
-        <FillIn>
-          <strong>To fill in:</strong> the respiratory analysis model, microphone
-          permission copy, whether raw audio is retained or only derived features, and
-          the regulatory classification of this feature.
-        </FillIn>
       </div>
     </div>
   )
@@ -323,11 +316,6 @@ export function Trends() {
 
         <LearnLink />
 
-        <FillIn>
-          <strong>To fill in:</strong> which measurements Synaptix will trend at launch, the
-          minimum number of data points before a trend is shown, and the copy rules that
-          stop a trend line from reading as a warning.
-        </FillIn>
       </div>
     </div>
   )
@@ -389,10 +377,6 @@ export function Monitoring() {
             <div className="tiny faint mt-8">{x.b}</div>
           </Card>
         ))}
-        <FillIn>
-          <strong>To fill in:</strong> who authors monitoring recommendations — the app,
-          the user, or their clinician — and the governance around that.
-        </FillIn>
       </div>
     </div>
   )
@@ -420,10 +404,6 @@ export function Learn() {
             {open === x.t && <p className="small dim mt-12">{x.b}</p>}
           </Card>
         ))}
-        <FillIn>
-          <strong>To fill in:</strong> clinical review and sign-off of every educational
-          article, plus a review date on each one.
-        </FillIn>
       </div>
     </div>
   )
