@@ -4,12 +4,15 @@ import { Button, Card, Icon, Metric, timeAgo } from '../components/ui'
 import { NavBar } from '../components/shell'
 import { useApp } from '../lib/app'
 import { audit, store } from '../lib/store'
+import { useRealBackend } from '../lib/auth/provider'
+import { ensureTrainingIdentity, submitSession } from '../lib/auth/trainingBoard'
 import { professionalFeaturesUnlocked } from '../lib/rbac'
+import { useBoard } from '../lib/useBoard'
 import {
   CALIBRATION_MIN_QUALITY, DIFFICULTIES, EXERCISES, SensorSource, computeBaseline,
-  edgeBreakdown, haptics, holdTolerance, layersFor, leaderboard, looksUnattended,
+  edgeBreakdown, haptics, holdTolerance, layersFor, looksUnattended,
   pathTolerance,
-  probeSensors, rankOf, resistanceOffset, rulesFor, scoreRun, suturePath, tiltRange,
+  probeSensors, resistanceOffset, rulesFor, scoreRun, suturePath, tiltRange,
   type Baseline, type Difficulty, type RunTelemetry, type SensorStatus,
 } from '../lib/training'
 import { capabilities, preloadHaptics } from '../lib/platform'
@@ -143,6 +146,7 @@ export function EdgeSession() {
   const nav = useNavigate()
   const [params] = useSearchParams()
   const s = useApp()
+  const real = useRealBackend()
 
   const initialEx = EXERCISES.find((e) => e.exerciseId === params.get('ex')) ?? EXERCISES[0]
   const [exercise, setExercise] = useState<Exercise>(initialEx)
@@ -188,6 +192,47 @@ export function EdgeSession() {
     audit('TRAINING_SESSION_COMPLETED', 'SUCCESS', `${exercise.exerciseId} +${bd.total}`)
     haptics.complete()
     setTelemetry(t); setMetrics(m); setSaved(session); setStage('complete')
+
+    /*
+     * Send it to the server, and take the server's Edge Score back.
+     *
+     * Runs only lived in localStorage before this, so a reinstall erased
+     * every session and the leaderboard was a hard-coded array. The score
+     * returned here is the one the database derived - the rolling mean of
+     * the last ten runs, clamped - so the number on the board and the
+     * number in Scores cannot drift apart.
+     *
+     * Deliberately not awaited and deliberately silent: the run is already
+     * saved on the device, the completion screen is already up, and a
+     * trainee on a bad connection should not be shown a sync error for a
+     * drill they finished correctly. The next completed run retries.
+     */
+    if (real) {
+      void (async () => {
+        try {
+          await ensureTrainingIdentity(s.professional?.institution ?? null)
+          const serverScore = await submitSession(session.startedAt, {
+            score: Math.max(0, Math.min(1000, Math.round(m.precision))),
+            exercise: exercise.exerciseId,
+            difficulty,
+            durationMs: t.durationMs,
+            layersCleared: t.layersCleared,
+            metrics: m,
+          })
+          store.set((st) => ({
+            ...st,
+            training: {
+              ...st.training,
+              identity: st.training.identity
+                ? { ...st.training.identity, edgeScore: serverScore }
+                : st.training.identity,
+            },
+          }))
+        } catch {
+          /* offline or refused; the local record stands and the next run retries */
+        }
+      })()
+    }
   }
 
   return (
@@ -879,8 +924,8 @@ function LeaderboardUpdate({ gained, onAgain }: { gained: number; onAgain: () =>
   const s = useApp()
   const ti = s.training.identity
   const unlocked = professionalFeaturesUnlocked(s.identity?.verificationStatus)
-  const rows = ti ? leaderboard(ti) : []
-  const myRank = rankOf(rows)
+  // Real board when a backend is configured; the old local array otherwise.
+  const { rows, rank: myRank } = useBoard(ti)
   const window4 = rows.slice(Math.max(0, myRank - 3), myRank + 2)
   const moved = Math.max(0, Math.round(gained / 8))
 

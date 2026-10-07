@@ -1,11 +1,17 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button, Card, Field, Icon, Sheet, timeAgo } from '../components/ui'
+import { Button, Card, Field, Icon, Metric, Sheet, timeAgo } from '../components/ui'
 import { NavBar } from '../components/shell'
 import { setTrainingHandle, useApp } from '../lib/app'
 import { professionalFeaturesUnlocked } from '../lib/rbac'
+import { useBoard } from '../lib/useBoard'
+import { useRealBackend } from '../lib/auth/provider'
 import {
-  EXERCISES, HANDLE_MAX, advisoryForHandle, generateHandle, leaderboard, rankOf, validateHandle,
+  fetchBoard, fetchStanding, setHandleRemote,
+  type BoardRow, type BoardScope, type Standing,
+} from '../lib/auth/trainingBoard'
+import {
+  EXERCISES, HANDLE_MAX, advisoryForHandle, generateHandle, validateHandle,
 } from '../lib/training'
 import { audit } from '../lib/store'
 import { VerificationBanner } from './MedicalHome'
@@ -15,8 +21,8 @@ export default function Scores() {
   const s = useApp()
   const ti = s.training.identity
   const unlocked = professionalFeaturesUnlocked(s.identity?.verificationStatus)
-  const rows = ti ? leaderboard(ti) : []
-  const myRank = rows.length ? rankOf(rows) : 0
+  // Real board when a backend is configured; the old local array otherwise.
+  const { rank: myRank } = useBoard(ti)
   const week = s.training.sessions.filter((x) => Date.now() - x.startedAt < 7 * 864e5)
   const weekDelta = week.reduce((n, x) => n + x.edgeDelta, 0)
 
@@ -114,9 +120,36 @@ function avg(s: ReturnType<typeof useApp>, k: 'stability' | 'accuracy' | 'contro
 export function Leaderboard() {
   const nav = useNavigate()
   const s = useApp()
+  const real = useRealBackend()
   const ti = s.training.identity
   const unlocked = professionalFeaturesUnlocked(s.identity?.verificationStatus)
-  const rows = ti ? leaderboard(ti) : []
+
+  const [scope, setScope] = useState<BoardScope>('GLOBAL')
+  const [rows, setRows] = useState<BoardRow[] | null>(null)
+  const [standing, setStanding] = useState<Standing | null>(null)
+  const [err, setErr] = useState('')
+
+  /*
+   * Real rows, ranked by the database.
+   *
+   * This board used to be COHORT, a hard-coded array in lib/training.ts,
+   * with the local score spliced in - so everybody saw the same six
+   * invented trainees and their own position among them. Ranking happens
+   * server-side now because it has to: RLS stops a client from reading
+   * anyone else's row, which is correct, so the ordering cannot be done
+   * here.
+   */
+  useEffect(() => {
+    if (!real || !unlocked) return
+    let cancelled = false
+    setRows(null); setErr('')
+    Promise.all([fetchBoard(scope, 50), fetchStanding()])
+      .then(([b, st]) => { if (!cancelled) { setRows(b); setStanding(st) } })
+      .catch((e: unknown) => {
+        if (!cancelled) setErr(e instanceof Error ? e.message : String(e))
+      })
+    return () => { cancelled = true }
+  }, [scope, real, unlocked])
 
   if (!unlocked) {
     return (
@@ -133,6 +166,8 @@ export function Leaderboard() {
     )
   }
 
+  const empty = rows !== null && rows.length === 0
+
   return (
     <div className="screen">
       <NavBar title="Leaderboard" onBack={() => nav('/app/train')} />
@@ -142,28 +177,73 @@ export function Leaderboard() {
             <Icon.shield width={17} height={17} style={{ color: 'var(--accent)', flex: 'none', marginTop: 1 }} />
             <p className="tiny faint">
               This board is served from the training identity domain. It has no join path
-              to any health record — by architecture, not by policy.
+              to any health record - by architecture, not by policy.
             </p>
           </div>
         </Card>
 
-        <div className="eyebrow">{ti?.cohort}</div>
-        <Card className="stack gap-2">
-          {rows.map((r) => (
-            <div className="metric" key={r.rank} style={{ padding: '12px 0' }}>
-              <span className="row gap-12">
-                <span className="mono faint" style={{ minWidth: 30, flex: 'none', whiteSpace: 'nowrap' }}>#{r.rank}</span>
-                <span className={`small ${r.isYou ? 'strong' : 'dim'}`} style={r.isYou ? { color: 'var(--accent)' } : undefined}>
-                  {r.isYou ? 'YOU' : r.handle}
-                </span>
-              </span>
-              <span className="mono small">{r.edgeScore}</span>
-            </div>
+        <div className="row gap-8">
+          {(['GLOBAL', 'COHORT'] as BoardScope[]).map((sc) => (
+            <button key={sc} className="chip" aria-pressed={scope === sc} onClick={() => setScope(sc)}>
+              {sc === 'GLOBAL' ? 'Everyone' : (standing?.cohort ?? 'My cohort')}
+            </button>
           ))}
-        </Card>
+        </div>
 
-        <DisplayNameCard handle={ti?.handle ?? ''} />
+        {!real && (
+          <Card className="card--quiet">
+            <div className="tiny" style={{ color: 'var(--watch)' }}>
+              Demo mode. Set VITE_AUTH_MODE=supabase to see the live board.
+            </div>
+          </Card>
+        )}
 
+        {err && (
+          <Card className="card--quiet">
+            <div className="tiny" style={{ color: 'var(--urgent)' }}>Could not load the board: {err}</div>
+          </Card>
+        )}
+
+        {rows === null && real && !err && <p className="small faint">Loading...</p>}
+
+        {empty && (
+          <Card>
+            <p className="small dim">
+              {scope === 'GLOBAL'
+                ? 'Nobody has completed a drill yet. Finish one and you are the board.'
+                : 'Nobody in your cohort has completed a drill yet.'}
+            </p>
+          </Card>
+        )}
+
+        {rows !== null && rows.length > 0 && (
+          <Card className="stack gap-2">
+            {rows.map((r) => (
+              <div className="metric" key={`${r.rank}-${r.handle}`} style={{ padding: '12px 0' }}>
+                <span className="row gap-12">
+                  <span className="mono faint" style={{ minWidth: 30, flex: 'none', whiteSpace: 'nowrap' }}>#{r.rank}</span>
+                  <span className={`small ${r.isYou ? 'strong' : 'dim'}`} style={r.isYou ? { color: 'var(--accent)' } : undefined}>
+                    {r.isYou ? 'YOU' : r.handle}
+                  </span>
+                </span>
+                <span className="mono small">{r.edgeScore}</span>
+              </div>
+            ))}
+          </Card>
+        )}
+
+        {/* Your own standing, which matters most when you are below the cut. */}
+        {standing && !rows?.some((r) => r.isYou) && (
+          <Card className="card--accent">
+            <div className="eyebrow" style={{ marginBottom: 8 }}>Your standing</div>
+            <Metric label="Edge Score" value={standing.edgeScore} />
+            <Metric label={scope === 'GLOBAL' ? 'Overall' : 'In your cohort'}
+              value={`#${scope === 'GLOBAL' ? standing.globalRank : standing.cohortRank}`} />
+            <Metric label="Sessions recorded" value={standing.sessions} />
+          </Card>
+        )}
+
+        <DisplayNameCard handle={standing?.handle ?? ti?.handle ?? ''} />
       </div>
     </div>
   )
@@ -175,9 +255,12 @@ export function Leaderboard() {
 // so the sheet states the consequence plainly before they commit.
 function DisplayNameCard({ handle }: { handle: string }) {
   const s = useApp()
+  const real = useRealBackend()
   const [open, setOpen] = useState(false)
   const [value, setValue] = useState(handle)
   const [touched, setTouched] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [remoteErr, setRemoteErr] = useState('')
 
   const ctx = { role: s.identity?.role, verification: s.identity?.verificationStatus }
   const error = touched ? validateHandle(value, ctx) : null
@@ -187,11 +270,24 @@ function DisplayNameCard({ handle }: { handle: string }) {
 
   const start = () => { setValue(handle); setTouched(false); setOpen(true) }
 
+  /*
+   * The database is the authority on the name.
+   *
+   * validateHandle() still runs first so the user gets an instant answer,
+   * but uniqueness cannot be decided here - the client can only see its
+   * own row - and the shape rules are repeated as a CHECK constraint in
+   * 0010 because a client-side rule is a suggestion. The RPC raises
+   * sentences rather than SQLSTATEs, so whatever it says is shown.
+   */
   const save = () => {
     setTouched(true)
     if (validateHandle(value, ctx)) return
-    setTrainingHandle(value)
-    setOpen(false)
+    if (!real) { setTrainingHandle(value); setOpen(false); return }
+    setSaving(true); setRemoteErr('')
+    setHandleRemote(value.trim())
+      .then((saved) => { setTrainingHandle(saved); setOpen(false) })
+      .catch((e: unknown) => setRemoteErr(e instanceof Error ? e.message : String(e)))
+      .finally(() => setSaving(false))
   }
 
   return (
@@ -259,8 +355,11 @@ function DisplayNameCard({ handle }: { handle: string }) {
           </div>
 
           <div className="stack gap-10 mt-24">
-            <Button disabled={!!error || unchanged || value.trim().length < 3} onClick={save}>
-              Save display name
+            {remoteErr && (
+              <p className="tiny mt-8" style={{ color: 'var(--urgent)' }}>{remoteErr}</p>
+            )}
+            <Button disabled={!!error || unchanged || saving || value.trim().length < 3} onClick={save}>
+              {saving ? 'Saving...' : 'Save display name'}
             </Button>
             <Button variant="quiet" onClick={() => setOpen(false)}>Cancel</Button>
           </div>

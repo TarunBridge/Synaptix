@@ -580,6 +580,15 @@ export function edgeBreakdown(m: TrainingMetrics, t: RunTelemetry) {
 }
 
 // ── Leaderboard (§4.3 — pseudonymous only) ───────────────────
+/*
+ * DEMO ONLY.
+ *
+ * This invented cohort was the leaderboard until v2.12.0. The real board
+ * is now ranked by the database (public.leaderboard_rpc), and these rows
+ * are reached solely through useBoard()'s fallback when VITE_AUTH_MODE
+ * leaves the app in demo mode. Nothing here is ever shown to a signed-in
+ * trainee on the live backend.
+ */
 const COHORT: { handle: string; edgeScore: number }[] = [
   { handle: 'Trainee_4410', edgeScore: 902 },
   { handle: 'Trainee_9127', edgeScore: 884 },
@@ -594,10 +603,6 @@ const COHORT: { handle: string; edgeScore: number }[] = [
 ]
 
 /** Names already in use in the cohort — a collision would break "isYou" matching. */
-export function cohortHandles(): string[] {
-  return COHORT.map((c) => c.handle)
-}
-
 /** Fresh pseudonymous handle, from a CSPRNG. Never derived from the legal name. */
 export function generateHandle(): string {
   const a = new Uint16Array(1)
@@ -625,8 +630,16 @@ export function validateHandle(
   if (/\s{2,}/.test(v)) return 'Only single spaces.'
   if (/@/.test(v) || /\.(com|org|net|za|ac)\b/i.test(v)) return 'This looks like an email address.'
   if (/\d[\d\s-]{7,}/.test(v)) return 'This looks like a phone number.'
-  if (cohortHandles().some((h) => h.toLowerCase() === v.toLowerCase()))
-    return 'Someone in your cohort already uses that name.'
+  /*
+   * Uniqueness is NOT decided here.
+   *
+   * This used to compare against cohortHandles() - the invented demo
+   * cohort - so a real trainee could be refused a name because it
+   * clashed with a fictional one, while two real trainees could both
+   * take the same name. The client can only see its own row, so the
+   * check belongs where the rows are: a unique index on lower(handle)
+   * with set_training_handle() turning the violation into a sentence.
+   */
 
   const screened = screenText(v, 'public', ctx)
   if (screened.level === 'block') return screened.reason ?? 'Please choose different wording.'

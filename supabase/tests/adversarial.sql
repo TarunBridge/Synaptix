@@ -206,10 +206,17 @@ select assert_denied(
   $$insert into training.identities (user_id, handle)
     values ('dddddddd-0000-0000-0000-000000000004','Trainee_1111')$$,
   'duplicate leaderboard handle rejected');
+-- 0010 replaced the Trainee_NNNN-only rule with chosen display names, so
+-- 'notahandle' is now legitimate and this asserts the NEW boundary: too
+-- short, and anything shaped like a contact detail.
 select assert_denied(
   $$insert into training.identities (user_id, handle)
-    values ('dddddddd-0000-0000-0000-000000000004','notahandle')$$,
-  'malformed handle rejected');
+    values ('dddddddd-0000-0000-0000-000000000004','ab')$$,
+  'handle shorter than three characters rejected');
+select assert_denied(
+  $$insert into training.identities (user_id, handle)
+    values ('dddddddd-0000-0000-0000-000000000004','someone@example.com')$$,
+  'handle shaped like an email rejected');
 select assert_denied(
   $$insert into health.lab_panels (subject_id, panel, collected_at, payload)
     values (gen_random_uuid(), 'FBC', now(), '{}'::jsonb)$$,
@@ -351,6 +358,122 @@ begin
   exception when insufficient_privilege then null;
   end;
 end $$;
+
+reset role;
+
+-- ─────────────────────────────────────────────────────────────
+\echo ''
+\echo '── leaderboard: a score is earned, a name is not a contact detail ──'
+-- ─────────────────────────────────────────────────────────────
+insert into auth.users (id, email) values
+  ('eeee0000-0000-0000-0000-000000000001', 'board-a@example.com'),
+  ('eeee0000-0000-0000-0000-000000000002', 'board-b@example.com')
+on conflict do nothing;
+
+select set_config('request.jwt.claim.sub', 'eeee0000-0000-0000-0000-000000000001', false);
+set role authenticated;
+select public.ensure_training_identity('Cohort A');
+select public.submit_training_session(now(), '{"score": 600, "durationMs": 240000}'::jsonb);
+select public.set_training_handle('Board One');
+reset role;
+
+select set_config('request.jwt.claim.sub', 'eeee0000-0000-0000-0000-000000000002', false);
+set role authenticated;
+select public.ensure_training_identity('Cohort A');
+select public.submit_training_session(now(), '{"score": 800, "durationMs": 240000}'::jsonb);
+
+-- 1. The score is derived, not asserted: a direct write must change nothing.
+update training.identities set edge_score = 1000 where user_id = auth.uid();
+select assert(
+  (select edge_score from training.identities where user_id = auth.uid()) = 800,
+  'edge_score is derived from sessions, never written by the client');
+
+-- 2. Nobody may rename another trainee.
+update training.identities set handle = 'Hijacked'
+ where user_id = 'eeee0000-0000-0000-0000-000000000001';
+select assert(
+  (select count(*) from training.identities where handle = 'Hijacked') = 0,
+  'a trainee cannot rename another trainee');
+
+-- 3. An absurd score is refused outright, not clamped into first place.
+do $$
+begin
+  begin
+    perform public.submit_training_session(now(), '{"score": 99999, "durationMs": 240000}'::jsonb);
+    perform assert(false, 'an out-of-range score must be refused');
+  exception when numeric_value_out_of_range then null;
+  end;
+end $$;
+
+-- 4. A run that did not take any time did not happen.
+do $$
+begin
+  begin
+    perform public.submit_training_session(now(), '{"score": 950, "durationMs": 900}'::jsonb);
+    perform assert(false, 'an impossibly short run must be refused');
+  exception when others then null;
+  end;
+end $$;
+
+-- 5. Contact details cannot reach a public board.
+do $$
+begin
+  begin
+    perform public.set_training_handle('me@example.com');
+    perform assert(false, 'an email address must not be accepted as a handle');
+  exception when others then null;
+  end;
+  begin
+    perform public.set_training_handle('0712 345 6789');
+    perform assert(false, 'a phone number must not be accepted as a handle');
+  exception when others then null;
+  end;
+end $$;
+
+-- 6. Handles are unique regardless of case.
+do $$
+begin
+  begin
+    perform public.set_training_handle('board one');
+    perform assert(false, 'a handle differing only in case must be refused');
+  exception when unique_violation then null;
+  end;
+end $$;
+
+-- 7. The board ranks by score and marks the caller.
+--    Asserted as an ORDERING, not an absolute position: the derived-score
+--    section earlier in this file leaves a trainee sitting at the 1000
+--    clamp, so "rank = 1" would be testing the fixture rather than the
+--    ranking.
+select assert(
+  (select rank from public.leaderboard_rpc('GLOBAL', 20) where is_you)
+  < (select rank from public.leaderboard_rpc('GLOBAL', 20) where handle = 'Board One'),
+  'the higher score ranks above the lower one');
+select assert(
+  (select count(*) from public.leaderboard_rpc('GLOBAL', 20) where is_you) = 1,
+  'the caller appears exactly once, marked as themselves');
+select assert(
+  (select count(*) from public.leaderboard_rpc('COHORT', 20)) = 2,
+  'the cohort board contains both members of Cohort A and nobody else');
+
+-- 8. The board exposes a handle and a score, and nothing that could be
+--    joined back to a person. Checked against the function's declared
+--    return type rather than asserted in a comment.
+select assert(
+  not exists (
+    select 1 from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'leaderboard_rpc'
+      and array_to_string(p.proargnames, ',') like '%user_id%'
+  ),
+  'leaderboard_rpc exposes no user_id');
+
+-- 9. RLS still hides other trainees from a direct read: only the definer
+--    function may rank, which is what keeps the board from becoming a
+--    join path into the identity domain.
+select assert(
+  (select count(*) from training.identities) = 1,
+  'a trainee can read only their own training identity');
 
 reset role;
 \echo ''
