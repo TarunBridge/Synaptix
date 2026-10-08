@@ -1,0 +1,473 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Synaptix code tour</title>
+<style>
+ :root { --ink:#10181d; --dim:#5a6b75; --faint:#8a9aa3; --line:#dfe6ea;
+          --accent:#0284C7; --accent-weak:#e8f4fb; --bg:#f6f8f9; --card:#fff; --warn:#b4531a; --warn-bg:#fdf3ea; }
+ * { box-sizing:border-box; }
+ body { margin:0; font:15px/1.6 -apple-system,Segoe UI,Roboto,sans-serif; color:var(--ink); background:var(--bg); }
+ header.top { background:var(--ink); color:#fff; padding:26px 22px; }
+ header.top h1 { margin:0 0 6px; font-size:23px; }
+ header.top p { margin:0; color:#9fb3bf; font-size:14px; max-width:70ch; }
+ .stats { display:flex; gap:26px; flex-wrap:wrap; margin-top:16px; }
+ .stats div { font-size:12px; color:#9fb3bf; text-transform:uppercase; letter-spacing:.06em; }
+ .stats b { display:block; font-size:21px; color:#fff; letter-spacing:0; }
+ nav { position:sticky; top:0; background:#fff; border-bottom:1px solid var(--line); padding:12px 22px; z-index:5; }
+ nav input { width:100%; max-width:420px; padding:10px 13px; border:1.5px solid var(--line);
+              border-radius:9px; font-size:14px; font-family:inherit; }
+ .jump { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+ .jump a { font-size:12px; padding:5px 10px; border:1px solid var(--line); border-radius:99px;
+            text-decoration:none; color:var(--dim); background:#fff; }
+ .jump a:hover { border-color:var(--accent); color:var(--accent); }
+ main { padding:22px; max-width:1100px; margin:0 auto; }
+ .screen { background:var(--card); border:1px solid var(--line); border-radius:14px; margin-bottom:18px; overflow:hidden; }
+ .screen > header { display:flex; justify-content:space-between; align-items:flex-start;
+                     gap:12px; padding:16px 18px; border-bottom:1px solid var(--line); background:#fbfcfd; }
+ .screen h2 { margin:0; font-size:17px; }
+ .route { font-size:12px; color:var(--accent); }
+ .tag { font-size:11px; text-transform:uppercase; letter-spacing:.05em; color:var(--dim);
+         border:1px solid var(--line); border-radius:99px; padding:4px 9px; white-space:nowrap; }
+ .grid { display:grid; grid-template-columns:230px 1fr; gap:18px; padding:18px; }
+ @media (max-width:760px) { .grid { grid-template-columns:1fr; } }
+ .phone-sim { border:2px solid var(--ink); border-radius:18px; padding:10px; background:#fff; height:fit-content; }
+ .phone-sim__bar { height:5px; width:46px; background:var(--line); border-radius:3px; margin:2px auto 12px; }
+ .phone-sim__title { font-weight:700; font-size:14px; margin-bottom:8px; }
+ .phone-sim__body { font-size:12.5px; color:var(--dim); }
+ .phone-sim__file { margin-top:12px; padding-top:10px; border-top:1px dashed var(--line);
+                     font:11.5px ui-monospace,Menlo,Consolas,monospace; color:var(--accent); word-break:break-all; }
+ .phone-sim__file span { display:block; color:var(--faint); margin-top:3px; }
+ .detail h3 { font-size:11px; text-transform:uppercase; letter-spacing:.07em; color:var(--faint);
+               margin:0 0 6px; }
+ .detail h3 + p { margin:0 0 16px; }
+ .detail table { width:100%; border-collapse:collapse; margin-bottom:16px; }
+ .detail td { padding:7px 8px; border-top:1px solid var(--line); vertical-align:top; font-size:13.5px; }
+ .fn { font:12.5px ui-monospace,Menlo,Consolas,monospace; color:var(--accent); white-space:nowrap; }
+ .loc { font:11.5px ui-monospace,Menlo,Consolas,monospace; color:var(--faint); white-space:nowrap; }
+ .gotcha-h { color:var(--warn); }
+ .gotcha { background:var(--warn-bg); border-left:3px solid var(--warn); padding:10px 12px;
+            border-radius:0 8px 8px 0; margin:0; font-size:13.5px; }
+ section.block { background:var(--card); border:1px solid var(--line); border-radius:14px;
+                  padding:18px; margin-bottom:18px; }
+ section.block h2 { margin:0 0 4px; font-size:17px; }
+ section.block > p { margin:0 0 14px; color:var(--dim); font-size:14px; }
+ section.block table { width:100%; border-collapse:collapse; }
+ section.block td { padding:7px 8px; border-top:1px solid var(--line); vertical-align:top; font-size:13.5px; }
+ .flow { display:flex; flex-wrap:wrap; gap:8px; align-items:center; font-size:13px; }
+ .flow span { background:var(--accent-weak); color:#024; border-radius:7px; padding:7px 10px;
+               font:12.5px ui-monospace,Menlo,Consolas,monospace; }
+ .flow i { color:var(--faint); font-style:normal; }
+ .hidden { display:none; }
+ footer { padding:22px; text-align:center; color:var(--faint); font-size:12.5px; }
+</style></head>
+<body>
+<header class="top">
+  <h1>Synaptix - code tour</h1>
+  <p>Every screen, the file behind it, what it calls and why. Read top to bottom once, then use the
+     search box as a lookup while you work. Written against v2.12.1.</p>
+  <div class="stats">
+    <div><b>14,667</b>lines TS/TSX/CSS</div>
+    <div><b>3,181</b>lines SQL</div>
+    <div><b>16</b>screen files</div>
+    <div><b>10</b>migrations</div>
+    <div><b>50</b>security assertions</div>
+  </div>
+</header>
+<nav>
+  <input id="q" type="search" placeholder="Search a screen, a file or a function - try totp, calibration, leaderboard">
+  <div class="jump">
+    <a href="#onboarding">Onboarding</a><a href="#login">Login</a><a href="#recovery">Account recovery</a><a href="#patienthome">Patient home</a><a href="#medicalhome">Trainee home</a><a href="#health">Tests and results</a><a href="#calm">Calm</a><a href="#train">Surgeon's Edge</a><a href="#scores">Scores and leaderboard</a><a href="#profile">Profile</a><a href="#security">Sign-in and MFA</a><a href="#reminders">Reminders</a><a href="#accessibility">Accessibility</a><a href="#admin">Review desk</a>
+    <a href="#libs">Shared code</a><a href="#db">Database</a><a href="#flows">Flows</a>
+  </div>
+</nav>
+<main>
+
+<section class="block" id="flows">
+  <h2>Four flows worth memorising</h2>
+  <p>If you can narrate these, you can answer most questions about the app.</p>
+  <h3 style="font-size:12px;color:#8a9aa3;letter-spacing:.07em;text-transform:uppercase;margin:14px 0 6px">1. Signing up</h3>
+  <div class="flow"><span>Onboarding.tsx</span><i>-&gt;</i><span>sendEmailOtp</span><i>-&gt;</i><span>verifyEmailOtp</span><i>creates the user</i><i>-&gt;</i><span>createAccountSupabase</span><i>-&gt;</i><span>declare_role()</span><i>caps at PENDING</i><i>-&gt;</i><span>handle_new_user trigger</span><i>provisions profile + assurance</i></div>
+  <h3 style="font-size:12px;color:#8a9aa3;letter-spacing:.07em;text-transform:uppercase;margin:14px 0 6px">2. Signing in</h3>
+  <div class="flow"><span>Login.tsx</span><i>-&gt;</i><span>checkPassword</span><i>-&gt;</i><span>mfaRequired()</span><i>asks Supabase for the AAL</i><i>-&gt;</i><span>signInTotp</span><i>raises to AAL2</i><i>-&gt;</i><span>hydrateFromSupabase</span><i>fills the local store</i></div>
+  <h3 style="font-size:12px;color:#8a9aa3;letter-spacing:.07em;text-transform:uppercase;margin:14px 0 6px">3. Finishing a drill</h3>
+  <div class="flow"><span>SensorSource</span><i>degrees</i><i>-&gt;</i><span>computeBaseline</span><i>-&gt;</i><span>run loop</span><i>-&gt;</i><span>looksUnattended</span><i>-&gt;</i><span>scoreRun</span><i>-&gt;</i><span>submit_training_session</span><i>-&gt;</i><span>trigger</span><i>mean of last 10, clamped</i></div>
+  <h3 style="font-size:12px;color:#8a9aa3;letter-spacing:.07em;text-transform:uppercase;margin:14px 0 6px">4. Getting verified</h3>
+  <div class="flow"><span>Onboarding upload</span><i>-&gt;</i><span>credentials bucket</span><i>write-only</i><i>-&gt;</i><span>review_queue</span><i>-&gt;</i><span>run_triage()</span><i>-&gt;</i><span>AdminConsole</span><i>-&gt;</i><span>decide_review()</span><i>refuses self-review</i></div>
+</section>
+
+
+<article class="screen" id="onboarding" data-search="onboarding twelve steps from first launch to a usable account: intent, role, legal name and date of birth, email and phone, password, email otp, mfa choice, and for medical roles the institution, registry body and credential upload. src/screens/onboarding.tsx createaccount() / createaccountsupabase() sendemailotp() / verifyemailotp() scorepassword() validatedob() / validatename() processavatar()">
+  <header>
+    <div>
+      <h2>Onboarding</h2>
+      <code class="route">#/onboarding</code>
+    </div>
+    <span class="tag">Account creation</span>
+  </header>
+  <div class="grid">
+    <div class="phone-sim">
+      <div class="phone-sim__bar"></div>
+      <div class="phone-sim__title">Onboarding</div>
+      <div class="phone-sim__body">Twelve steps from first launch to a usable account: intent, role, legal name and date of birth, email and phone, password, email OTP, MFA choice, and for medical roles the institution, registry body and credential upload.</div>
+      <div class="phone-sim__file">src/screens/Onboarding.tsx<span>1052 lines</span></div>
+    </div>
+    <div class="detail">
+      <h3>Why it exists</h3>
+      <p>This is where the two experiences diverge. The role chosen here decides which tab bar, which home screen and which permissions the account gets for the rest of its life.</p>
+      <h3>What the screen calls</h3>
+      <table><tr><td class="fn">createAccount() / createAccountSupabase()</td><td class="loc">src/lib/app.ts</td><td>Creates the Supabase user, writes the profile, declares the role, uploads credentials.</td></tr><tr><td class="fn">sendEmailOtp() / verifyEmailOtp()</td><td class="loc">src/lib/auth/supabaseAuth.ts</td><td>Six digit code by email. The user already exists at this point - the OTP created them.</td></tr><tr><td class="fn">scorePassword()</td><td class="loc">src/lib/crypto.ts</td><td>Strength bar. acceptable is the gate, not score: 12 characters is a floor, not one criterion of six.</td></tr><tr><td class="fn">validateDob() / validateName()</td><td class="loc">src/lib/image.ts</td><td>18+ check and name sanitising.</td></tr><tr><td class="fn">processAvatar()</td><td class="loc">src/lib/image.ts</td><td>Client-side crop and resize before upload.</td></tr></table>
+      <h3 class="gotcha-h">Know this when asked</h3>
+      <p class="gotcha">The account exists from the OTP step onward. Abandoning onboarding halfway leaves a real Supabase user with role PATIENT - which is why declare_role() exists as a separate call.</p>
+    </div>
+  </div>
+</article>
+<article class="screen" id="login" data-search="login email and password, then an authenticator code when the account has one. also restores an existing session so returning users skip straight in. src/screens/login.tsx checkpassword() mfarequired() signintotp() useaction()">
+  <header>
+    <div>
+      <h2>Login</h2>
+      <code class="route">#/login</code>
+    </div>
+    <span class="tag">Sign-in and MFA</span>
+  </header>
+  <div class="grid">
+    <div class="phone-sim">
+      <div class="phone-sim__bar"></div>
+      <div class="phone-sim__title">Login</div>
+      <div class="phone-sim__body">Email and password, then an authenticator code when the account has one. Also restores an existing session so returning users skip straight in.</div>
+      <div class="phone-sim__file">src/screens/Login.tsx<span>479 lines</span></div>
+    </div>
+    <div class="detail">
+      <h3>Why it exists</h3>
+      <p>Every security claim in the report starts here. The assurance level, not a local boolean, decides whether a second factor is owed.</p>
+      <h3>What the screen calls</h3>
+      <table><tr><td class="fn">checkPassword()</td><td class="loc">src/lib/app.ts</td><td>Supabase signInWithPassword, or the demo store when VITE_AUTH_MODE is demo.</td></tr><tr><td class="fn">mfaRequired()</td><td class="loc">src/lib/app.ts</td><td>Asks Supabase getAuthenticatorAssuranceLevel(). nextLevel aal2 and currentLevel not aal2 means a code is owed.</td></tr><tr><td class="fn">signInTotp()</td><td class="loc">src/lib/auth/supabaseAuth.ts</td><td>challengeAndVerify against the enrolled factor. Raises the session to AAL2.</td></tr><tr><td class="fn">useAction()</td><td class="loc">src/lib/useAction.ts</td><td>One action at a time, flag always cleared, no double submit.</td></tr></table>
+      <h3 class="gotcha-h">Know this when asked</h3>
+      <p class="gotcha">The session restore used to skip MFA entirely (fixed v2.10.15). A restored session is AAL1, so it must be re-checked, not trusted.</p>
+    </div>
+  </div>
+</article>
+<article class="screen" id="recovery" data-search="account recovery email, emailed six digit code, an authenticator check if one is enrolled, then a new password. every other session is revoked. src/screens/login.tsx (recovery) sendpasswordreset() verifyrecoverycode() resetpasswordafterrecovery()">
+  <header>
+    <div>
+      <h2>Account recovery</h2>
+      <code class="route">#/recover</code>
+    </div>
+    <span class="tag">Password reset</span>
+  </header>
+  <div class="grid">
+    <div class="phone-sim">
+      <div class="phone-sim__bar"></div>
+      <div class="phone-sim__title">Account recovery</div>
+      <div class="phone-sim__body">Email, emailed six digit code, an authenticator check if one is enrolled, then a new password. Every other session is revoked.</div>
+      <div class="phone-sim__file">src/screens/Login.tsx (Recovery)<span>479 lines</span></div>
+    </div>
+    <div class="detail">
+      <h3>Why it exists</h3>
+      <p>A reset link cannot work in this app: it points at the Site URL, and the app loads from https://localhost inside a WebView.</p>
+      <h3>What the screen calls</h3>
+      <table><tr><td class="fn">sendPasswordReset()</td><td class="loc">src/lib/auth/supabaseAuth.ts</td><td>resetPasswordForEmail. The Supabase template must use the token, not the confirmation URL.</td></tr><tr><td class="fn">verifyRecoveryCode()</td><td class="loc">src/lib/auth/supabaseAuth.ts</td><td>verifyOtp type recovery. Exchanges the code for a session.</td></tr><tr><td class="fn">resetPasswordAfterRecovery()</td><td class="loc">src/lib/app.ts</td><td>updateUser, then sign out so the new password must be used.</td></tr></table>
+      <h3 class="gotcha-h">Know this when asked</h3>
+      <p class="gotcha">A recovery session is AAL1, and Supabase refuses a password change from AAL1 once a factor exists - hence the authenticator step in the middle.</p>
+    </div>
+  </div>
+</article>
+<article class="screen" id="patienthome" data-search="patient home calm summary of the health vault: how many results are in range, what is worth discussing, and a route into the calm tools. src/screens/patienthome.tsx panelsummary() / outofrange() useapp()">
+  <header>
+    <div>
+      <h2>Patient home</h2>
+      <code class="route">#/app/home</code>
+    </div>
+    <span class="tag">Patient experience</span>
+  </header>
+  <div class="grid">
+    <div class="phone-sim">
+      <div class="phone-sim__bar"></div>
+      <div class="phone-sim__title">Patient home</div>
+      <div class="phone-sim__body">Calm summary of the health vault: how many results are in range, what is worth discussing, and a route into the calm tools.</div>
+      <div class="phone-sim__file">src/screens/PatientHome.tsx<span>137 lines</span></div>
+    </div>
+    <div class="detail">
+      <h3>Why it exists</h3>
+      <p>Demonstrates the persona split. Same data as the trainee sees, framed as reassurance rather than metrics.</p>
+      <h3>What the screen calls</h3>
+      <table><tr><td class="fn">panelSummary() / outOfRange()</td><td class="loc">src/screens/PatientHome.tsx</td><td>Counts flagged analytes. Exported because notifications and Health reuse them.</td></tr><tr><td class="fn">useApp()</td><td class="loc">src/lib/app.ts</td><td>Subscribes the screen to the store.</td></tr></table>
+      <h3 class="gotcha-h">Know this when asked</h3>
+      <p class="gotcha">outOfRange is pure reference-range arithmetic. Nothing in the app interprets a result clinically, which is the line the Neutralizer must never cross.</p>
+    </div>
+  </div>
+</article>
+<article class="screen" id="medicalhome" data-search="trainee home edge score, weekly minutes and sessions, verification banner, and the nearby leaderboard rows. src/screens/medicalhome.tsx useboard() professionalfeaturesunlocked()">
+  <header>
+    <div>
+      <h2>Trainee home</h2>
+      <code class="route">#/app/home</code>
+    </div>
+    <span class="tag">Medical experience</span>
+  </header>
+  <div class="grid">
+    <div class="phone-sim">
+      <div class="phone-sim__bar"></div>
+      <div class="phone-sim__title">Trainee home</div>
+      <div class="phone-sim__body">Edge Score, weekly minutes and sessions, verification banner, and the nearby leaderboard rows.</div>
+      <div class="phone-sim__file">src/screens/MedicalHome.tsx<span>223 lines</span></div>
+    </div>
+    <div class="detail">
+      <h3>Why it exists</h3>
+      <p>Same route as the patient home. experienceOf(state) picks the component, which is the clearest demonstration of one platform, two experiences.</p>
+      <h3>What the screen calls</h3>
+      <table><tr><td class="fn">useBoard()</td><td class="loc">src/lib/useBoard.ts</td><td>Real leaderboard rows when a backend is configured, the demo array otherwise.</td></tr><tr><td class="fn">professionalFeaturesUnlocked()</td><td class="loc">src/lib/rbac.ts</td><td>Gates trainee features behind verification.</td></tr></table>
+      <h3 class="gotcha-h">Know this when asked</h3>
+      <p class="gotcha">An unverified trainee sees the tab but not the capability. The gate is checked again server-side; the UI gate is convenience, not security.</p>
+    </div>
+  </div>
+</article>
+<article class="screen" id="health" data-search="tests and results lab panels, per-analyte detail with reference ranges, trends, breathing records and previous analyses. src/screens/health.tsx panelsummary() health.lab_panels">
+  <header>
+    <div>
+      <h2>Tests and results</h2>
+      <code class="route">#/app/tests</code>
+    </div>
+    <span class="tag">Health vault</span>
+  </header>
+  <div class="grid">
+    <div class="phone-sim">
+      <div class="phone-sim__bar"></div>
+      <div class="phone-sim__title">Tests and results</div>
+      <div class="phone-sim__body">Lab panels, per-analyte detail with reference ranges, trends, breathing records and previous analyses.</div>
+      <div class="phone-sim__file">src/screens/Health.tsx<span>410 lines</span></div>
+    </div>
+    <div class="detail">
+      <h3>Why it exists</h3>
+      <p>The health domain. Guarded by RLS so a row can only be read by its subject.</p>
+      <h3>What the screen calls</h3>
+      <table><tr><td class="fn">panelSummary()</td><td class="loc">src/screens/PatientHome.tsx</td><td>Shared with the home screens.</td></tr><tr><td class="fn">health.lab_panels</td><td class="loc">supabase/migrations/0001</td><td>Separate schema from identity and training, on purpose.</td></tr></table>
+      <h3 class="gotcha-h">Know this when asked</h3>
+      <p class="gotcha">Health, identity and training are three schemas with no join path exposed to the client. That separation is architectural, not policy.</p>
+    </div>
+  </div>
+</article>
+<article class="screen" id="calm" data-search="calm the neutralizer symptom check, guided breathing, grounding, worry patterns, warning signs and past sessions. src/screens/calm.tsx runsafetygate() buildreassurance() evaluatecooldown() screentext() / isblocked()">
+  <header>
+    <div>
+      <h2>Calm</h2>
+      <code class="route">#/app/calm</code>
+    </div>
+    <span class="tag">Anxiety tools</span>
+  </header>
+  <div class="grid">
+    <div class="phone-sim">
+      <div class="phone-sim__bar"></div>
+      <div class="phone-sim__title">Calm</div>
+      <div class="phone-sim__body">The Neutralizer symptom check, guided breathing, grounding, worry patterns, warning signs and past sessions.</div>
+      <div class="phone-sim__file">src/screens/Calm.tsx<span>730 lines</span></div>
+    </div>
+    <div class="detail">
+      <h3>Why it exists</h3>
+      <p>The most safety-sensitive surface in the app. It must reassure without ever diagnosing.</p>
+      <h3>What the screen calls</h3>
+      <table><tr><td class="fn">runSafetyGate()</td><td class="loc">src/lib/safety.ts</td><td>Red-flag questions. Any trigger routes to emergency advice instead of reassurance.</td></tr><tr><td class="fn">buildReassurance()</td><td class="loc">src/lib/safety.ts</td><td>Produces the wording, framed for a consultation rather than a conclusion.</td></tr><tr><td class="fn">evaluateCooldown()</td><td class="loc">src/lib/safety.ts</td><td>Stops compulsive re-checking, which is a known harm in health-anxiety apps.</td></tr><tr><td class="fn">screenText() / isBlocked()</td><td class="loc">src/lib/moderation.ts</td><td>Filters free text before it is stored.</td></tr></table>
+      <h3 class="gotcha-h">Know this when asked</h3>
+      <p class="gotcha">The cooldown is a feature, not a limitation. Say so: unlimited symptom checking makes health anxiety worse.</p>
+    </div>
+  </div>
+</article>
+<article class="screen" id="train" data-search="surgeon's edge three distinct drills - layered resistance, suture path, tremor hold - with sensor preparation, calibration, the run itself, and a scored result. src/screens/train.tsx sensorsource computebaseline() rulesfor() / tiltrange() / holdtolerance() / suturepath() looksunattended() scorerun() / edgebreakdown() submitsession()">
+  <header>
+    <div>
+      <h2>Surgeon's Edge</h2>
+      <code class="route">#/app/train</code>
+    </div>
+    <span class="tag">Training games</span>
+  </header>
+  <div class="grid">
+    <div class="phone-sim">
+      <div class="phone-sim__bar"></div>
+      <div class="phone-sim__title">Surgeon's Edge</div>
+      <div class="phone-sim__body">Three distinct drills - Layered Resistance, Suture Path, Tremor Hold - with sensor preparation, calibration, the run itself, and a scored result.</div>
+      <div class="phone-sim__file">src/screens/Train.tsx<span>982 lines</span></div>
+    </div>
+    <div class="detail">
+      <h3>Why it exists</h3>
+      <p>The most technically interesting part of the app: real gyroscope input, per-exercise mechanics and server-derived scoring.</p>
+      <h3>What the screen calls</h3>
+      <table><tr><td class="fn">SensorSource</td><td class="loc">src/lib/training.ts</td><td>One sensor attached, never two. Orientation preferred, motion as fallback, raw degrees out.</td></tr><tr><td class="fn">computeBaseline()</td><td class="loc">src/lib/training.ts</td><td>Calibration quality in degrees. Full marks below 0.6, zero above 4.0.</td></tr><tr><td class="fn">rulesFor() / tiltRange() / holdTolerance() / suturePath()</td><td class="loc">src/lib/training.ts</td><td>Per-exercise mechanics and difficulty curve.</td></tr><tr><td class="fn">looksUnattended()</td><td class="loc">src/lib/training.ts</td><td>Flags a phone left on a table. Flagged runs score zero.</td></tr><tr><td class="fn">scoreRun() / edgeBreakdown()</td><td class="loc">src/lib/training.ts</td><td>Per-exercise weightings produce the score.</td></tr><tr><td class="fn">submitSession()</td><td class="loc">src/lib/auth/trainingBoard.ts</td><td>Posts the run; the database derives the Edge Score.</td></tr></table>
+      <h3 class="gotcha-h">Know this when asked</h3>
+      <p class="gotcha">Each exercise has its own ScoreProfile. Before v2.9.0 all three ran one identical loop, which is worth mentioning as a deliberate rework.</p>
+    </div>
+  </div>
+</article>
+<article class="screen" id="scores" data-search="scores and leaderboard skill breakdown, weekly change, and the full board with everyone and cohort tabs plus your own standing. src/screens/scores.tsx fetchboard() / fetchstanding() sethandleremote() validatehandle()">
+  <header>
+    <div>
+      <h2>Scores and leaderboard</h2>
+      <code class="route">#/app/train/scores</code>
+    </div>
+    <span class="tag">Progress and ranking</span>
+  </header>
+  <div class="grid">
+    <div class="phone-sim">
+      <div class="phone-sim__bar"></div>
+      <div class="phone-sim__title">Scores and leaderboard</div>
+      <div class="phone-sim__body">Skill breakdown, weekly change, and the full board with Everyone and cohort tabs plus your own standing.</div>
+      <div class="phone-sim__file">src/screens/Scores.tsx<span>371 lines</span></div>
+    </div>
+    <div class="detail">
+      <h3>Why it exists</h3>
+      <p>Shows the derive-on-the-server principle: the client cannot write a score.</p>
+      <h3>What the screen calls</h3>
+      <table><tr><td class="fn">fetchBoard() / fetchStanding()</td><td class="loc">src/lib/auth/trainingBoard.ts</td><td>SECURITY DEFINER RPCs. RLS stops a client reading other rows, so ranking happens server-side.</td></tr><tr><td class="fn">setHandleRemote()</td><td class="loc">src/lib/auth/trainingBoard.ts</td><td>Renames on the board. Uniqueness and shape are database constraints.</td></tr><tr><td class="fn">validateHandle()</td><td class="loc">src/lib/training.ts</td><td>Instant client feedback; the database is the authority.</td></tr></table>
+      <h3 class="gotcha-h">Know this when asked</h3>
+      <p class="gotcha">The board returns handle and score only - never a user_id - so it cannot be joined back to a person.</p>
+    </div>
+  </div>
+</article>
+<article class="screen" id="profile" data-search="profile account, experience switch, verification, reminders, security, devices, audit log, data and consents, accessibility. src/screens/profile.tsx usestepup() sensitive_operations / stepupvalid() changeexperience()">
+  <header>
+    <div>
+      <h2>Profile</h2>
+      <code class="route">#/app/profile</code>
+    </div>
+    <span class="tag">Settings hub</span>
+  </header>
+  <div class="grid">
+    <div class="phone-sim">
+      <div class="phone-sim__bar"></div>
+      <div class="phone-sim__title">Profile</div>
+      <div class="phone-sim__body">Account, experience switch, verification, reminders, security, devices, audit log, data and consents, accessibility.</div>
+      <div class="phone-sim__file">src/screens/Profile.tsx<span>548 lines</span></div>
+    </div>
+    <div class="detail">
+      <h3>Why it exists</h3>
+      <p>Where the step-up gate lives, and where most compliance controls are reachable.</p>
+      <h3>What the screen calls</h3>
+      <table><tr><td class="fn">useStepUp()</td><td class="loc">src/screens/Profile.tsx</td><td>Re-authentication before a sensitive operation: a real TOTP or password check, not a local flag.</td></tr><tr><td class="fn">SENSITIVE_OPERATIONS / stepUpValid()</td><td class="loc">src/lib/rbac.ts</td><td>What needs a step-up and for how long (5 minutes).</td></tr><tr><td class="fn">changeExperience()</td><td class="loc">src/lib/app.ts</td><td>Switches persona, gated by a step-up.</td></tr></table>
+      <h3 class="gotcha-h">Know this when asked</h3>
+      <p class="gotcha">Until v2.10.10 both step-up buttons just set a timestamp. It now verifies, and failures write a STEP_UP_FAILURE audit row.</p>
+    </div>
+  </div>
+</article>
+<article class="screen" id="security" data-search="sign-in and mfa password change, authenticator enrolment and removal, recovery codes, device list, and session revocation. src/screens/securityscreens.tsx totpsetup unenrolltotp() / eraseaccount()">
+  <header>
+    <div>
+      <h2>Sign-in and MFA</h2>
+      <code class="route">#/app/profile/security</code>
+    </div>
+    <span class="tag">Security settings</span>
+  </header>
+  <div class="grid">
+    <div class="phone-sim">
+      <div class="phone-sim__bar"></div>
+      <div class="phone-sim__title">Sign-in and MFA</div>
+      <div class="phone-sim__body">Password change, authenticator enrolment and removal, recovery codes, device list, and session revocation.</div>
+      <div class="phone-sim__file">src/screens/SecurityScreens.tsx<span>433 lines</span></div>
+    </div>
+    <div class="detail">
+      <h3>Why it exists</h3>
+      <p>Every claim about MFA in the report is demonstrable here on a real device.</p>
+      <h3>What the screen calls</h3>
+      <table><tr><td class="fn">TotpSetup</td><td class="loc">src/screens/TotpSetup.tsx</td><td>QR enrolment plus manual secret. Verified by challengeAndVerify.</td></tr><tr><td class="fn">unenrollTotp() / eraseAccount()</td><td class="loc">src/lib/auth/supabaseAuth.ts</td><td>Removing a verified factor needs AAL2; account erasure is the AAL1-safe path.</td></tr></table>
+      <h3 class="gotcha-h">Know this when asked</h3>
+      <p class="gotcha">All six digit inputs use maxLength 12 then strip non-digits, because authenticator apps copy codes with a space in them.</p>
+    </div>
+  </div>
+</article>
+<article class="screen" id="reminders" data-search="reminders one daily reminder, a time picker, a preview of today's message, and an instant test. src/screens/notificationsettings.tsx pickreminder() scheduledaily() initnotificationrouting()">
+  <header>
+    <div>
+      <h2>Reminders</h2>
+      <code class="route">#/app/profile/reminders</code>
+    </div>
+    <span class="tag">Notifications</span>
+  </header>
+  <div class="grid">
+    <div class="phone-sim">
+      <div class="phone-sim__bar"></div>
+      <div class="phone-sim__title">Reminders</div>
+      <div class="phone-sim__body">One daily reminder, a time picker, a preview of today's message, and an instant test.</div>
+      <div class="phone-sim__file">src/screens/NotificationSettings.tsx<span>184 lines</span></div>
+    </div>
+    <div class="detail">
+      <h3>Why it exists</h3>
+      <p>Local notifications, not push: no Firebase, no server, no cost, works offline.</p>
+      <h3>What the screen calls</h3>
+      <table><tr><td class="fn">pickReminder()</td><td class="loc">src/lib/notifications.ts</td><td>Chooses the message from real state - days since last session, streak, gap to personal best, flagged results.</td></tr><tr><td class="fn">scheduleDaily()</td><td class="loc">src/lib/notifications.ts</td><td>Schedules with on hour and minute, the cron-style branch. at plus repeats is wrong and repeats at the wrong interval.</td></tr><tr><td class="fn">initNotificationRouting()</td><td class="loc">src/lib/notifications.ts</td><td>A tap sets the hash, so the app's own guards still apply.</td></tr></table>
+      <h3 class="gotcha-h">Know this when asked</h3>
+      <p class="gotcha">The plugin is read off window.Capacitor.Plugins, not dynamically imported - a stalled chunk fetch once wedged every control on the screen.</p>
+    </div>
+  </div>
+</article>
+<article class="screen" id="accessibility" data-search="accessibility day/night/auto, high contrast, four text sizes, three typefaces, bold text, larger tap targets, extra line spacing, and a live preview. src/screens/accessibility.tsx applyprefs() font_stacks">
+  <header>
+    <div>
+      <h2>Accessibility</h2>
+      <code class="route">#/app/profile/accessibility</code>
+    </div>
+    <span class="tag">Display settings</span>
+  </header>
+  <div class="grid">
+    <div class="phone-sim">
+      <div class="phone-sim__bar"></div>
+      <div class="phone-sim__title">Accessibility</div>
+      <div class="phone-sim__body">Day/night/auto, high contrast, four text sizes, three typefaces, bold text, larger tap targets, extra line spacing, and a live preview.</div>
+      <div class="phone-sim__file">src/screens/Accessibility.tsx<span>280 lines</span></div>
+    </div>
+    <div class="detail">
+      <h3>Why it exists</h3>
+      <p>A health app that cannot be read is not accessible. This is the easiest section to demo convincingly.</p>
+      <h3>What the screen calls</h3>
+      <table><tr><td class="fn">applyPrefs()</td><td class="loc">src/lib/theme.ts</td><td>Writes data attributes on html; nothing reads the preferences directly.</td></tr><tr><td class="fn">FONT_STACKS</td><td class="loc">src/lib/theme.ts</td><td>Families Android actually ships, plus metrics so Legible differs even when the family resolves the same.</td></tr></table>
+      <h3 class="gotcha-h">Know this when asked</h3>
+      <p class="gotcha">Reduce motion was removed on purpose: Android already has that switch and the app honours prefers-reduced-motion.</p>
+    </div>
+  </div>
+</article>
+<article class="screen" id="admin" data-search="review desk separate console with its own sign-in: triage, queue, applicant sheet with documents, and the four decisions. src/screens/adminconsole.tsx isadmin() reviewqueue() / deskstats() decidereview() opencredential()">
+  <header>
+    <div>
+      <h2>Review desk</h2>
+      <code class="route">#/admin</code>
+    </div>
+    <span class="tag">Verification admin</span>
+  </header>
+  <div class="grid">
+    <div class="phone-sim">
+      <div class="phone-sim__bar"></div>
+      <div class="phone-sim__title">Review desk</div>
+      <div class="phone-sim__body">Separate console with its own sign-in: triage, queue, applicant sheet with documents, and the four decisions.</div>
+      <div class="phone-sim__file">src/screens/AdminConsole.tsx<span>619 lines</span></div>
+    </div>
+    <div class="detail">
+      <h3>Why it exists</h3>
+      <p>Verification is a different job, not a trainee with extra buttons - hence a separate surface with no tab bar.</p>
+      <h3>What the screen calls</h3>
+      <table><tr><td class="fn">isAdmin()</td><td class="loc">src/lib/auth/admin.ts</td><td>Server check against identity.admins. Authentication is not authorisation.</td></tr><tr><td class="fn">reviewQueue() / deskStats()</td><td class="loc">src/lib/auth/admin.ts</td><td>The queue view and the counters, which 0009 aligned so they cannot disagree.</td></tr><tr><td class="fn">decideReview()</td><td class="loc">src/lib/auth/admin.ts</td><td>Records the decision against the reviewer. Refuses self-review.</td></tr><tr><td class="fn">openCredential()</td><td class="loc">src/lib/auth/admin.ts</td><td>Two minute signed URL, and the view is written to the audit log.</td></tr></table>
+      <h3 class="gotcha-h">Know this when asked</h3>
+      <p class="gotcha">There is no admin password. It is an ordinary account whose id is in identity.admins, and AAL2 is enforced if the reviewer has TOTP.</p>
+    </div>
+  </div>
+</article>
+
+<section class="block" id="libs">
+  <h2>Shared code</h2>
+  <p>Screens are thin. Almost every rule lives in one of these files.</p>
+  <table><tr><td class="fn">src/lib/app.ts</td><td class="loc">775</td><td>The spine. Account creation, sign-in, logout, MFA checks, verification, experience switching. Every screen talks to this rather than to Supabase directly.</td></tr><tr><td class="fn">src/lib/store.ts</td><td class="loc">214</td><td>The local store and the audit writer. A tiny subscribe/set store - no Redux - plus audit() and notify().</td></tr><tr><td class="fn">src/lib/types.ts</td><td class="loc">273</td><td>Every shape in the app, and the closest thing to a data dictionary.</td></tr><tr><td class="fn">src/lib/training.ts</td><td class="loc">677</td><td>Exercise definitions, sensor source, calibration, per-exercise mechanics, scoring and handle rules.</td></tr><tr><td class="fn">src/lib/notifications.ts</td><td class="loc">411</td><td>Daily reminders: message selection, scheduling, permission, tap routing.</td></tr><tr><td class="fn">src/lib/auth/supabaseAuth.ts</td><td class="loc">336</td><td>Every direct Supabase auth call: OTP, password, TOTP, recovery, erasure.</td></tr><tr><td class="fn">src/lib/auth/admin.ts</td><td class="loc">293</td><td>Review desk data access, all through RPCs.</td></tr><tr><td class="fn">src/lib/auth/backend.ts</td><td class="loc">184</td><td>Hydrates the local store from Supabase after sign-in.</td></tr><tr><td class="fn">src/lib/safety.ts</td><td class="loc">209</td><td>Red-flag gate, cooldown and reassurance wording for the Neutralizer.</td></tr><tr><td class="fn">src/lib/moderation.ts</td><td class="loc">225</td><td>Text screening before anything is stored.</td></tr><tr><td class="fn">src/lib/crypto.ts</td><td class="loc">190</td><td>Password hashing and strength, OTP issue and validation, recovery codes.</td></tr><tr><td class="fn">src/lib/rbac.ts</td><td class="loc">136</td><td>Permissions, sensitive operations, step-up TTL, session timeouts.</td></tr><tr><td class="fn">src/lib/theme.ts</td><td class="loc">148</td><td>Accessibility preferences applied as data attributes on html.</td></tr><tr><td class="fn">src/lib/platform.ts</td><td class="loc">158</td><td>The only file that knows it is running natively: haptics, sensors, status bar.</td></tr><tr><td class="fn">src/lib/auth/trainingBoard.ts</td><td class="loc">112</td><td>The five leaderboard RPC calls.</td></tr><tr><td class="fn">src/lib/useAction.ts</td><td class="loc">64</td><td>One async action at a time, flag always cleared. Fixes a whole class of stuck buttons.</td></tr><tr><td class="fn">src/lib/useBoard.ts</td><td class="loc">61</td><td>Shared leaderboard rows and rank, with a demo fallback.</td></tr><tr><td class="fn">src/components/ui.tsx</td><td class="loc">269</td><td>Button, Card, Sheet, Field, PasswordInput, Metric, Icon. Learn this file early - it is used everywhere.</td></tr><tr><td class="fn">src/components/shell.tsx</td><td class="loc">109</td><td>PhoneShell, NavBar and the tab definitions for both personas.</td></tr><tr><td class="fn">src/components/tray/SurgicalTray.tsx</td><td class="loc">266</td><td>The surgical-tray navigation for the trainee experience.</td></tr></table>
+</section>
+
+<section class="block" id="db">
+  <h2>The database, in order</h2>
+  <p>Each migration is numbered and applied once. Read them in order - several exist because an earlier one was wrong, and the comments say why.</p>
+  <table><tr><td class="fn">0001_domains_and_rls.sql</td><td colspan="2">The foundation: five schemas, RLS on everything, the JWT claims hook, and the Edge Score trigger.</td></tr><tr><td class="fn">0002_seed_assurance.sql</td><td colspan="2">Neutralised to a no-op. Its trigger cast text to enum and broke every signup with 'Database error saving new user'.</td></tr><tr><td class="fn">0003_defensive_provision.sql</td><td colspan="2">The fail-safe provisioning trigger that replaced it, with explicit enum casts.</td></tr><tr><td class="fn">0004_role_on_signup.sql</td><td colspan="2">Self-declared roles, capped at PENDING. declare_role() is the one narrow doorway.</td></tr><tr><td class="fn">0005_admin_review.sql</td><td colspan="2">The review desk: admins allow-list, queue view, decide_review() which refuses self-review.</td></tr><tr><td class="fn">0006_review_automation.sql</td><td colspan="2">Triage scoring, known institutions and registry bodies, desk statistics.</td></tr><tr><td class="fn">0007_credential_storage.sql</td><td colspan="2">Private bucket, write-only for applicants, two minute signed URLs, audited opens.</td></tr><tr><td class="fn">0008_account_erasure.sql</td><td colspan="2">erase_my_account(), which works at AAL1 and cascades to MFA factors.</td></tr><tr><td class="fn">0009_queue_stats_alignment.sql</td><td colspan="2">Fixed a queue that showed nothing while the counter said one, and the missing grants behind it.</td></tr><tr><td class="fn">0010_leaderboards.sql</td><td colspan="2">Chosen handles, session submission with limits, and the two ranked boards.</td></tr></table>
+</section>
+
+</main>
+<footer>Synaptix v2.12.1 - generated from the repository, not from memory.</footer>
+<script>
+ const q = document.getElementById('q');
+ q.addEventListener('input', () => {
+   const t = q.value.trim().toLowerCase();
+   document.querySelectorAll('.screen').forEach(el => {
+     el.classList.toggle('hidden', t !== '' && !el.dataset.search.includes(t));
+   });
+ });
+</script>
+</body></html>

@@ -43,6 +43,10 @@ get the app onto a phone.
 | **[docs/TESTER-SETUP.md](docs/TESTER-SETUP.md)** | Putting the APK on other people's phones with working email, MFA and admin access |
 | **[docs/NOTIFICATIONS.md](docs/NOTIFICATIONS.md)** | Daily reminders: why local rather than push, what each persona is sent, and the FCM seam |
 | **[docs/LEADERBOARDS.md](docs/LEADERBOARDS.md)** | Real boards: server-derived Edge Score, chosen handles, and what stops a client inventing a score |
+| **[docs/handover/TEAM-GUIDE.md](docs/handover/TEAM-GUIDE.md)** | Every feature in plain language, the questions we expect, and the demo script |
+| **[docs/handover/code-tour.html](docs/handover/code-tour.html)** | Screen by screen: the file behind it, what it calls, and the trap in it. Open in a browser |
+| **[docs/handover/LEARNING-PLAN.md](docs/handover/LEARNING-PLAN.md)** | Three weeks to get five more people fluent in this codebase |
+| **docs/handover/Synaptix-presentation.pptx** | Ten slides, about 9 minutes 30, with speaker notes and timings |
 | [docs/UPDATING.md](docs/UPDATING.md) | Applying a new build without destroying `.git` |
 | **[docs/v3](docs/v3/)** | Auth plan, adversarial testing, AI plan |
 | [docs/v2](docs/v2/) | Design system, navigation, asset pipeline, screens, content and security |
