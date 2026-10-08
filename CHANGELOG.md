@@ -7,9 +7,12 @@ merged into it, and the summaries are those commits' subjects.
 Branches are merged with `--no-ff` so each piece of work stays visible as a
 unit. See `docs/GIT-WORKFLOW.md`.
 
-## v2.12.6 (unreleased)  -  2026-10-08
+## v2.12.6  -  2026-10-08
 
+- Document all ten migrations, and check that it stays true
 - Record v2.12.5 in the changelog
+
+Branches: `docs/migration-table`
 
 ## v2.12.5  -  2026-10-08
 
