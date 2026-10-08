@@ -63,7 +63,18 @@ export default function AdminConsole() {
 function Screen({ children }: { children: React.ReactNode }) {
   return (
     <div className="stage">
-      <div className="phone phone--admin">
+      {/*
+        * data-experience is what defines --accent and friends (see the
+        * [data-experience='...'] blocks in styles.css). The console renders
+        * outside PhoneShell, which is where the rest of the app picks that
+        * attribute up, so every accent token was undefined here: the primary
+        * decision button resolved `background: var(--accent)` to nothing and
+        * rendered as bare text, while Reject looked correct only because
+        * --urgent is defined at :root. Declaring the trainee palette gives
+        * the desk the same clinical blue as the rest of the app, in light
+        * and dark, with no separate set of colours to maintain.
+        */}
+      <div className="phone phone--admin" data-experience="MEDICAL_TRAINEE">
         {/* Reserves the OS status-bar height. The console renders outside
             PhoneShell, which is what normally does this, so without it the
             header sat directly under the clock and signal icons. */}

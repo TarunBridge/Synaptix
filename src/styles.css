@@ -1300,14 +1300,22 @@ html[data-contrast='high'] .chip.chip[aria-pressed='true'] {
   color: var(--text);
   display: flex; flex-direction: column;
 }
-/* Colour every text node, not just headings.
-   The first attempt targeted h1/h2/h3, but the desk header is a
-   div.strong and .strong only sets font-weight - so it stayed at the
-   browser default black while the rest of the app used --text. Setting
-   the colour on the container and letting it inherit is the fix; the
-   explicit rules below are for elements that carry their own colour. */
-.phone--admin,
-.phone--admin * { color: inherit; }
+/*
+ * Text colour on the console.
+ *
+ * This was `.phone--admin, .phone--admin * { color: inherit }`, which set
+ * the colour of EVERY descendant - including buttons. `.phone--admin *`
+ * and `.btn` have the same specificity, and the admin block sits later in
+ * this file, so it won: a primary button's own `color: var(--accent-ink)`
+ * was overridden by the inherited body colour, and the four
+ * `.phone--admin .btn--*` patches underneath existed only to undo that.
+ *
+ * Setting the colour once on the container and letting normal inheritance
+ * do the rest fixes the original complaint - a div.strong header falling
+ * back to browser black - without reaching into controls that already
+ * know their own colour.
+ */
+.phone--admin { color: var(--text); }
 .phone--admin h1,
 .phone--admin h2,
 .phone--admin h3,
@@ -1316,10 +1324,6 @@ html[data-contrast='high'] .chip.chip[aria-pressed='true'] {
 .phone--admin .dim { color: var(--text-dim); }
 .phone--admin .faint,
 .phone--admin .eyebrow { color: var(--text-faint); }
-.phone--admin .btn { color: var(--accent-ink); }
-.phone--admin .btn--ghost { color: var(--accent-strong); }
-.phone--admin .btn--quiet { color: var(--text-dim); }
-.phone--admin .btn--danger { color: var(--urgent); }
 
 /* Reserves the OS status bar. PhoneShell does this for the rest of the
    app via .statusbar; the console renders outside it, so the header was
