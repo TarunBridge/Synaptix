@@ -36,6 +36,7 @@ get the app onto a phone.
 
 | | |
 | --- | --- |
+| **[CHANGELOG.md](CHANGELOG.md)** | Every tagged release, generated from the Git history |
 | **[docs/TECH-STACK.md](docs/TECH-STACK.md)** | Every technology used, and what was deliberately avoided |
 | **[docs/GIT-WORKFLOW.md](docs/GIT-WORKFLOW.md)** | Branching model, commit style, release procedure |
 | **[docs/REVIEW-DESK.md](docs/REVIEW-DESK.md)** | Admin verification desk, and why applicants cannot self-approve |
