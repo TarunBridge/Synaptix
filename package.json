@@ -1,7 +1,7 @@
 {
   "name": "synaptix",
   "private": true,
-  "version": "2.12.4",
+  "version": "2.12.5",
   "type": "module",
   "scripts": {
     "build": "tsc -b && vite build",
@@ -21,7 +21,9 @@
     "sync:web": "npm run build && node scripts/check-gradle.mjs && cap sync android && node scripts/vendor-capacitor.mjs",
     "test:db": "bash supabase/tests/run.sh",
     "check:gradle": "node scripts/check-gradle.mjs",
-    "assets:sync": "npm run build && cap copy android"
+    "assets:sync": "npm run build && cap copy android",
+    "verify": "node scripts/verify-release.mjs",
+    "changelog": "node scripts/changelog.mjs"
   },
   "dependencies": {
     "@capacitor/app": "^7.1.2",

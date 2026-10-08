@@ -78,16 +78,27 @@ git tag -a v2.6.0 -m "v2.6.0 - summary"
 git push origin master --tags
 ```
 
-Three places carry the version and all three must match the tag:
+Run `npm run verify` before tagging. It reads every place the version
+appears and fails if they disagree, checks the files the docs promise still
+exist, checks that deliberately deleted code has not returned, and catches a
+stale `splash.png` sitting beside `splash.jpg` - which breaks the Gradle
+resource merger.
+
+Then `npm run changelog` regenerates CHANGELOG.md from the tags.
+
+Five places carry the version and all five must match the tag:
 
 1. `package.json` -> `version`
 2. `src/lib/version.ts` -> `APP_VERSION`, printed at the bottom of Profile and
    the only way to tell a stale APK from a current one on the phone
 3. `README.md` -> the version line under the title
+4. `CHANGELOG.md` -> the newest entry, via `npm run changelog`
+5. `docs/handover/*` -> the "written against" lines
 
 The third was missed for forty-odd releases: the README still announced v2.5.0
 while the app was on v2.12.3. It is the first thing anyone reads on GitHub, so
-it is the worst one to let drift.
+it is the worst one to let drift. `npm run verify` now checks all five, which
+is why it exists.
 
 Tag once and push it. Re-tagging an already-published version causes
 `! [rejected] (already exists)` on the next push; bump to the next patch number

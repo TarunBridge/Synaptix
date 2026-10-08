@@ -4,7 +4,7 @@ For the six of us presenting this. Read it once end to end - it takes about
 40 minutes - then use it as a lookup. Every number here was read off the
 repository, not remembered.
 
-Written against v2.12.1.
+Written against v2.12.5
 
 ---
 
