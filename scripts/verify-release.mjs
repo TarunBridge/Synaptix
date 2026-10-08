@@ -97,6 +97,15 @@ for (const m of migs) {
 }
 ok(`${migs.length} migrations, ${migs[0]} to ${migs.at(-1)}`)
 
+// The README documents each migration in a table. It listed five while ten
+// existed, because adding a migration and describing it are two separate
+// habits and only one of them is forced by the build.
+const readmeText = read('README.md')
+const undocumented = migs.filter((m) => !readmeText.includes(m))
+undocumented.length
+  ? bad(`README.md does not document: ${undocumented.join(', ')}`)
+  : ok('README.md documents every migration')
+
 // ── 5. Native version follows package.json ──────────────────
 console.log('\nAndroid build')
 const gradle = read('android/app/build.gradle')

@@ -1,6 +1,6 @@
 # Synaptix
 
-**Version 2.12.5** - an installed Android app with real Supabase authentication,
+**Version 2.12.6** - an installed Android app with real Supabase authentication,
 authenticator-app MFA, a role model enforced by the database rather than the
 client, a professional verification desk, three sensor-driven training drills
 scored on the server, live leaderboards, daily reminders and a full
@@ -84,6 +84,11 @@ Schema lives in `supabase/migrations/`, applied in order:
 | `0003_defensive_provision.sql` | Fail-safe user provisioning with explicit enum casts and guarded steps |
 | `0004_role_on_signup.sql` | Self-declared role, capped at `PENDING`; professional-record insert policy |
 | `0005_admin_review.sql` | Review desk: `identity.admins` allow-list, audited `decide_review()`, and removal of self-approval |
+| `0006_review_automation.sql` | Triage scoring against known institutions and registry bodies, desk statistics, bulk decisions that refuse bulk verification |
+| `0007_credential_storage.sql` | Private `credentials` bucket: applicants write but never read back, two-minute signed URLs, every open written to the audit log |
+| `0008_account_erasure.sql` | `erase_my_account()`, which works at AAL1 and cascades through MFA factors - unenrolling a verified factor needs AAL2, which a restored session never has |
+| `0009_queue_stats_alignment.sql` | Fixed a desk that counted one pending application and listed none: the queue view and the statistics used different predicates, and three tables created after 0001 never received their grants |
+| `0010_leaderboards.sql` | Chosen handles constrained in the database, session submission with range, duration and rate limits, and the two ranked boards |
 
 **Self-asserted vs system-concluded** is the organising principle.
 `identity.profiles` is the user's to edit. `identity.assurance` carries role and
