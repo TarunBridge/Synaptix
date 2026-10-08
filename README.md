@@ -1,14 +1,27 @@
 # Synaptix
 
-**Version 2.5.0** - real Supabase authentication, authenticator-app MFA, a role
-model enforced by the database rather than the client, and a dedicated review
-desk for professional verification.
+**Version 2.12.4** - an installed Android app with real Supabase authentication,
+authenticator-app MFA, a role model enforced by the database rather than the
+client, a professional verification desk, three sensor-driven training drills
+scored on the server, live leaderboards, daily reminders and a full
+accessibility layer.
 
 A working mobile app built to the blueprint: **one platform, two experiences.**
 
 Shared authentication, data infrastructure and compliance controls - with navigation,
 terminology, visual hierarchy and default actions that adapt to the user's declared
 persona.
+
+| | |
+| --- | --- |
+| Patient | Health vault in plain language, and calm tools that refuse to feed health anxiety |
+| Medical trainee | Surgeon's Edge: gyroscope-driven drills, an Edge Score the server derives, cohort leaderboards |
+| Enforced where it counts | Row Level Security on every table, roles capped at PENDING until a human verifies, scores no client can write, an append-only audit trail |
+| Proven | 50 adversarial database tests, each an attack that must fail - `npm run test:db` |
+
+Full release history in **[CHANGELOG.md](CHANGELOG.md)**. The version above is
+the one in `package.json` and `src/lib/version.ts`; the app shows it at the
+bottom of Profile.
 
 ```bash
 npm install
