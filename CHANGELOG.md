@@ -7,8 +7,12 @@ merged into it, and the summaries are those commits' subjects.
 Branches are merged with `--no-ff` so each piece of work stays visible as a
 unit. See `docs/GIT-WORKFLOW.md`.
 
-## v2.13.0  -  2026-10-08
+## v2.13.1 (unreleased)  -  2026-10-28
 
+
+## v2.13.0  -  2026-10-28
+
+- feat: bind every account to SA ID for lab linkage
 - Record v2.12.6 in the changelog
 
 ## v2.12.6  -  2026-10-08

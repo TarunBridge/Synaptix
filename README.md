@@ -1,6 +1,6 @@
 # Synaptix
 
-**Version 2.13.0** - an installed Android app with real Supabase authentication,
+**Version 2.13.1** - an installed Android app with real Supabase authentication,
 authenticator-app MFA, a role model enforced by the database rather than the
 client, a professional verification desk, three sensor-driven training drills
 scored on the server, live leaderboards, daily reminders and a full

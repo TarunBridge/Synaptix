@@ -14,6 +14,7 @@ import {
   validateDob, validateName,
 } from '../lib/image'
 import { normaliseId, validateSaId } from '../lib/saId'
+import { TERMS_OF_USE, PRIVACY_NOTICE, HEALTH_CONSENT, TERMS_VERSION, PRIVACY_VERSION } from '../lib/legal'
 import type { MfaMethod, Role } from '../lib/types'
 import { audit } from '../lib/store'
 
@@ -40,6 +41,7 @@ export default function Onboarding() {
   const steps = useMemo(() => stepsFor(draft), [draft])
   const step = steps[Math.min(i, steps.length - 1)]
   const exp = draft.intent ? experienceForRole(draft.role ?? roleFromIntent(draft.intent)) : 'PATIENT'
+  const [legal, setLegal] = useState<'terms' | 'privacy' | 'health' | null>(null)
 
   const set = (p: Partial<DraftAccount>) => setDraft((d) => ({ ...d, ...p }))
   const next = () => setI((n) => n + 1)
@@ -102,9 +104,23 @@ export default function Onboarding() {
           {step === 'studentMethod' && <StudentMethodStep draft={draft} set={set} onNext={next} />}
           {step === 'registration' && <RegistrationStep draft={draft} set={set} onNext={next} />}
           {step === 'documents' && <DocumentsStep draft={draft} set={set} onNext={next} />}
-          {step === 'consent' && <ConsentStep draft={draft} set={set} onNext={steps.includes('review') ? next : finish} isLast={!steps.includes('review')} busy={finishing} error={finishErr} />}
+          {step === 'consent' && <ConsentStep draft={draft} set={set} onNext={steps.includes('review') ? next : finish} isLast={!steps.includes('review')} busy={finishing} error={finishErr} onView={setLegal} />}
           {step === 'review' && <ReviewStep draft={draft} onFinish={finish} busy={finishing} error={finishErr} />}
+
+          {/* Persistent T&C link - visible on every step except welcome/reviews */}
+          {step !== 'welcome' && step !== 'review' && (
+            <div className="center mt-16" style={{ padding: '12px 0 8px' }}>
+              <p className="tiny faint" style={{ lineHeight: 1.5 }}>
+                By continuing you agree to our{' '}
+                <button className="link" style={{ color: 'var(--accent)', textDecoration: 'underline', background: 'none', border: 0, padding: 0, font: 'inherit', cursor: 'pointer' }} onClick={() => setLegal('terms')}>Terms of Use</button>
+                {' '}and{' '}
+                <button className="link" style={{ color: 'var(--accent)', textDecoration: 'underline', background: 'none', border: 0, padding: 0, font: 'inherit', cursor: 'pointer' }} onClick={() => setLegal('privacy')}>Privacy Notice</button>
+                .
+              </p>
+            </div>
+          )}
         </div>
+        {legal && <LegalSheet kind={legal} onClose={() => setLegal(null)} />}
       </div>
     </PhoneShell>
   )
@@ -980,33 +996,40 @@ const CONSENTS = [
   { id: 'marketing', label: 'Send me product updates', required: false },
 ]
 
-function ConsentStep({ draft, set, onNext, isLast, busy, error }: StepProps & {
-  isLast: boolean; busy?: boolean; error?: string
+function ConsentStep({ draft, set, onNext, isLast, busy, error, onView }: StepProps & {
+  isLast: boolean; busy?: boolean; error?: string; onView: (k: 'terms' | 'privacy' | 'health') => void
 }) {
   const ok = CONSENTS.filter((c) => c.required).every((c) => draft.consents[c.id])
+  const viewFor = (id: string) => id === 'terms' ? 'terms' as const : id === 'privacy' ? 'privacy' as const : id === 'health' ? 'health' as const : null
   return (
     <div className="stack gap-20">
       <div>
         <h1>Privacy and consent</h1>
-        <p className="dim small mt-8">Explicit, separable, and revocable at any time in Profile.</p>
+        <p className="dim small mt-8">Explicit, separable, and revocable at any time in Profile. Tap View to read before accepting.</p>
       </div>
       <div className="stack gap-4">
-        {CONSENTS.map((c) => (
-          <button key={c.id} className="listrow" style={{ alignItems: 'flex-start' }}
-            onClick={() => set({ consents: { ...draft.consents, [c.id]: !draft.consents[c.id] } })}>
-            <span style={{
-              width: 21, height: 21, borderRadius: 6, marginTop: 1, flex: 'none', display: 'grid', placeItems: 'center',
-              border: '1.5px solid ' + (draft.consents[c.id] ? 'var(--accent)' : '#3a465f'),
-              background: draft.consents[c.id] ? 'var(--accent)' : 'transparent',
-            }}>
-              {draft.consents[c.id] && <Icon.check width={13} height={13} style={{ color: 'var(--accent-ink)' }} />}
-            </span>
-            <span className="grow stack gap-2">
-              <span className="small">{c.label}</span>
-              {!c.required && <span className="tiny faint">Optional</span>}
-            </span>
-          </button>
-        ))}
+        {CONSENTS.map((c) => {
+          const vk = viewFor(c.id)
+          return (
+          <div key={c.id} className="listrow" style={{ alignItems: 'flex-start', gap: 10 }}>
+            <button className="listrow" style={{ alignItems: 'flex-start', flex: 1, padding: 0, border: 0, background: 'none', textAlign: 'left' }}
+              onClick={() => set({ consents: { ...draft.consents, [c.id]: !draft.consents[c.id] } })}>
+              <span style={{
+                width: 21, height: 21, borderRadius: 6, marginTop: 1, flex: 'none', display: 'grid', placeItems: 'center',
+                border: '1.5px solid ' + (draft.consents[c.id] ? 'var(--accent)' : '#3a465f'),
+                background: draft.consents[c.id] ? 'var(--accent)' : 'transparent',
+              }}>
+                {draft.consents[c.id] && <Icon.check width={13} height={13} style={{ color: 'var(--accent-ink)' }} />}
+              </span>
+              <span className="grow stack gap-2">
+                <span className="small">{c.label}</span>
+                {!c.required && <span className="tiny faint">Optional</span>}
+              </span>
+            </button>
+            {vk && <button className="badge" style={{ flex: 'none', cursor: 'pointer' }} onClick={() => onView(vk)}>View</button>}
+          </div>
+          )
+        })}
       </div>
       {error && (
         <Card className="card--quiet">
@@ -1067,6 +1090,27 @@ function ReviewStep({ draft, onFinish, busy, error }: {
       <Button onClick={onFinish} disabled={busy}>
         {busy ? 'Creating your account…' : 'Enter Synaptix'}
       </Button>
+    </div>
+  )
+}
+
+function LegalSheet({ kind, onClose }: { kind: 'terms' | 'privacy' | 'health'; onClose: () => void }) {
+  const title = kind === 'terms' ? 'Terms of Use' : kind === 'privacy' ? 'Privacy Notice' : 'Health information consent'
+  const version = kind === 'terms' ? TERMS_VERSION : kind === 'privacy' ? PRIVACY_VERSION : 'POPIA consent'
+  const body = kind === 'terms' ? TERMS_OF_USE : kind === 'privacy' ? PRIVACY_NOTICE : HEALTH_CONSENT
+  return (
+    <div style={{ position: 'fixed', inset: 0, zIndex: 50, display: 'grid', placeItems: 'end center', background: 'rgba(0,0,0,0.42)' }} onClick={onClose}>
+      <div className="card" style={{ width: 'min(520px, 94vw)', maxHeight: '78vh', overflow: 'auto', margin: '0 0 16px', padding: 18, background: 'var(--bg)', borderRadius: 14 }} onClick={(e) => e.stopPropagation()}>
+        <div className="row between">
+          <div className="strong">{title}</div>
+          <button className="iconbtn" onClick={onClose} aria-label="Close"><Icon.close width={18} height={18} /></button>
+        </div>
+        <div className="tiny faint mt-4">{version}</div>
+        <div className="small dim mt-12" style={{ whiteSpace: 'pre-wrap', lineHeight: 1.6 }}>{body.trim()}</div>
+        <div className="mt-16">
+          <Button variant="quiet" onClick={onClose}>Close</Button>
+        </div>
+      </div>
     </div>
   )
 }
