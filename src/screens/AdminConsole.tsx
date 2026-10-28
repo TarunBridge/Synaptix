@@ -516,9 +516,15 @@ function ApplicantSheet({ applicant, onClose, onDecided }: {
               ? <span className="mono">{applicant.registrationNumber}</span>
               : 'Not provided'} />
           <Row label="Date of birth" value={applicant.dateOfBirth ?? 'Not provided'} />
+          <Row label="SA ID" value={applicant.saIdLastFour ? <span className="mono">•••• •• {applicant.saIdLastFour}{applicant.saIdVerified ? ' · verified' : ''}</span> : 'Not provided'} />
           <Row label="Documents" value={String(applicant.documentCount)} />
           <Row label="Current status" value={<StatusPill status={applicant.status} />} />
         </Card>
+        {applicant.dateOfBirth && applicant.saIdLastFour && (
+          <Card className="card--quiet">
+            <p className="tiny faint">Cross-check: SA ID first 6 digits must encode the DOB above. Mismatch = request more information, not verify. Full ID hash is never shown - only last 4.</p>
+          </Card>
+        )}
 
         {docs.length > 0 && (
           <>

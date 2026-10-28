@@ -63,6 +63,7 @@ export interface DraftAccount {
   phone: string
   password: string
   dateOfBirth: string
+  saIdNumber: string
   institution: string
   registrationNumber: string
   registryBody: string
@@ -85,7 +86,7 @@ export interface DraftAccount {
 
 export const emptyDraft: DraftAccount = {
   intent: null, role: null, legalName: '', displayName: '', email: '', phone: '',
-  password: '', dateOfBirth: '', institution: '', registrationNumber: '', registryBody: '',
+  password: '', dateOfBirth: '', saIdNumber: '', institution: '', registrationNumber: '', registryBody: '',
   studentNumber: '', verificationMethod: '', documents: [], mfaMethods: [], preferredMfa: null,
   passkey: false, consents: {}, emailVerified: false, phoneVerified: false,
 }
@@ -123,6 +124,7 @@ export async function createAccount(draft: DraftAccount): Promise<void> {
   // §3 — a medical role starts PENDING, never trusted on selection alone.
   const verificationStatus: VerificationStatus = isMedical ? 'PENDING' : 'UNVERIFIED'
 
+  const cleanId = (draft.saIdNumber || '').replace(/\D/g, '')
   const identity: IdentityRecord = {
     userId,
     legalName: draft.legalName || draft.displayName || 'Synaptix User',
@@ -134,6 +136,8 @@ export async function createAccount(draft: DraftAccount): Promise<void> {
     experience,
     verificationStatus,
     identityVerified: false,
+    saIdLastFour: cleanId.length === 13 ? cleanId.slice(-4) : undefined,
+    saIdVerified: false,
   }
 
   const professional: ProfessionalIdentity | null = isMedical
@@ -293,6 +297,19 @@ async function createAccountSupabase(draft: DraftAccount): Promise<void> {
   // The on_auth_user_created trigger already inserted a default profile row
   // (legal_name 'Synaptix User'). Upsert so the real details overwrite it
   // instead of tripping the primary-key conflict an insert would cause.
+  // Hash SA ID client-side (SHA-256) so the plain number never waits in the
+  // profile row. The desk verifies it against the ID document image.
+  let saIdHash: string | null = null
+  let saIdLastFour: string | null = null
+  const cleanId = (draft.saIdNumber || '').replace(/\D/g, '')
+  if (cleanId.length === 13) {
+    try {
+      const { hashSaId } = await import('./saId')
+      saIdHash = await hashSaId(cleanId)
+      saIdLastFour = cleanId.slice(-4)
+    } catch { /* hashing failed - profile still saves without it */ }
+  }
+
   const { error: pErr } = await sb.schema('identity').from('profiles').upsert({
     user_id: uid,
     legal_name: draft.legalName || draft.displayName || 'Synaptix User',
@@ -300,6 +317,8 @@ async function createAccountSupabase(draft: DraftAccount): Promise<void> {
     date_of_birth: draft.dateOfBirth || null,
     avatar_url: draft.avatar,
     experience: experienceForRole(role),
+    sa_id_hash: saIdHash,
+    sa_id_last_four: saIdLastFour,
   }, { onConflict: 'user_id' })
   if (pErr) throw new Error(backendMessage(pErr.message))
 

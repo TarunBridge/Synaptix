@@ -21,6 +21,8 @@ export interface ReviewApplicant {
   legalName: string
   displayName: string
   dateOfBirth: string | null
+  saIdLastFour: string | null
+  saIdVerified: boolean
   role: Role
   userType: 'PATIENT' | 'MEDICAL' | 'ADMIN'
   status: VerificationStatus
@@ -109,6 +111,8 @@ export async function reviewQueue(): Promise<ReviewApplicant[]> {
       legalName: (r.legal_name as string) ?? '',
       displayName: (r.display_name as string) ?? '',
       dateOfBirth: (r.date_of_birth as string) ?? null,
+      saIdLastFour: (r.sa_id_last_four as string) ?? null,
+      saIdVerified: !!r.sa_id_verified,
       role: r.role as Role,
       userType: r.user_type as ReviewApplicant['userType'],
       status: r.verification_status as VerificationStatus,

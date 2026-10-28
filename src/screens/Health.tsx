@@ -74,10 +74,12 @@ export default function Tests() {
       </Card>
 
       <Card className="card--quiet">
-        <p className="tiny faint">
-          Synaptix explains what your measurements mean in context. It does not diagnose
-          conditions, and it does not replace your healthcare professional.
-        </p>
+        <div className="row gap-10">
+          <Icon.shield width={14} height={14} style={{ color: 'var(--accent)', flex: 'none', marginTop: 2 }} />
+          <p className="tiny faint">
+            Results arrive from your chosen lab linked to your SA ID. Synaptix explains what they mean in context. It does not diagnose conditions, and it does not replace your healthcare professional. Only results matching your ID appear here - an email alone cannot collect someone else's labs.
+          </p>
+        </div>
       </Card>
       <div style={{ height: 8 }} />
     </div>
@@ -88,9 +90,18 @@ export default function Tests() {
 export function LabList() {
   const nav = useNavigate()
   const s = useApp()
+  const lastFour = s.identity?.saIdLastFour
   return (
     <div className="screen">
       <NavBar title="Lab results" />
+      {lastFour && (
+        <Card className="card--quiet" style={{ marginBottom: 12 }}>
+          <div className="row gap-10">
+            <Icon.shield width={14} height={14} style={{ color: 'var(--accent)', flex: 'none' }} />
+            <div className="tiny faint">Linked to SA ID •••• •• {lastFour} · only matching results from your chosen lab are shown</div>
+          </div>
+        </Card>
+      )}
       <div className="stack gap-12">
         {s.health.labs.map((p) => {
           const sum = panelSummary(p)

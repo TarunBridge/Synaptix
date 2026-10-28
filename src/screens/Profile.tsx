@@ -179,6 +179,11 @@ export default function Profile() {
           <div className="tiny faint mt-4" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {s.auth?.email}
           </div>
+          {s.identity?.saIdLastFour && (
+            <div className="tiny faint mt-4" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              SA ID •••• •• {s.identity.saIdLastFour} {s.identity.saIdVerified ? '· verified' : '· pending verification'}
+            </div>
+          )}
         </div>
         <Icon.chev width={17} height={17} style={{ color: 'var(--text-faint)', flex: 'none' }} />
       </Card>

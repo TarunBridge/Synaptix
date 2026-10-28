@@ -94,6 +94,8 @@ export async function hydrateFromSupabase(): Promise<boolean> {
     verificationStatus:
       (assurance?.verification_status as VerificationStatus) ?? (role === 'PATIENT' ? 'UNVERIFIED' : 'PENDING'),
     identityVerified: assurance?.identity_verified ?? false,
+    saIdLastFour: profile?.sa_id_last_four ?? undefined,
+    saIdVerified: profile?.sa_id_verified ?? undefined,
   }
 
   const pro: ProfessionalIdentity | null = professional

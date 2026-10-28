@@ -78,6 +78,9 @@ export interface IdentityRecord {
   experience: ExperienceProfile
   verificationStatus: VerificationStatus
   identityVerified: boolean
+  /** Last four of SA ID for masked display. Full ID stored only as hash. */
+  saIdLastFour?: string
+  saIdVerified?: boolean
 }
 
 export interface ProfessionalIdentity {

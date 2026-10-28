@@ -13,6 +13,7 @@ import {
   ageFrom, initials, maxDobIso, processAvatar, sanitiseName,
   validateDob, validateName,
 } from '../lib/image'
+import { normaliseId, validateSaId } from '../lib/saId'
 import type { MfaMethod, Role } from '../lib/types'
 import { audit } from '../lib/store'
 
@@ -229,16 +230,18 @@ function IdentityStep({ draft, set, onNext }: StepProps) {
   const [photoErr, setPhotoErr] = useState('')
   const [busy, setBusy] = useState(false)
   const [digitBlocked, setDigitBlocked] = useState(false)
-  const [touched, setTouched] = useState({ name: false, dob: false })
+  const [touched, setTouched] = useState({ name: false, dob: false, saId: false })
 
   const nameError = touched.name ? validateName(draft.legalName) : null
   const dobError = touched.dob ? validateDob(draft.dateOfBirth) : null
+  const saIdError = touched.saId ? validateSaId(draft.saIdNumber, draft.dateOfBirth) : null
   const age = ageFrom(draft.dateOfBirth)
   const screened = screenText(draft.legalName, 'legal')
 
   const ok =
     !validateName(draft.legalName) &&
     !validateDob(draft.dateOfBirth) &&
+    !validateSaId(draft.saIdNumber, draft.dateOfBirth) &&
     screened.level !== 'block'
 
   /** Digits are stripped as typed, with a brief note so it does not feel broken. */
@@ -351,17 +354,34 @@ function IdentityStep({ draft, set, onNext }: StepProps) {
             ? <div className="tiny" style={{ color: 'var(--urgent)' }}>{dobError}</div>
             : age !== null && <div className="tiny faint">{age} years old</div>}
         </div>
+
+        <div className="stack gap-6">
+          <Field label="SA ID number" hint="13 digits. Links your account to lab results from your chosen lab.">
+            <input
+              className="input"
+              inputMode="numeric"
+              autoComplete="off"
+              maxLength={13}
+              value={draft.saIdNumber}
+              placeholder="e.g. 0104125009084"
+              onBlur={() => setTouched((t) => ({ ...t, saId: true }))}
+              onChange={(e) => set({ saIdNumber: normaliseId(e.target.value) })}
+            />
+          </Field>
+          {saIdError && <div className="tiny" style={{ color: 'var(--urgent)' }}>{saIdError}</div>}
+          {!saIdError && draft.saIdNumber.length === 13 && (
+            <div className="tiny faint">First 6 digits must match your date of birth above. Encrypted at rest.</div>
+          )}
+        </div>
       </div>
 
       <Card className="card--quiet">
         <div className="row gap-10">
           <Icon.shield width={16} height={16} style={{ color: 'var(--accent)', flex: 'none', marginTop: 1 }} />
           <div>
-            <div className="tiny strong">Your date of birth is verified later</div>
+            <div className="tiny strong">Your ID links you to your lab</div>
             <p className="tiny faint mt-4">
-              {pro
-                ? 'It is checked against your professional registration during verification.'
-                : 'It is checked against your ID if you ever need to recover this account, and it lets us apply the right reference ranges to your results.'}
+              Your chosen lab uses your SA ID to push results to Synaptix. We store only a hash and the last 4 digits ({pro ? 'and check it against your professional registration' : 'so only your results appear in Tests'}). Forged emails cannot collect someone else's results.
             </p>
           </div>
         </div>

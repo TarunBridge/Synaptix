@@ -1,6 +1,6 @@
 # Synaptix
 
-**Version 2.12.6** - an installed Android app with real Supabase authentication,
+**Version 2.13.0** - an installed Android app with real Supabase authentication,
 authenticator-app MFA, a role model enforced by the database rather than the
 client, a professional verification desk, three sensor-driven training drills
 scored on the server, live leaderboards, daily reminders and a full
@@ -89,6 +89,7 @@ Schema lives in `supabase/migrations/`, applied in order:
 | `0008_account_erasure.sql` | `erase_my_account()`, which works at AAL1 and cascades through MFA factors - unenrolling a verified factor needs AAL2, which a restored session never has |
 | `0009_queue_stats_alignment.sql` | Fixed a desk that counted one pending application and listed none: the queue view and the statistics used different predicates, and three tables created after 0001 never received their grants |
 | `0010_leaderboards.sql` | Chosen handles constrained in the database, session submission with range, duration and rate limits, and the two ranked boards |
+| `0011_id_verification.sql` | SA ID binding for every account: hash + last-four, Luhn + DOB check, unique hash, lab linkage to chosen lab, verified by review desk |
 
 **Self-asserted vs system-concluded** is the organising principle.
 `identity.profiles` is the user's to edit. `identity.assurance` carries role and
