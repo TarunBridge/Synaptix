@@ -10,6 +10,7 @@ import {
   fetchBoard, fetchStanding, setHandleRemote,
   type BoardRow, type BoardScope, type Standing,
 } from '../lib/auth/trainingBoard'
+import { myCoachNotes, type CoachNote } from '../lib/auth/supervisor'
 import {
   EXERCISES, HANDLE_MAX, advisoryForHandle, generateHandle, validateHandle,
 } from '../lib/training'
@@ -25,6 +26,24 @@ export default function Scores() {
   const { rank: myRank } = useBoard(ti)
   const week = s.training.sessions.filter((x) => Date.now() - x.startedAt < 7 * 864e5)
   const weekDelta = week.reduce((n, x) => n + x.edgeDelta, 0)
+
+  /*
+   * Notes a supervisor wrote about my runs (migration 0015).
+   *
+   * Read-only, and empty for every account nobody has supervised - which is
+   * most of them, so the card is hidden rather than shown empty. The trainee
+   * cannot write, edit or delete a note: there is no policy for it.
+   */
+  const real = useRealBackend()
+  const [notes, setNotes] = useState<CoachNote[]>([])
+  useEffect(() => {
+    if (!real) return
+    let cancelled = false
+    myCoachNotes(10)
+      .then((n) => { if (!cancelled) setNotes(n) })
+      .catch(() => { /* no notes, or not eligible: the card stays hidden */ })
+    return () => { cancelled = true }
+  }, [real])
 
   const skills = [
     { k: 'Stability', v: avg(s, 'stability') },
@@ -60,6 +79,22 @@ export default function Scores() {
           <div className="tiny faint">days</div>
         </Card>
       </div>
+
+      {notes.length > 0 && (
+        <Card className="stack gap-12">
+          <div className="eyebrow">Supervisor notes</div>
+          {notes.map((n) => (
+            <div key={n.noteId} className="stack gap-4">
+              <div className="row between gap-8">
+                <span className="tiny strong" style={{ color: 'var(--accent)' }}>{n.authorHandle}</span>
+                <span className="tiny faint">{timeAgo(n.createdAt)}</span>
+              </div>
+              <p className="small dim">{n.note}</p>
+              <span className="tiny faint">{n.exercise}</span>
+            </div>
+          ))}
+        </Card>
+      )}
 
       <Card onClick={() => { audit('LEADERBOARD_VIEW'); nav('/app/train/leaderboard') }}>
         <div className="row between">
