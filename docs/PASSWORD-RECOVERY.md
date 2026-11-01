@@ -33,6 +33,32 @@ sign-in already uses emailed six-digit codes, recovery uses one too.
    revoked, and the recovery session is signed out so the new password has to
    be used.
 
+## What can and cannot recover an account
+
+There are three routes, and only three. This is worth stating plainly because
+the Security screen used to advertise a fourth that did nothing.
+
+| Situation | Route | Where it happens |
+| --- | --- | --- |
+| Forgot the password | Emailed six-digit code, then a new password | Login -> recovery link -> `/recover` |
+| ...and an authenticator is enrolled | The same, plus a TOTP code, because a recovery session is AAL1 | `/recover`, step 3 |
+| Lost the authenticator | An administrator removes the factor, or the dashboard does | No self-service, by design |
+
+### The recovery codes that used to be here
+
+Security -> Recovery showed eight codes, "each one works once". They were
+generated on the device at every sign-in, never stored, never sent to the
+server and never checked by anything - there is no recovery-code table in any
+migration. They have been removed rather than implemented, because a recovery
+code that no screen and no function reads is worse than no feature at all: it
+promises a way back into the account that does not exist.
+
+If they are ever wanted properly they need a table of hashes, a function that
+consumes one exactly once, issuance when a factor is enrolled rather than on
+every launch, and a screen that lets either a six-digit email code or a
+`XXXXX-XXXXX` code through. That is a feature with a migration and a test plan,
+not a label.
+
 ## Supabase configuration, done once
 
 Authentication -> Emails -> **Reset Password** template. Replace the default
