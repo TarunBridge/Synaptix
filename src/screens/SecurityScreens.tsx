@@ -9,14 +9,16 @@ import { ACCESS_TOKEN_TTL_MS, IDLE_TIMEOUT_MS, REFRESH_TOKEN_TTL_MS, can } from 
 import { PASSWORD_ALGO } from '../lib/crypto'
 import { useStepUp } from './Profile'
 import { useRealBackend } from '../lib/auth/provider'
-import { totpFactors, unenrollTotp } from '../lib/auth/supabaseAuth'
+import { eraseAccount, totpFactors, unenrollTotp, signOut as sbSignOut } from '../lib/auth/supabaseAuth'
 import { TotpSetupSheet } from './TotpSetup'
+import { exportMyData } from '../lib/exportData'
+import { useNavigate } from 'react-router-dom'
+import { useAction } from '../lib/useAction'
 
 // ── Sign-in and MFA ──────────────────────────────────────────
 export function Security() {
   const s = useApp()
   const { require, modal } = useStepUp()
-  const [codes, setCodes] = useState(false)
   const real = useRealBackend()
   const [totpSetup, setTotpSetup] = useState(false)
   // Real, server-held authenticator factors (Supabase mode only).
@@ -59,19 +61,21 @@ export function Security() {
               : s.auth?.mfa.methods.includes(m)
             const label = { AUTHENTICATOR: 'Authenticator app', EMAIL_OTP: 'Email code', SMS_OTP: 'SMS code' }[m]
             const tier = { AUTHENTICATOR: 'Preferred', EMAIL_OTP: 'Secondary', SMS_OTP: 'Fallback' }[m]
-            // The Send SMS hook exists but is not deployed against a paid
-            // provider, so the row is shown honestly rather than failing.
+            // The Send SMS hook is deployed and delivering. SMS is still not a
+            // factor: a factor is something the holder has, and a SIM can be
+            // swapped. The number is verified at signup instead, so the row says
+            // that rather than offering a toggle that enrols nothing.
             const unavailable = m === 'SMS_OTP'
             return (
               <div className="metric" key={m}>
                 <span className="stack gap-2">
                   <span className="small">{label}</span>
                   <span className="tiny faint">
-                    {unavailable ? 'Awaiting an SMS provider account' : tier}
+                    {unavailable ? 'Verified at signup, not a second factor' : tier}
                   </span>
                 </span>
                 {unavailable
-                  ? <span className="badge">Soon</span>
+                  ? <span className="badge">Verified</span>
                   : on
                   ? (real && isAuth
                       ? <Button size="sm" variant="ghost" onClick={removeAuthenticator}>Remove</Button>
@@ -96,14 +100,20 @@ export function Security() {
         </Card>
         <Button variant="ghost" onClick={() => require('CHANGE_PASSWORD', () => audit('PASSWORD_CHANGED'))}>Change password</Button>
 
+        {/*
+          * Recovery used to be advertised here as eight codes. It is now one
+          * line that is true: the route back in is the emailed code, and a lost
+          * authenticator needs an administrator. See docs/PASSWORD-RECOVERY.md.
+          */}
         <div className="eyebrow mt-8">Recovery</div>
         <Card>
-          <div className="row between">
-            <div>
-              <div className="small strong">Recovery codes</div>
-              <div className="tiny faint mt-4">{s.auth?.mfa.recoveryCodes.length ?? 0} unused</div>
-            </div>
-            <Button size="sm" variant="ghost" onClick={() => require('DISABLE_MFA', () => setCodes(true))}>Show</Button>
+          <div className="small dim">
+            A forgotten password is recovered with a six-digit code emailed to your
+            address, from the login screen.
+          </div>
+          <div className="tiny faint mt-8">
+            A lost authenticator needs a Synaptix administrator: there is no
+            self-service bypass of the second factor, because one would remove it.
           </div>
         </Card>
 
@@ -118,15 +128,6 @@ export function Security() {
 
       </div>
 
-      {codes && (
-        <Sheet onClose={() => setCodes(false)} title="Recovery codes">
-          <p className="small dim">Store these somewhere safe and offline. Each one works once.</p>
-          <Card className="mt-16 stack gap-8">
-            {s.auth?.mfa.recoveryCodes.map((c) => <div className="mono small" key={c}>{c}</div>)}
-          </Card>
-          <div className="mt-16"><Button variant="ghost" onClick={() => setCodes(false)}>Done</Button></div>
-        </Sheet>
-      )}
       {totpSetup && (
         <TotpSetupSheet
           onClose={() => setTotpSetup(false)}
@@ -256,30 +257,83 @@ export function AuditLog() {
   )
 }
 
-// ── Your data / export (§17 step-up) ─────────────────────────
+// ── Your data / export and erasure (§17 step-up) ─────────────
+/*
+ * Two real actions, both behind a step-up.
+ *
+ * EXPORT used to build a blob URL and click an <a download>. Inside the Android
+ * WebView that writes nothing at all - the button looked like it worked and the
+ * user got no file. It now goes through Filesystem + Share (see lib/exportData),
+ * so the file lands in Documents/Synaptix and can be handed to the phone in one
+ * tap. The second button, "Download health records", did the same thing again
+ * and only wrote an audit row, so it is gone.
+ *
+ * DELETE used to say "in production this would begin a verified deletion
+ * workflow", which is a placeholder, not a feature. identity.erase_my_account()
+ * has existed in the database since migration 0008 and works at AAL1, so the
+ * button now calls it: the account, its profile, health rows, training rows and
+ * MFA factors all cascade, the audit row for the deletion survives, and the
+ * device is cleared afterwards.
+ */
 export function DataAndPrivacy() {
   const s = useApp()
+  const medical =
+    s.identity?.experience === 'MEDICAL_TRAINEE' || (s.identity?.role ?? 'PATIENT') !== 'PATIENT'
+  const nav = useNavigate()
   const { require, modal } = useStepUp()
+  const { run } = useAction()
   const [done, setDone] = useState<string | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const real = useRealBackend()
 
-  const exportData = () => require('EXPORT_HEALTH_DATA', () => {
-    if (!can(s.identity?.role, s.identity?.verificationStatus, 'data:export:own')) {
-      audit('ACCESS_DENIED', 'DENIED', 'data:export:own'); setDone('Export is not permitted for this account state.'); return
+  // Which of the three exports is in flight, so only that button says "Preparing".
+  const [busy, setBusy] = useState<'blood' | 'training' | 'legal' | null>(null)
+
+  const exportPart = (part: 'blood' | 'training' | 'legal') =>
+    require('EXPORT_HEALTH_DATA', () => run(async () => {
+      setFailed(false)
+      setBusy(part)
+      try {
+        if (!can(s.identity?.role, s.identity?.verificationStatus, 'data:export:own')) {
+          audit('ACCESS_DENIED', 'DENIED', 'data:export:own')
+          setFailed(true); setDone('Export is not permitted for this account state.')
+          return
+        }
+        const r = await exportMyData(s, part)
+        setFailed(!r.ok)
+        setDone(r.message)
+        if (r.ok) audit('DATA_EXPORTED', 'SUCCESS', `${part}: ${r.files.join(', ')}`)
+        else audit('DATA_EXPORTED', 'FAILURE', `${part}: ${r.message}`)
+      } finally {
+        setBusy(null)
+      }
+    }))
+
+  const deleteAccount = async () => {
+    setDeleting(true)
+    setFailed(false)
+    try {
+      if (real) {
+        const r = await eraseAccount()
+        if (!r.ok) {
+          setFailed(true)
+          setDone(`The server could not delete the account: ${r.error ?? 'unknown error'}. Nothing was removed.`)
+          setDeleting(false)
+          return
+        }
+        try { await sbSignOut() } catch { /* session already gone with the user */ }
+      }
+      store.reset()
+      setConfirmDelete(false)
+      nav('/', { replace: true })
+    } catch (e) {
+      setFailed(true)
+      setDone(e instanceof Error ? e.message : 'Could not delete the account.')
+      setDeleting(false)
     }
-    audit('DATA_EXPORTED')
-    const payload = {
-      exportedAt: new Date().toISOString(),
-      identity: s.identity,
-      health: s.health,
-      training: s.training,
-      note: 'Training data and health data are exported from separate domains.',
-    }
-    const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }))
-    const a = document.createElement('a')
-    a.href = url; a.download = 'synaptix-export.json'; a.click()
-    URL.revokeObjectURL(url)
-    setDone('Export downloaded.')
-  })
+  }
 
   return (
     <div className="screen">
@@ -293,26 +347,80 @@ export function DataAndPrivacy() {
           <Metric label="Audit entries" value={s.audit.length} />
         </Card>
 
-        <Button variant="ghost" onClick={exportData}>
-          <Icon.doc width={17} height={17} /> Export my health data
+        <div className="eyebrow mt-8">Export</div>
+
+        <Button variant="ghost" disabled={busy !== null} onClick={() => exportPart('blood')}>
+          <Icon.doc width={17} height={17} />
+          {busy === 'blood' ? 'Preparing...' : 'Export my blood work'}
         </Button>
-        <Button variant="ghost" onClick={() => require('DOWNLOAD_RECORDS', () => audit('DATA_EXPORTED', 'SUCCESS', 'records'))}>
-          Download health records
+
+        {medical && (
+          <Button variant="ghost" disabled={busy !== null} onClick={() => exportPart('training')}>
+            <Icon.scores width={17} height={17} />
+            {busy === 'training' ? 'Preparing...' : 'Export my training data'}
+          </Button>
+        )}
+
+        <Button variant="ghost" disabled={busy !== null} onClick={() => exportPart('legal')}>
+          <Icon.shield width={17} height={17} />
+          {busy === 'legal' ? 'Preparing...' : 'Export terms of use and privacy notice'}
         </Button>
-        <Button variant="danger" onClick={() => require('DELETE_ACCOUNT', () => { audit('ACCOUNT_DELETED'); setDone('In production this would begin a verified deletion workflow.') })}>
+
+        <p className="tiny faint" style={{ padding: '0 4px' }}>
+          Three separate exports, each its own file you can open on any phone.
+          Blood work and training never appear in the same file, because they are
+          separate domains in the database{medical ? '' : ', and a patient account holds no training data'}.
+        </p>
+
+        <Button variant="danger" onClick={() => setConfirmDelete(true)}>
           Delete my account
         </Button>
 
-        {done && <Card className="card--quiet"><p className="small dim">{done}</p></Card>}
+        {done && (
+          <Card className="card--quiet">
+            <p className="small" style={{ color: failed ? 'var(--urgent)' : 'var(--text)' }}>{done}</p>
+          </Card>
+        )}
 
         <Card className="card--quiet">
           <p className="tiny faint">
-            Each of these is a sensitive operation. Being signed in is not enough — you
+            Each of these is a sensitive operation. Being signed in is not enough - you
             re-authenticate first.
           </p>
         </Card>
 
       </div>
+
+      {confirmDelete && (
+        <Sheet onClose={() => !deleting && setConfirmDelete(false)} title="Delete this account?">
+          <div className="stack gap-14">
+            <p className="small dim">
+              This removes your account, your profile, every lab panel, breathing
+              recording and symptom check-in, your training history, and your
+              authenticator. It cannot be undone, and there is no copy on our side.
+            </p>
+            <Card className="card--quiet">
+              <p className="tiny faint">
+                One record survives: an audit entry saying the account was deleted.
+                It holds no health data, and it exists so the log cannot lose its own
+                deletions.
+              </p>
+            </Card>
+            <p className="tiny faint">
+              If you want a copy first, close this and use Export my health data.
+            </p>
+            <div className="stack gap-10">
+              <Button variant="danger" disabled={deleting} onClick={() => void deleteAccount()}>
+                {deleting ? 'Deleting...' : 'Delete permanently'}
+              </Button>
+              <Button variant="quiet" disabled={deleting} onClick={() => setConfirmDelete(false)}>
+                Keep my account
+              </Button>
+            </div>
+          </div>
+        </Sheet>
+      )}
+
       {modal}
     </div>
   )

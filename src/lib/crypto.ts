@@ -173,14 +173,6 @@ export async function validateOtp(ch: OtpChallenge, input: string): Promise<OtpR
   return { ok: false, reason: 'MISMATCH', remaining: OTP_MAX_ATTEMPTS - ch.attempts }
 }
 
-export function generateRecoveryCodes(n = 8): string[] {
-  return Array.from({ length: n }, () => {
-    const a = new Uint8Array(5)
-    crypto.getRandomValues(a)
-    const s = toHex(a.buffer).toUpperCase()
-    return `${s.slice(0, 5)}-${s.slice(5, 10)}`
-  })
-}
 
 /** Masks a credential number for display (§22). */
 export function maskCredential(value?: string): string {
