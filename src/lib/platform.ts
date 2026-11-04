@@ -30,6 +30,93 @@ export function platform(): 'android' | 'web' {
   return cap()?.getPlatform?.() === 'android' ? 'android' : 'web'
 }
 
+// ── The Android hardware back button ─────────────────────────
+//
+// WHY THIS EXISTS
+//   Nothing listened for `backButton`, so the key fell through to the WebView's
+//   own history. The signup wizard keeps its steps in component state rather
+//   than in the URL, so there was no history entry per step: one press left the
+//   entire flow and landed back on the welcome screen, and on a screen with
+//   nothing behind it the press walked out of the app altogether. The on-screen
+//   back arrow and the phone's back key did different things, which is exactly
+//   what makes an app feel broken.
+//
+//   Handlers are a stack. A screen pushes one while it is mounted - the wizard
+//   uses it to step back, the way the arrow does - and anything it does not
+//   claim falls through to the app-level handler registered in App.tsx, which
+//   walks the router and finally minimises instead of dumping the user out of a
+//   half-filled signup.
+//
+//   The plugin is read off window.Capacitor.Plugins rather than imported, for
+//   the reason recorded at the top of lib/notifications.ts: a dynamic import of
+//   a Capacitor plugin can stall indefinitely on the native bridge, and one
+//   unguarded await is enough to wedge a feature for the whole session.
+
+type AppPlugin = {
+  addListener: (
+    event: 'backButton',
+    cb: () => void,
+  ) => Promise<{ remove: () => Promise<void> }> | { remove: () => Promise<void> }
+  exitApp: () => Promise<void>
+  minimizeApp: () => Promise<void>
+}
+
+function appPlugin(): AppPlugin | null {
+  const w = window as unknown as { Capacitor?: { Plugins?: Record<string, unknown> } }
+  const p = w.Capacitor?.Plugins?.App
+  return (p ?? null) as AppPlugin | null
+}
+
+/** Returns true when it has dealt with the key, false to let the next one try. */
+type BackHandler = () => boolean
+
+const backStack: BackHandler[] = []
+let backAttached = false
+
+/**
+ * Handle the hardware back button while the calling screen is mounted.
+ *
+ * The most recently pushed handler runs first, so a screen always precedes the
+ * app-level fallback. Returning false passes the key down to the handler below,
+ * which is how the wizard says "not mine, at the first step" without having to
+ * know what sits underneath it.
+ */
+export function pushBackHandler(h: BackHandler): () => void {
+  if (!isNative()) return () => {}
+  backStack.push(h)
+  attachBackListener()
+  return () => {
+    const i = backStack.lastIndexOf(h)
+    if (i >= 0) backStack.splice(i, 1)
+  }
+}
+
+/** Leave the app without losing anything: Android's own "home", not a kill. */
+export function leaveApp(): void {
+  const app = appPlugin()
+  if (!app) return
+  void Promise.resolve(app.minimizeApp()).catch(() => { /* not supported: nothing to do */ })
+}
+
+function attachBackListener(): void {
+  if (backAttached) return
+  const app = appPlugin()
+  if (!app?.addListener) return
+  backAttached = true
+  void Promise.resolve(app.addListener('backButton', () => {
+    for (let i = backStack.length - 1; i >= 0; i--) {
+      try {
+        if (backStack[i]()) return
+      } catch {
+        /* a broken screen must not swallow the key; fall through */
+      }
+    }
+    // Nothing claimed it: behave like Android's home button rather than
+    // closing the app over somebody's half-finished signup.
+    leaveApp()
+  })).catch(() => { /* listener refused: the key keeps its default behaviour */ })
+}
+
 // ── Haptics ──────────────────────────────────────────────────
 // The native build drives the vibration motor through the Capacitor Haptics
 // plugin. In a development browser it falls back to navigator.vibrate, and
@@ -155,4 +242,29 @@ export function capabilities(): Capabilities {
     haptics,
     hapticsNote: haptics ? null : 'This device reports no vibration hardware.',
   }
+}
+
+
+/**
+ * Called when the app returns to the foreground.
+ *
+ * A verification decision is made by somebody else, on a different device, in the
+ * review desk. Before this, the person who had just been verified saw nothing change
+ * until they signed out and back in: the app had loaded their status once at sign-in
+ * and never asked again. Coming back to the app is the natural moment to re-ask, and
+ * it is cheap - one small read.
+ */
+export function onAppResume(handler: () => void): () => void {
+  const w = window as unknown as {
+    Capacitor?: { Plugins?: { App?: { addListener?: (e: string, cb: () => void) => Promise<unknown> | unknown } } }
+  }
+  const app = w.Capacitor?.Plugins?.App
+  if (app?.addListener) {
+    // Fire on native resume, and also on the browser's own visibility change,
+    // because a Capacitor WebView does not always forward both.
+    void app.addListener('appStateChange', () => handler())
+  }
+  const docHandler = () => { if (document.visibilityState === 'visible') handler() }
+  document.addEventListener('visibilitychange', docHandler)
+  return () => document.removeEventListener('visibilitychange', docHandler)
 }
