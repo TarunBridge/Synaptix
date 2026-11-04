@@ -6,7 +6,18 @@ import react from '@vitejs/plugin-react'
  * Without it there is no way to tell a stale APK from a current one by
  * looking at the phone.
  */
-const BUILD_ID = new Date().toISOString().replace('T', ' ').slice(0, 16) + ' UTC'
+function stamp(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0')
+  // Local time, with the offset spelled out. UTC was two hours behind the
+  // person reading it, which reads as a stamp that did not update.
+  const off = -d.getTimezoneOffset()
+  const sign = off >= 0 ? '+' : '-'
+  const oh = p(Math.floor(Math.abs(off) / 60))
+  const om = p(Math.abs(off) % 60)
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ` +
+         `${p(d.getHours())}:${p(d.getMinutes())} GMT${sign}${oh}:${om}`
+}
+const BUILD_ID = stamp(new Date())
 
 export default defineConfig({
   define: { __BUILD_ID__: JSON.stringify(BUILD_ID) },
