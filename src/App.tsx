@@ -4,7 +4,7 @@ import {
 } from 'react-router-dom'
 import { MEDICAL_TABS, PATIENT_TABS, PhoneShell } from './components/shell'
 import SurgicalTray from './components/tray/SurgicalTray'
-import { experienceOf, useApp } from './lib/app'
+import { clearLocalAccount, experienceOf, useApp } from './lib/app'
 import { store, touchSession } from './lib/store'
 import { professionalFeaturesUnlocked } from './lib/rbac'
 
@@ -21,7 +21,8 @@ import Calm, {
 import MedicalHome from './screens/MedicalHome'
 import Train, { EdgeSession } from './screens/Train'
 import Scores, { Leaderboard } from './screens/Scores'
-import Profile, { ExperienceSettings, ProfessionalVerification } from './screens/Profile'
+import Supervisor from './screens/Supervisor'
+import Profile, { ProfessionalVerification } from './screens/Profile'
 import AdminConsole from './screens/AdminConsole'
 import Account from './screens/Account'
 import {
@@ -32,6 +33,10 @@ import Reset from './screens/Reset'
 import Accessibility from './screens/Accessibility'
 import { applyPrefs, loadPrefs, watchSystemScheme } from './lib/theme'
 import { initNotificationRouting, loadNotifPrefs, scheduleDaily } from './lib/notifications'
+import { leaveApp, onAppResume, pushBackHandler } from './lib/platform'
+import { useRealBackend } from './lib/auth/provider'
+import { hydrateFromSupabase } from './lib/auth/backend'
+import { hasLiveSession } from './lib/auth/supabaseAuth'
 
 /** Routes that take over the whole screen (no tab bar). */
 const IMMERSIVE = ['/app/train/edge', '/app/calm/check']
@@ -60,6 +65,41 @@ function Shell() {
   useEffect(() => { touchSession() }, [pathname])
 
   if (!s.authenticated) return <Navigate to="/login" replace />
+
+  /*
+   * A reviewer is not a trainee with extra buttons.
+   *
+   * The review desk lives at /admin, outside this shell, and a SYNAPTIX_ADMIN
+   * account has no health vault and no drills worth showing - the RBAC matrix
+   * gives that role admin permissions and nothing else. Sending them straight
+   * to the desk is the honest default; the alternative was a trainee home
+   * screen with an empty Edge Score and a permanent "verification pending"
+   * banner, which reads as a broken build.
+   *
+   * THIS CHECK COMES BEFORE THE ONBOARDING GATE ON PURPOSE.
+   *   It used to come after, and that was a loop with no exit. The reviewer is
+   *   made in the Supabase dashboard, so their profile has never been through
+   *   patient onboarding and onboarding_completed is false. Signing in sent them
+   *   to /app/home, the gate bounced them to /onboarding, and the welcome screen
+   *   appeared again - including straight after "I already have an account",
+   *   because the login screen's session restore goes through here too. An
+   *   administrator does not need a health vault set up before they can review
+   *   anybody, so the role wins over the gate.
+   *
+   * Reaching /admin still proves nothing: identity.admins decides, server-side.
+   */
+  if (s.identity?.role === 'SYNAPTIX_ADMIN') return <Navigate to="/admin" replace />
+
+  /*
+   * A session is not a finished account.
+   *
+   * Supabase creates the user when the email code is requested, and returns a real
+   * session when it is verified - so "authenticated" can be true for somebody who
+   * left signup halfway, with no consent, no documents and no verification. The
+   * database refuses them data (migration 0013); this keeps them out of the shell as
+   * well, so they land back in onboarding to finish rather than in a broken app.
+   */
+  if (!s.onboardingComplete) return <Navigate to="/onboarding" replace />
 
   return (
     <div className="stage">
@@ -92,7 +132,8 @@ function Root() {
   const s = useApp()
   const nav = useNavigate()
   useEffect(() => {
-    if (s.authenticated) nav('/app/home', { replace: true })
+    if (s.authenticated && s.identity?.role === 'SYNAPTIX_ADMIN') nav('/admin', { replace: true })
+    else if (s.authenticated) nav('/app/home', { replace: true })
     else if (s.onboardingComplete) nav('/login', { replace: true })
     else nav('/onboarding', { replace: true })
   }, [s.authenticated, s.onboardingComplete, nav])
@@ -109,12 +150,95 @@ function Bare({ children }: { children: React.ReactNode }) {
   return <div className="stage">{children}</div>
 }
 
+/**
+ * Where the hardware back key goes when no screen has claimed it.
+ *
+ * The wizard and the other multi-step screens push their own handler on top of
+ * this one; whatever they decline arrives here. Three answers, in order:
+ *
+ *   a root screen   minimise the app. Android's home button, so a half-filled
+ *                   signup survives and reopening returns to it. This is the
+ *                   case that used to walk out of the app entirely.
+ *   a page behind   one step back through the router.
+ *   nothing behind  minimise rather than exit, for the same reason.
+ */
+const ROOTS = ['/', '/onboarding', '/login', '/recover', '/app', '/app/home', '/admin']
+
+function BackGuard() {
+  const nav = useNavigate()
+  const { pathname } = useLocation()
+  useEffect(() => pushBackHandler(() => {
+    if (ROOTS.includes(pathname)) { leaveApp(); return true }
+    nav(-1)
+    return true
+  }), [nav, pathname])
+  return null
+}
+
 export default function App() {
   // Splash shows once per app launch, not on every navigation — and never
   // in front of a #/reset link, which should act instantly.
   const [booted, setBooted] = useState(() => window.location.hash.startsWith('#/reset'))
 
   useEffect(() => watchSystemScheme(() => applyPrefs(loadPrefs())), [])
+
+  /*
+   * Re-read the account when the app comes back to the foreground.
+   *
+   * Verification is decided by a reviewer on another device, so the status shown on
+   * this phone is stale the moment a decision is recorded. It used to stay stale
+   * until the next sign-in: a trainee who had just been approved saw "pending"
+   * until they signed out and back in. Coming back to the app costs one small read
+   * and puts the reviewer's decision where the person is actually looking.
+   */
+  const real = useRealBackend()
+
+  /*
+   * A cached session is not a session.
+   *
+   * The store persists `authenticated` to local storage, and nothing checked it
+   * against Supabase at launch - only the login screen did, and it only mounts on
+   * /login. So a device whose storage claimed somebody was signed in opened
+   * straight into their home screen even when Supabase held no session for them.
+   * From there every read and every RPC went out as an anonymous request, which
+   * is why deleting an account reported "permission denied for function
+   * erase_my_account" and why the vault looked populated with nothing behind it.
+   *
+   * It is reachable without a bug too: Android's auto-backup restored the whole
+   * WebView store after an uninstall, which is exactly how this was found. The
+   * manifest now disables backup, and this check makes the client agree with the
+   * server regardless.
+   *
+   * getSession reads the stored token without a network round trip, so an
+   * offline device keeps its session rather than being signed out for having no
+   * signal.
+   */
+  const [sessionChecked, setSessionChecked] = useState(!real)
+  useEffect(() => {
+    if (!real) { setSessionChecked(true); return }
+    if (!store.get().authenticated) { setSessionChecked(true); return }
+    let cancelled = false
+    hasLiveSession()
+      .then((live) => {
+        if (cancelled) return
+        if (!live) clearLocalAccount()
+        setSessionChecked(true)
+      })
+      .catch(() => { if (!cancelled) setSessionChecked(true) })
+    return () => { cancelled = true }
+  }, [real])
+
+  useEffect(() => {
+    if (!real) return
+    let last = 0
+    const refresh = () => {
+      const now = Date.now()
+      if (now - last < 12_000) return   // a resume is not a poll
+      last = now
+      void hydrateFromSupabase().catch(() => { /* offline: keep what we have */ })
+    }
+    return onAppResume(refresh)
+  }, [real])
 
   /*
    * Notifications.
@@ -134,11 +258,11 @@ export default function App() {
     if (prefs.enabled) void scheduleDaily(prefs, store.get())
   }, [])
 
-  if (!booted) {
+  if (!booted || !sessionChecked) {
     return (
       <div className="stage">
         <PhoneShell experience="PATIENT">
-          <Splash onDone={() => setBooted(true)} />
+          <Splash onDone={() => setBooted(true)} autoContinue={sessionChecked} />
         </PhoneShell>
       </div>
     )
@@ -146,6 +270,7 @@ export default function App() {
 
   return (
     <HashRouter>
+      <BackGuard />
       <Routes>
         <Route path="/" element={<Root />} />
         <Route path="/onboarding" element={<Bare><Onboarding /></Bare>} />
@@ -194,6 +319,8 @@ export default function App() {
           <Route path="/app/train/edge" element={<MedicalOnly><EdgeSession /></MedicalOnly>} />
           <Route path="/app/train/scores" element={<MedicalOnly><Scores /></MedicalOnly>} />
           <Route path="/app/train/leaderboard" element={<MedicalOnly><Leaderboard /></MedicalOnly>} />
+          {/* Doctor only: the cohort's recent runs, and the note written against one. */}
+          <Route path="/app/train/supervisor" element={<MedicalOnly><Supervisor /></MedicalOnly>} />
           <Route path="/app/train/breathing" element={<Breathing />} />
 
           {/* Legacy /app/scores/* deep links */}
@@ -203,7 +330,6 @@ export default function App() {
           {/* Shared across both experiences */}
           <Route path="/app/profile" element={<Profile />} />
           <Route path="/app/profile/account" element={<Account />} />
-          <Route path="/app/profile/experience" element={<ExperienceSettings />} />
           <Route path="/app/profile/verification" element={<ProfessionalVerification />} />
 
           <Route path="/app/profile/reminders" element={<NotificationSettings />} />
