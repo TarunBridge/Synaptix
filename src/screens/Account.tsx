@@ -2,6 +2,10 @@ import { useRef, useState } from 'react'
 import { Button, Card, Field, PasswordInput, Icon, Metric, Sheet, fmtDate } from '../components/ui'
 import { NavBar } from '../components/shell'
 import { changePassword, setAvatar, useApp } from '../lib/app'
+import { confirmEmailChange, requestEmailChange } from '../lib/auth/supabaseAuth'
+import { hydrateFromSupabase } from '../lib/auth/backend'
+import { useRealBackend } from '../lib/auth/provider'
+import { audit } from '../lib/store'
 import { maskCredential, scorePassword } from '../lib/crypto'
 import { useAction } from '../lib/useAction'
 import { AVATAR_DIM, initials, processAvatar } from '../lib/image'
@@ -24,6 +28,8 @@ export default function Account() {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [pwOpen, setPwOpen] = useState(false)
+  const [emailOpen, setEmailOpen] = useState(false)
+  const [note, setNote] = useState('')
 
   const id = s.identity
   const pro = s.professional
@@ -95,18 +101,20 @@ export default function Account() {
             <div className="row gap-10">
               <Icon.lock width={15} height={15} style={{ color: 'var(--text-faint)', flex: 'none', marginTop: 2 }} />
               <p className="tiny faint">
-                Your name and email are verification attributes — the name is matched
-                against your registration, the email is a proven contact method. Changing
-                either runs through re-verification rather than an edit field.
+                Your legal name is a verification attribute — it is matched against your
+                registration, so a change has to run through the review desk. Your email
+                can be changed here: the new address has to prove itself with a code
+                before it becomes your sign-in, so a typo cannot lock you out.
               </p>
             </div>
           </Card>
           <Button
             variant="ghost"
-            onClick={() => require('CHANGE_EMAIL', () => setErr('Re-verification flow is not built yet — see open items.'))}
+            onClick={() => { setNote(''); require('CHANGE_EMAIL', () => setEmailOpen(true)) }}
           >
-            Request a change
+            <Icon.doc width={16} height={16} /> Change email
           </Button>
+          {note && <div className="tiny" style={{ color: 'var(--good)' }}>{note}</div>}
         </section>
 
         {/* ── Security ── */}
@@ -126,7 +134,6 @@ export default function Account() {
         <section className="stack gap-10">
           <div className="eyebrow">Account</div>
           <Card className="stack gap-2">
-            <Metric label="Experience" value={id.experience === 'PATIENT' ? 'Patient' : 'Medical Trainee'} />
             <Metric label="Role" value={id.role.replace(/_/g, ' ').toLowerCase()} />
             <Metric label="Status" value={<StatusPill status={id.verificationStatus} />} />
             {pro?.institution && <Metric label="Institution" value={pro.institution} />}
@@ -141,6 +148,16 @@ export default function Account() {
       </div>
 
       {pwOpen && <PasswordSheet onClose={() => setPwOpen(false)} />}
+      {emailOpen && (
+        <EmailSheet
+          current={s.auth?.email ?? ''}
+          onClose={() => setEmailOpen(false)}
+          onDone={(next) => {
+            setEmailOpen(false)
+            setNote(`Email changed to ${next}. Use it the next time you sign in.`)
+          }}
+        />
+      )}
       {modal}
     </div>
   )
@@ -228,6 +245,116 @@ function PasswordSheet({ onClose }: { onClose: () => void }) {
           <Button disabled={!ready} onClick={submit}>{busy ? 'Updating…' : 'Update password'}</Button>
           <Button variant="quiet" onClick={onClose}>Cancel</Button>
         </div>
+      </div>
+    </Sheet>
+  )
+}
+
+// ── Email change ─────────────────────────────────────────────
+/*
+ * Two steps, both server-verified.
+ *
+ * "Re-verification flow is not built yet" was a placeholder that blocked a
+ * perfectly ordinary account action. Supabase can move an address safely, and
+ * the safety comes from the token: the new inbox has to read a six-digit code
+ * before the account switches, so nobody can point someone else's account at an
+ * address they control.
+ */
+function EmailSheet({ current, onClose, onDone }: {
+  current: string; onClose: () => void; onDone: (next: string) => void
+}) {
+  const real = useRealBackend()
+  const [stage, setStage] = useState<'address' | 'code'>('address')
+  const [next, setNext] = useState('')
+  const [code, setCode] = useState('')
+  const [err, setErr] = useState('')
+  const { busy, run } = useAction()
+
+  const valid = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(next.trim())
+  const same = next.trim().toLowerCase() === current.trim().toLowerCase()
+
+  const send = () => run(async () => {
+    setErr('')
+    if (!real) { onDone(next.trim().toLowerCase()); return }
+    const r = await requestEmailChange(next)
+    if (!r.ok) { setErr(r.error); return }
+    audit('ROLE_CHANGED', 'SUCCESS', 'email change requested')
+    setStage('code')
+  })
+
+  const confirm = () => run(async () => {
+    setErr('')
+    const r = await confirmEmailChange(next, code)
+    if (!r.ok) { setErr(r.error); return }
+    await hydrateFromSupabase()
+    audit('ROLE_CHANGED', 'SUCCESS', 'email changed')
+    onDone(r.email)
+  })
+
+  return (
+    <Sheet onClose={onClose} title="Change email">
+      <div className="stack gap-16">
+        <Card className="stack gap-2">
+          <Metric label="Current email" value={<span style={{ fontSize: 13 }}>{current || 'Not set'}</span>} />
+        </Card>
+
+        {stage === 'address' ? (
+          <>
+            <Field label="New email address" hint="We will send a six-digit code to it.">
+              <input
+                className="input"
+                type="email"
+                inputMode="email"
+                autoCapitalize="off"
+                autoComplete="email"
+                placeholder="you@example.com"
+                value={next}
+                onChange={(e) => { setNext(e.target.value); setErr('') }}
+              />
+            </Field>
+            {same && next.trim().length > 0 && (
+              <div className="tiny faint">That is already your address.</div>
+            )}
+            {err && <div className="tiny" style={{ color: 'var(--urgent)' }}>{err}</div>}
+            <div className="stack gap-10">
+              <Button disabled={!valid || same || busy} onClick={send}>
+                {busy ? 'Sending...' : 'Send code'}
+              </Button>
+              <Button variant="quiet" onClick={onClose}>Cancel</Button>
+            </div>
+            <p className="tiny faint">
+              Nothing changes until the code is confirmed. If your Supabase project has
+              "Secure email change" switched on, the old address receives a code as well
+              and both have to be entered.
+            </p>
+          </>
+        ) : (
+          <>
+            <div className="small dim">
+              We sent a six-digit code to <span className="strong" style={{ color: 'var(--text)' }}>{next.trim().toLowerCase()}</span>.
+            </div>
+            <Field label="Code from that email">
+              <input
+                className="input mono"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={12}
+                placeholder="123456"
+                value={code}
+                onChange={(e) => { setCode(e.target.value.replace(/\D/g, '').slice(0, 6)); setErr('') }}
+              />
+            </Field>
+            {err && <div className="tiny" style={{ color: 'var(--urgent)' }}>{err}</div>}
+            <div className="stack gap-10">
+              <Button disabled={code.length !== 6 || busy} onClick={confirm}>
+                {busy ? 'Confirming...' : 'Confirm new email'}
+              </Button>
+              <Button variant="quiet" onClick={() => { setStage('address'); setCode(''); setErr('') }}>
+                Use a different address
+              </Button>
+            </div>
+          </>
+        )}
       </div>
     </Sheet>
   )
