@@ -17,10 +17,21 @@
 #   installed and the reason is printed.
 #
 # WHAT IT WILL DELETE
-#   Only folders whose name starts with "synaptix" under -Root, and only after
-#   listing them and asking. Your photos, documents and everything else on the
-#   Desktop are not touched. Old zips are moved into -Root\zips rather than
-#   deleted, so you can throw them away yourself once the build is good.
+#   One folder: the project folder it is about to recreate (-Root\app), and only
+#   after naming it and asking. Nothing else on the Desktop is touched.
+#
+#   It used to also delete every folder under -Root whose name started with
+#   "synaptix". That is how a git clone went missing on 18 August: the clone was
+#   called synaptix-full, so it matched, and nothing in the output said what was
+#   about to be lost. A cleanup script must not be able to delete a repository,
+#   so the wildcard is gone. Any folder containing a .git directory is now listed
+#   as kept and cannot be removed even if the name matches.
+#
+# WHAT IT WILL NOT DELETE
+#   Git repositories (anything with a .git folder), your own notes, screenshots,
+#   photos, documents, and anything not named exactly like the project folder.
+#   Old zips are moved into -Root\zips rather than deleted, so you can throw them
+#   away yourself once the build is good.
 #
 # WHAT IT KEEPS
 #   Nothing from the old folders. Deliberately: a partial cache is how this
@@ -36,6 +47,11 @@ param(
   [string]$Name   = 'app',
   [string]$Jdk    = 'C:\Program Files\Android\Android Studio\jbr',
   [string]$Device = '',
+  # Folders under -Root to leave alone. Add one per name, for example
+  #   -Keep 'synaptix-full','my-notes'
+  # Anything with a .git folder is kept without needing to be named here.
+  [string[]]$Keep = @(),
+  # -Force skips the confirmation. It still cannot delete a git repository.
   [switch]$Force
 )
 
@@ -94,21 +110,29 @@ if (-not $Zip) {
 if (-not (Test-Path $Zip)) { Fail "Zip not found: $Zip" }
 $Zip = (Resolve-Path $Zip).Path
 
-# --- 1. Show what is on disk, then clear it --------------------
-Step 1 "Looking for old project folders under $Root"
+# --- 1. Work out exactly what may be removed ------------------
+Step 1 "Checking what is under $Root"
 
-$desktopParent = Split-Path -Parent $Root
+$Project = Join-Path $Root $Name
+
+# The only folder this script is allowed to remove: the one it is about to
+# recreate. Never a wildcard, never a parent, never "everything starting with".
 $oldFolders = @()
-if (Test-Path $desktopParent) {
-  $oldFolders = @(Get-ChildItem -Path $desktopParent -Directory -ErrorAction SilentlyContinue |
-                  Where-Object { $_.Name -like 'synaptix*' })
+if (Test-Path $Project) { $oldFolders = @(Get-Item -Path $Project) }
+
+$keptFolders = @()
+if (Test-Path $Root) {
+  $keptFolders = @(Get-ChildItem -Path $Root -Directory -ErrorAction SilentlyContinue |
+                   Where-Object { $_.FullName -ne $Project } |
+                   Where-Object {
+                     ($Keep -contains $_.Name) -or (Test-Path (Join-Path $_.FullName '.git'))
+                   })
 }
-$oldZips = @(Get-ChildItem -Path (Join-Path $env:USERPROFILE 'Downloads') -Filter 'synaptix*.zip' -ErrorAction SilentlyContinue)
 
 if ($oldFolders.Count -eq 0) {
-  Ok 'no old project folders found'
+  Ok "nothing to remove - $Project does not exist yet"
 } else {
-  Write-Host '     folders to remove:' -ForegroundColor Yellow
+  Write-Host '     folder to remove:' -ForegroundColor Yellow
   foreach ($f in $oldFolders) {
     $size = [math]::Round(((Get-ChildItem -Path $f.FullName -Recurse -File -ErrorAction SilentlyContinue |
               Measure-Object -Property Length -Sum).Sum) / 1MB, 0)
@@ -116,19 +140,32 @@ if ($oldFolders.Count -eq 0) {
   }
 }
 
-if ($oldZips.Count -gt 0) {
-  Write-Host '     old zips in Downloads (will be moved, not deleted):' -ForegroundColor Yellow
-  foreach ($z in $oldZips) { Write-Host ("       {0,-40} {1,6} MB" -f $z.Name, [math]::Round($z.Length / 1MB, 1)) }
+if ($keptFolders.Count -gt 0) {
+  Write-Host '     folders to keep (repositories and named exceptions):' -ForegroundColor Green
+  foreach ($f in $keptFolders) {
+    $isRepo = Test-Path (Join-Path $f.FullName '.git')
+    $label  = if ($isRepo) { 'git repository' } else { 'kept by -Keep' }
+    Write-Host ("       {0,-32} {1}" -f $f.Name, $label) -ForegroundColor Green
+  }
 }
 
 if (-not $Force) {
   Write-Host ''
-  $answer = Read-Host 'Delete the folders above and build a fresh copy? Type YES to continue'
+  $answer = Read-Host 'Remove the folder above and build a fresh copy? Type YES to continue'
   if ($answer -ne 'YES') { Write-Host 'Nothing was changed.'; exit 0 }
 }
 
-Step 2 'Removing the old folders'
+Step 2 'Removing the old project folder'
 foreach ($f in $oldFolders) {
+  # Belt and braces: refuse even if something upstream got this wrong.
+  if (Test-Path (Join-Path $f.FullName '.git')) {
+    Warn "$($f.Name) is a git repository - kept, not removed"
+    continue
+  }
+  if ($Keep -contains $f.Name) {
+    Warn "$($f.Name) is listed in -Keep - not removed"
+    continue
+  }
   try {
     Remove-Item -Recurse -Force $f.FullName
     Ok "removed $($f.Name)"
@@ -152,7 +189,6 @@ if ($oldZips.Count -gt 0) {
 
 # --- 4. One clean copy -----------------------------------------
 Step 4 'Extracting a clean copy'
-$Project = Join-Path $Root $Name
 if (Test-Path $Project) { Remove-Item -Recurse -Force $Project }
 New-Item -ItemType Directory -Path $Project -Force | Out-Null
 Expand-Archive -Path $Zip -DestinationPath $Project -Force
