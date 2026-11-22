@@ -17,6 +17,7 @@ import {
 } from '../lib/training'
 import { capabilities, preloadHaptics } from '../lib/platform'
 import type { Exercise, TrainingMetrics, TrainingSession } from '../lib/types'
+import { coachNoteFor } from '../lib/coach'
 import { VerificationBanner } from './MedicalHome'
 
 // ═════════════ Screen 1 — Surgeon's Edge landing ═════════════
@@ -157,6 +158,18 @@ export function EdgeSession() {
   const [telemetry, setTelemetry] = useState<RunTelemetry | null>(null)
   const [metrics, setMetrics] = useState<TrainingMetrics | null>(null)
   const [saved, setSaved] = useState<TrainingSession | null>(null)
+  /*
+   * Why the server did not score this run, when it did not.
+   *
+   * The submit is deliberately fire-and-forget: the run is already saved on the
+   * device and the completion screen is already up, and a trainee on a bad
+   * connection should not be shown a sync error for a drill they finished. But
+   * "deliberately silent" and "invisible" are not the same thing. A refusal -
+   * a run too short, the hourly ceiling - used to disappear entirely, which is
+   * why "I stopped the drill and nothing was recorded" took a database read to
+   * diagnose. It is now stated, in one line, under the score.
+   */
+  const [syncNote, setSyncNote] = useState('')
 
   const source = useMemo(() => new SensorSource(), [])
   useEffect(() => () => source.stop(), [source])
@@ -171,6 +184,7 @@ export function EdgeSession() {
       startedAt: Date.now() - t.durationMs,
       completedAt: Date.now(),
       level: (s.training.sessions[0]?.level ?? 1),
+      difficulty,
       layersCleared: t.layersCleared,
       metrics: m,
       edgeDelta: bd.total,
@@ -191,6 +205,7 @@ export function EdgeSession() {
     }))
     audit('TRAINING_SESSION_COMPLETED', 'SUCCESS', `${exercise.exerciseId} +${bd.total}`)
     haptics.complete()
+    setSyncNote('')
     setTelemetry(t); setMetrics(m); setSaved(session); setStage('complete')
 
     /*
@@ -228,8 +243,17 @@ export function EdgeSession() {
                 : st.training.identity,
             },
           }))
-        } catch {
-          /* offline or refused; the local record stands and the next run retries */
+        } catch (e) {
+          /* Offline or refused: the local record stands, and the reason is shown
+           * rather than swallowed. */
+          const msg = e instanceof Error ? e.message : String(e)
+          setSyncNote(
+            /three seconds/i.test(msg)
+              ? 'That run was too short to score. It is saved on this phone only.'
+              : /too short/i.test(msg)
+                ? 'A run this short is saved on this phone, not scored on the server.'
+                : `Saved on this phone. The server did not score it: ${msg}`,
+          )
         }
       })()
     }
@@ -254,10 +278,11 @@ export function EdgeSession() {
       )}
       {stage === 'active' && (
         <ActiveTraining exercise={exercise} difficulty={difficulty} baseline={baseline}
-          source={source} onFinish={finish} onAbort={() => nav('/app/train')} />
+          source={source} onFinish={finish} />
       )}
       {stage === 'complete' && metrics && telemetry && (
         <Completion metrics={metrics} telemetry={telemetry} edgeDelta={saved?.edgeDelta ?? 0}
+          session={saved} exercise={exercise} syncNote={syncNote}
           onNext={() => setStage('edge')} onAgain={() => setStage('select')} />
       )}
       {stage === 'edge' && saved && (
@@ -502,9 +527,9 @@ function TissueBrief({ exercise, difficulty, onNext }: {
 }
 
 // ── Screens 6 & 7 — Active training + layer events ───────────
-function ActiveTraining({ exercise, difficulty, baseline, source, onFinish, onAbort }: {
+function ActiveTraining({ exercise, difficulty, baseline, source, onFinish }: {
   exercise: Exercise; difficulty: Difficulty; baseline: Baseline | null
-  source: SensorSource; onFinish: (t: RunTelemetry) => void; onAbort: () => void
+  source: SensorSource; onFinish: (t: RunTelemetry) => void
 }) {
   const layers = useMemo(() => layersFor(exercise, difficulty), [exercise, difficulty])
   const durationMs = exercise.minutes * 60_000
@@ -733,26 +758,38 @@ function ActiveTraining({ exercise, difficulty, baseline, source, onFinish, onAb
   const mm = String(Math.floor(remaining / 60000)).padStart(2, '0')
   const ss = String(Math.floor((remaining % 60000) / 1000)).padStart(2, '0')
 
-  const endEarly = () => {
-    setMisses((m) => m + 1)
-    onFinish({
-      deviations: dataRef.current.deviations,
-      corrections: dataRef.current.corrections,
-      hits, misses: misses + 1,
-      durationMs: elapsed,
-      samples: source.read(),
-      layersCleared: layerIdx,
-      difficulty,
-      exerciseId: exercise.exerciseId,
-    })
-  }
+  /*
+   * Stopping is finishing, not abandoning.
+   *
+   * The Stop button at the top of this screen used to call onAbort, which
+   * navigated back to the Train tab and recorded nothing: no session, no
+   * score, no trace that the trainee had done anything. That was reported as
+   * "if the user clicks end, it just stops and nothing is recorded", and it is
+   * the wrong behaviour for a training log - a run that happened, happened.
+   *
+   * Both stop buttons now end the run the same way and hand back whatever
+   * telemetry exists, tagged endedEarly so the database and the reviewer can
+   * tell a stopped run from a completed one. Everything below twenty seconds is
+   * still kept, because a short run is a short run, not a lie.
+   */
+  const stopRun = () => onFinish({
+    deviations: dataRef.current.deviations,
+    corrections: dataRef.current.corrections,
+    hits, misses: misses + 1,
+    durationMs: Math.max(1000, Math.round(elapsed)),
+    samples: source.read(),
+    layersCleared: dataRef.current.layersCleared,
+    difficulty,
+    exerciseId: exercise.exerciseId,
+    endedEarly: true,
+  })
 
   return (
     <div className="stack gap-16" style={{ paddingTop: 8 }}>
       {/* Minimal UI. Attention belongs on the procedure. */}
       <div className="row between" style={{ padding: '0 2px' }}>
         <span className="eyebrow">Target</span>
-        <button className="btn btn--quiet btn--sm" onClick={onAbort}>End</button>
+        <button className="btn btn--quiet btn--sm" onClick={stopRun}>Stop</button>
       </div>
 
       <div className="trainstage" ref={stageRef} style={{ aspectRatio: '1 / 1.16' }}>
@@ -839,20 +876,32 @@ function ActiveTraining({ exercise, difficulty, baseline, source, onFinish, onAb
         <span className="tiny faint">{hits} precision hit{hits === 1 ? '' : 's'}</span>
       </div>
 
-      <Button variant="quiet" onClick={endEarly}>Finish early</Button>
+      <Button variant="quiet" onClick={stopRun}>Finish early</Button>
     </div>
   )
 }
 
 // ── Screen 8 — Completion (no leaderboard yet) ───────────────
-function Completion({ metrics, telemetry, edgeDelta, onNext, onAgain }: {
+function Completion({ metrics, telemetry, edgeDelta, session, exercise, syncNote, onNext, onAgain }: {
   metrics: TrainingMetrics; telemetry: RunTelemetry; edgeDelta: number
+  session: TrainingSession | null; exercise: Exercise; syncNote: string
   onNext: () => void; onAgain: () => void
 }) {
+  /*
+   * The coaching note: computed from the run's own metrics, on the device.
+   * No network, no key, no cost - see lib/coach.
+   */
+  const note = useMemo(
+    () => (session ? coachNoteFor(session, exercise) : ''),
+    [session, exercise],
+  )
+
   return (
     <div className="stack gap-20">
       <div className="center stack gap-6" style={{ paddingTop: 14 }}>
-        <div className="eyebrow">Training complete</div>
+        <div className="eyebrow">
+          {telemetry.endedEarly ? 'Run stopped and scored' : 'Training complete'}
+        </div>
         <div className="bignum mt-12" style={{ color: 'var(--accent)' }}>{metrics.precision}%</div>
         <div className="eyebrow">Precision</div>
       </div>
@@ -864,10 +913,26 @@ function Completion({ metrics, telemetry, edgeDelta, onNext, onAgain }: {
         <Metric label="Consistency" value={metrics.consistency} />
       </Card>
 
+      {note && (
+        <Card className="card--accent stack gap-6">
+          <div className="row between">
+            <span className="eyebrow">Coach</span>
+            <span className="tiny faint">from your metrics</span>
+          </div>
+          <p className="small" style={{ lineHeight: 1.5 }}>{note}</p>
+        </Card>
+      )}
+
       <Card className="card--accent center">
         <div className="eyebrow">Edge Score</div>
         <div className="midnum mt-8" style={{ color: 'var(--good)' }}>+{edgeDelta}</div>
       </Card>
+
+      {syncNote && (
+        <Card className="card--quiet">
+          <p className="tiny" style={{ color: 'var(--watch)' }}>{syncNote}</p>
+        </Card>
+      )}
 
       <Card className="card--quiet stack gap-2">
         <Metric label="Tremor frequency" value={`${metrics.tremorHz} Hz`} />

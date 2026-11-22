@@ -110,3 +110,118 @@ export async function setHandleRemote(handle: string): Promise<string> {
   if (error) throw new Error(error.message)
   return String(data ?? handle)
 }
+
+/**
+ * This account's own runs, from the server.
+ *
+ * WHY IT GOES THROUGH AN RPC AND NOT THE TABLE
+ *   The first version of this read `training.sessions` directly with a schema
+ *   prefix. That only works when the training schema is listed under Project
+ *   Settings -> API -> Exposed schemas, and when it is not the read fails - at
+ *   which point the caller treated the failure as "no history", threw away the
+ *   Edge Score it had already fetched, and left the Train tab showing 0 while
+ *   the leaderboard showed the real number. The board worked because it uses a
+ *   public RPC. So does this now: migration 0016 adds public.my_training_runs(),
+ *   which is SECURITY DEFINER and returns only the caller's own rows.
+ *
+ *   The direct read is kept as a fallback so a build can talk to a database that
+ *   has not had 0016 applied yet, rather than showing an empty history.
+ */
+export interface RemoteRun {
+  id: string
+  startedAt: number
+  exercise: string
+  difficulty: string
+  score: number
+  durationMs: number
+  layersCleared: number
+  endedEarly: boolean
+  metrics: Record<string, number>
+}
+
+function toMetrics(v: unknown): Record<string, number> {
+  const out: Record<string, number> = {}
+  if (v && typeof v === 'object') {
+    for (const [k, raw] of Object.entries(v as Record<string, unknown>)) {
+      out[k] = typeof raw === 'number' ? raw : Number(raw ?? 0) || 0
+    }
+  }
+  return out
+}
+
+async function runsFromRpc(limit: number): Promise<RemoteRun[] | null> {
+  const sb = getSupabase()
+  const { data, error } = await sb.rpc('my_training_runs', { p_limit: limit })
+  if (error) return null
+  return ((data ?? []) as Record<string, unknown>[]).map((r) => ({
+    id: String(r.id),
+    startedAt: new Date(String(r.started_at)).getTime(),
+    exercise: String(r.exercise ?? 'tremor-hold'),
+    difficulty: String(r.difficulty ?? 'Beginner'),
+    score: Number(r.score ?? 0) || 0,
+    durationMs: Number(r.duration_ms ?? 0) || 0,
+    layersCleared: Number(r.layers_cleared ?? 0) || 0,
+    endedEarly: !!r.ended_early,
+    metrics: toMetrics(r.metrics),
+  }))
+}
+
+/** The table read, for a database that has not had migration 0016 yet. */
+async function runsFromTable(limit: number): Promise<RemoteRun[]> {
+  const sb = getSupabase()
+  const { data, error } = await sb
+    .schema('training').from('sessions')
+    .select('id, started_at, payload')
+    .order('started_at', { ascending: false })
+    .limit(limit)
+  if (error) throw new Error(error.message)
+  return ((data ?? []) as Record<string, unknown>[]).map((r) => {
+    const p = (r.payload ?? {}) as Record<string, unknown>
+    return {
+      id: String(r.id),
+      startedAt: new Date(String(r.started_at)).getTime(),
+      exercise: String(p.exercise ?? 'tremor-hold'),
+      difficulty: String(p.difficulty ?? 'Beginner'),
+      score: Number(p.score ?? 0) || 0,
+      durationMs: Number(p.durationMs ?? 0) || 0,
+      layersCleared: Number(p.layersCleared ?? 0) || 0,
+      endedEarly: !!p.endedEarly,
+      metrics: toMetrics(p.metrics),
+    }
+  })
+}
+
+export async function fetchMyRuns(limit = 20): Promise<RemoteRun[]> {
+  const viaRpc = await runsFromRpc(limit).catch(() => null)
+  if (viaRpc) return viaRpc
+  return runsFromTable(limit)
+}
+
+/**
+ * The Edge Score and handle, from the standing RPC.
+ *
+ * Split out from the history on purpose: these are two independent reads that
+ * used to share one try/catch, so a failure in the history discarded the score
+ * as well. A trainee's score is the single most important number on their home
+ * screen; nothing about the run list should be able to take it away.
+ */
+export async function myStandingScore(): Promise<{
+  trainingId: string
+  handle: string
+  edgeScore: number
+  cohort: string | null
+  sessions: number
+} | null> {
+  const sb = getSupabase()
+  const { data, error } = await sb.rpc('my_training_standing')
+  if (error) throw new Error(error.message)
+  const row = (Array.isArray(data) ? data[0] : data) as Record<string, unknown> | undefined
+  if (!row) return null
+  return {
+    trainingId: '',
+    handle: String(row.handle ?? ''),
+    edgeScore: Number(row.edge_score ?? 0) || 0,
+    cohort: (row.cohort as string | null) ?? null,
+    sessions: Number(row.sessions ?? 0) || 0,
+  }
+}

@@ -9,6 +9,116 @@ unit. See `docs/GIT-WORKFLOW.md`.
 
 ## v2.13.1 (unreleased)  -  2026-10-28
 
+- Fixed: the patient's vault was never read from the database. `health.lab_panels`,
+  `health.breathing_recordings` and `health.symptom_checkins` were written by the
+  demo seed and read by nothing in the client, so a seeded patient account opened
+  on an empty vault and any table-driven result was invisible on the phone.
+  Migration 0017 adds `my_health_vault()`, and the client merges it with the
+  local store: labs are server-authoritative, breathing recordings and symptom
+  check-ins are a union, because those genuinely originate on the device.
+- The demo seed now writes four panels with mixed results - normal, anaemic,
+  iron-deficient, and low vitamin D with high LDL - instead of an all-green wall.
+
+- Removed the recovery-codes card from Security, and the generator behind it.
+  Eight codes were made on the device at every sign-in, shown as "each one works
+  once", and checked by nothing - no table, no function, no screen accepted one.
+  A promise of a way back into an account that does not exist is worse than no
+  feature; recovery is the emailed code plus an administrator for a lost
+  authenticator, and docs/PASSWORD-RECOVERY.md now says so.
+
+- The build stamp is now a first-class thing rather than a footer: it prints in
+  local time with its UTC offset (it printed UTC, which is two hours behind a
+  South African wall clock and therefore looked like a stamp that never
+  changed), it appears on the welcome and login screens as well as Profile, and
+  it is written to the device log at startup so `adb logcat` answers "is this the
+  new APK" without signing in.
+
+- Fixed: after an uninstall and reinstall the app opened straight into the
+  previous account with no server session, deleting it failed with "permission
+  denied for function erase_my_account", and a button deleted from the code was
+  still on screen. One cause: `android:allowBackup="true"` let Android restore
+  the WebView's storage - session tokens, cached account state and a cached copy
+  of the bundle - on reinstall. Backup and device-to-device transfer are now off,
+  which a health app should have had from the start.
+- The client now checks the stored session against Supabase at launch and clears
+  the local account if there is none, instead of trusting a cached
+  `authenticated` flag. `getSession` is local, so an offline device keeps its
+  session.
+- Sign-out clears the identity, the vault and the audit list, not just the
+  authenticated flag. On a shared phone the next person no longer sees the last
+  person's name.
+- `eraseAccount()` checks for a live session first and turns "permission denied
+  for function" into a sentence that says what to do.
+
+- Fixed: the Train tab showed an Edge Score of 0 while the leaderboard showed
+  the real number. The history read went through the `training` schema, which
+  only works when that schema is exposed in the API settings; when it failed,
+  the same try/catch discarded the score that had already been fetched. The two
+  reads are now independent, the score comes from `my_training_standing()`, and
+  migration 0016 adds `my_training_runs()` so the history needs no exposure
+  setting either.
+- Fixed: pressing Stop during a drill recorded nothing at all. Both stop buttons
+  now finish the run and submit it, tagged `endedEarly`, and the database holds a
+  stopped run to a 3 second floor instead of refusing anything under 20 (migration
+  0016). A refused submit now says why on the completion screen instead of
+  failing silently.
+
+- Removed the review desk's "Read the document for me" button and
+  `src/lib/aiReview.ts` with it. A reviewer deciding a real application reads the
+  document; the on-device model also downloaded 60 MB on first use, which on a
+  phone is a bad surprise behind a decision.
+- Fixed the professional registration step: the read-only "Professional category"
+  box looked like a picker that would not open and carried a value derived from
+  the role, so it read as "Medical practitioner" whatever was chosen. It is now a
+  plain sentence. The regulatory body defaults from the category (HPCSA for a
+  doctor or allied professional, SANC for a nurse) and stays changeable, and it
+  is stored as the bare code the database matches on - the old value was a full
+  label that `identity.registry_bodies` could never match, so triage never
+  credited a doctor's regulator.
+- Added the institution or practice field to professional registration. It was
+  collected for students and never for a doctor, so the review desk showed "Not
+  provided" for the one thing it checks.
+
+- Fixed: the Android hardware back key was never handled, so it fell through to
+  the WebView's history. The signup wizard keeps its steps in component state,
+  so one press abandoned the whole flow and returned to the welcome screen. Back
+  is now a handler stack: the wizard steps back the way its arrow does, and the
+  app-level fallback walks the router and then minimises instead of exiting.
+- Fixed: a reviewer account could not reach the desk through the login screen.
+  The admin redirect sat below the onboarding gate in `Shell`, and a dashboard-
+  created reviewer has never been through onboarding, so signing in bounced to
+  the welcome screen - including straight after "I already have an account".
+  The role now wins over the gate, the login restore sends a reviewer to
+  `/admin`, and `make-admin.sql` marks the profile as finished.
+
+- Added `supabase/demo/make-admin.sql`: promotes one existing account to
+  reviewer (desk membership plus the SYNAPTIX_ADMIN role) in one idempotent
+  run, for when every user has been deleted and a desk login is needed again.
+
+- Fixed: a trainee's Edge Score, run history and score breakdown were never
+  read back from the server, so a fresh install showed 0 beside a real board
+  score and a seeded account showed nothing at all. `hydrateFromSupabase` now
+  loads the account's own runs, which RLS already scopes to it.
+- Added the demo order flow: docs/DEMO-ORDER-FLOW.md, and the phone-readable
+  Synaptix-demo-order-flow.pdf that is built from it.
+
+- Doctor accounts get a supervisor view: recent cohort runs and a coaching
+  note against one of them (migration 0015). Until now a verified DOCTOR saw
+  the same three screens as a first-year student.
+- A trainee reads the notes written about their own runs on the Scores screen.
+- The reviewer account opens the desk: `SYNAPTIX_ADMIN` redirects to `#/admin`
+  instead of a trainee home with an empty Edge Score.
+- Fixed: a second account signing in on the same phone inherited the first
+  account's symptom check-ins and training history. `hydrateFromSupabase` now
+  reuses the local store only when the user id is the same one.
+- Fixed: `supabase/demo/pre-presentation-check.sql` did not parse. `check` is a
+  reserved word and was used unquoted as a column alias, so the pre-flight
+  script errored instead of reporting.
+- Fixed: `supabase/demo/seed-demo-phones.sql` wrote a verification decision
+  with a plain UPDATE, which `identity.reject_self_promotion()` refuses for
+  every role except `service_role`. It now raises the role for exactly those
+  two statements, and seeds four accounts rather than two.
+
 
 ## v2.13.0  -  2026-10-28
 

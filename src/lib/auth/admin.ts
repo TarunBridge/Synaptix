@@ -33,6 +33,8 @@ export interface ReviewApplicant {
   registrationNumber: string | null
   submittedAt: string | null
   documentCount: number
+  /** How many other accounts submitted a byte-identical document. 0 when clean. */
+  sharedDocuments: number
   triageScore: number | null
   triageBand: 'AUTO_REJECT' | 'NEEDS_INFO' | 'REVIEW' | 'FAST_TRACK' | null
   triageReasons: string[]
@@ -123,6 +125,7 @@ export async function reviewQueue(): Promise<ReviewApplicant[]> {
       registrationNumber: (r.registration_number as string) ?? null,
       submittedAt: (r.submitted_at as string) ?? null,
       documentCount: Number(r.document_count ?? 0),
+      sharedDocuments: Number(r.shared_documents ?? 0),
       triageScore: r.triage_score === null || r.triage_score === undefined
         ? null : Number(r.triage_score),
       triageBand: (r.triage_band as ReviewApplicant['triageBand']) ?? null,

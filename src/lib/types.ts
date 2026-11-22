@@ -47,7 +47,16 @@ export interface MfaConfig {
   enabled: boolean
   preferred: MfaMethod | null
   methods: MfaMethod[]
-  recoveryCodes: string[]
+  /*
+   * recoveryCodes used to live here: eight strings generated on the device at
+   * every sign-in, rendered on Security with the promise "each one works once".
+   * Nothing ever stored them and nothing ever checked one, so they were
+   * decoration that answered a panel question badly.
+   *
+   * Recovery is the emailed six-digit code, exchanged through Supabase, plus an
+   * administrator for a lost authenticator. There is deliberately no
+   * self-service bypass of the second factor.
+   */
 }
 
 export type MfaMethod = 'PASSKEY' | 'AUTHENTICATOR' | 'EMAIL_OTP' | 'SMS_OTP'
@@ -183,6 +192,8 @@ export interface TrainingSession {
   startedAt: number
   completedAt?: number
   level: number
+  /** Difficulty this run was taken at; the coaching note quotes it back. */
+  difficulty?: 'Beginner' | 'Intermediate' | 'Advanced' | 'Expert'
   layersCleared: number
   metrics: TrainingMetrics
   edgeDelta: number
@@ -229,6 +240,10 @@ export type AuditEvent =
   | 'SYMPTOM_SUBMITTED' | 'SAFETY_GATE_TRIGGERED' | 'REASSURANCE_DELIVERED'
   | 'REASSURANCE_COOLDOWN_SHOWN'
   | 'CREDENTIAL_UPLOADED' | 'CREDENTIAL_VERIFIED' | 'CREDENTIAL_EXPIRED'
+  | 'CREDENTIAL_VIEWED'
+  /** A reviewer ran the on-device document reader. Recorded because it is a */
+  /** machine reading an identity document, and that should leave a trace.     */
+  | 'DOCUMENT_OCR_RUN'
   | 'VERIFICATION_STATUS_CHANGED'
   | 'DATA_EXPORTED' | 'ACCOUNT_DELETED'
   | 'SESSION_REVOKED' | 'ALL_SESSIONS_REVOKED'

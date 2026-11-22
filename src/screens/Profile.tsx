@@ -1,14 +1,15 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button, Card, Icon, Metric, PasswordInput, Sheet, fmtDate, fmtDateTime } from '../components/ui'
 import { NavBar } from '../components/shell'
 import {
-  advanceVerification, changeExperience, checkPassword, logout, useApp,
+  advanceVerification, checkPassword, logout, useApp,
 } from '../lib/app'
 import { listTotpFactors, signInTotp } from '../lib/auth/supabaseAuth'
 import { audit, markStepUp, currentSession } from '../lib/store'
 import { maskCredential } from '../lib/crypto'
-import { APP_VERSION } from '../lib/version'
+import { useRealBackend } from '../lib/auth/provider'
+import { BUILD_LINE } from '../lib/version'
 import { QuickThemeToggle } from './Accessibility'
 import {
   SENSITIVE_OPERATIONS, professionalFeaturesUnlocked, stepUpValid,
@@ -188,16 +189,11 @@ export default function Profile() {
         <Icon.chev width={17} height={17} style={{ color: 'var(--text-faint)', flex: 'none' }} />
       </Card>
 
-      {/* Role indicator (§4.1) */}
-      <Card onClick={() => nav('/app/profile/experience')}>
-        <div className="row between">
-          <div>
-            <div className="eyebrow">Experience</div>
-            <div className="strong mt-8">{isMedical ? 'Medical Trainee' : 'Patient'}</div>
-          </div>
-          <Icon.chev width={16} height={16} style={{ color: 'var(--text-faint)' }} />
-        </div>
-      </Card>
+      {/* The "Experience" card was here. It offered a switcher between the
+          patient and trainee tabs, which read as a theme rather than as what it
+          is: the shape of your own account. Removing it also removes a route
+          that let a patient flip into the trainee tab bar with no verification
+          behind it. The experience still follows the role, at signup. */}
 
       {isMedical && (
         <Card onClick={() => nav('/app/profile/verification')}>
@@ -301,14 +297,10 @@ export default function Profile() {
         <Icon.logout width={17} height={17} /> Sign out
       </Button>
 
-      <Button variant="quiet" onClick={() => nav('/reset?keep=theme')}>
-        Reset prototype data
-      </Button>
-
       {/* Identifies the running build. Without this there is no way to tell a
           stale APK from a current one by looking at the phone. */}
       <p className="tiny faint center" style={{ marginTop: 4 }}>
-        Synaptix v{APP_VERSION} · build {__BUILD_ID__}
+        Synaptix {BUILD_LINE}
       </p>
       <div style={{ height: 8 }} />
     </div>
@@ -331,76 +323,27 @@ export function StatusPill({ status }: { status?: VerificationStatus }) {
   return <span className={`badge ${v.c}`}>{v.t}</span>
 }
 
-// ── Experience switcher (§4.1) ───────────────────────────────
-export function ExperienceSettings() {
-  const s = useApp()
-  const nav = useNavigate()
-  const { require, modal } = useStepUp()
-  const [confirm, setConfirm] = useState<'PATIENT' | 'MEDICAL_TRAINEE' | null>(null)
-  const current = s.identity?.experience ?? 'PATIENT'
-  const canMedical = s.identity?.role !== 'PATIENT'
-
-  return (
-    <div className="screen">
-      <NavBar title="Experience" />
-      <div className="stack gap-14">
-        <Card className="card--quiet">
-          <p className="small dim">
-            Your experience shapes navigation, language and defaults. It is a persistent
-            profile, not a mode you toggle between.
-          </p>
-        </Card>
-
-        {([
-          { id: 'PATIENT' as const, t: 'Patient', b: 'Home · Health · Calm · Profile', avail: true },
-          { id: 'MEDICAL_TRAINEE' as const, t: 'Medical Trainee', b: 'Home · Train · Scores · Profile', avail: canMedical },
-        ]).map((o) => (
-          <Card key={o.id} className={current === o.id ? 'card--accent' : ''}
-            onClick={o.avail && current !== o.id ? () => setConfirm(o.id) : undefined}>
-            <div className="row between">
-              <div>
-                <div className="strong">{o.t}</div>
-                <div className="tiny faint mt-4">{o.b}</div>
-              </div>
-              {current === o.id
-                ? <span className="badge badge--accent">Current</span>
-                : o.avail ? <Icon.chev width={16} height={16} style={{ color: 'var(--text-faint)' }} />
-                : <span className="badge">Requires medical role</span>}
-            </div>
-          </Card>
-        ))}
-
-        <Card className="card--quiet">
-          <p className="tiny faint">
-            Switching experience never changes what you are permitted to access. Access is
-            decided by your role and verification status on the server.
-          </p>
-        </Card>
-      </div>
-
-      {confirm && (
-        <Sheet onClose={() => setConfirm(null)} title="Change your experience?">
-          <p className="small dim">
-            Synaptix will restructure around the {confirm === 'PATIENT' ? 'patient' : 'medical trainee'} experience.
-            Your data stays exactly where it is.
-          </p>
-          <div className="stack gap-10 mt-24">
-            <Button onClick={() => require('CHANGE_EXPERIENCE', () => { changeExperience(confirm); setConfirm(null); nav('/app/home') })}>
-              Change experience
-            </Button>
-            <Button variant="quiet" onClick={() => setConfirm(null)}>Cancel</Button>
-          </div>
-        </Sheet>
-      )}
-      {modal}
-    </div>
-  )
-}
+// ── Experience switcher: removed ────────────────────────────
+// The screen is gone, along with its route and the card that opened it. The
+// experience (which tabs you see) now follows the role chosen at signup and is
+// not something a user flips at will: switching it changed the interface but
+// never the permissions, which is exactly the confusion worth designing out.
 
 // ── Professional verification dashboard (§22, §23) ───────────
 export function ProfessionalVerification() {
   const s = useApp()
   const p = s.professional
+  /*
+   * Ask the server for the current status when this screen opens.
+   *
+   * A decision is made by a reviewer elsewhere; opening the screen that shows the
+   * decision is exactly when a stale answer is most misleading.
+   */
+  const real = useRealBackend()
+  useEffect(() => {
+    if (!real) return
+    void import('../lib/auth/backend').then((m) => m.hydrateFromSupabase()).catch(() => {})
+  }, [real])
   const status = s.identity?.verificationStatus ?? 'UNVERIFIED'
   const { require, modal } = useStepUp()
   const isStudent = p?.category === 'MEDICAL_STUDENT'
@@ -453,7 +396,7 @@ export function ProfessionalVerification() {
         <Card className="stack gap-2">
           <Metric label="Professional category" value={(p?.category ?? '').replace(/_/g, ' ').toLowerCase()} />
           {p?.institution && <Metric label="Institution" value={p.institution} />}
-          {p?.registryBody && <Metric label="Regulatory body" value={p.registryBody.split('—')[0].trim()} />}
+          {p?.registryBody && <Metric label="Regulatory body" value={p.registryBody} />}
           <Metric label="Registration" value={<span className="mono">{maskCredential(p?.registrationNumber)}</span>} />
           <Metric label="Verification date" value={p?.verifiedAt ? fmtDate(p.verifiedAt) : '—'} />
           <Metric label="Next verification" value={p?.expiresAt ? fmtDate(p.expiresAt) : '—'} />

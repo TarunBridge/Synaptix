@@ -1,8 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!--
+        allowBackup is FALSE, and that is a privacy decision, not a default.
+
+        With it true, Android uploads the app's data directory to the user's
+        Google backup and restores it when the app is reinstalled. For this app
+        that directory contains the WebView's local storage: the Supabase session
+        tokens, the cached account state, and the WebView's cached copy of the
+        bundle. All three of them came back after an uninstall-and-reinstall,
+        which produced three symptoms that looked unrelated:
+
+          * the app opened straight into the previous account, with no live
+            session behind it, so every server call ran as an anonymous request;
+          * deleting the account failed with "permission denied for function
+            erase_my_account", because anon has no EXECUTE on it;
+          * a button removed from the code was still on screen, served from the
+            restored bundle cache.
+
+        A health app should not put session tokens in a consumer cloud backup in
+        the first place. fullBackupContent and dataExtractionRules turn off the
+        device-to-device transfer as well, which allowBackup alone does not do on
+        Android 12 and later.
+    -->
     <application
-        android:allowBackup="true"
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"

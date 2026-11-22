@@ -10,6 +10,9 @@ project(':capacitor-android').projectDir = new File(rootDir, 'capacitor-modules/
 include ':capacitor-app'
 project(':capacitor-app').projectDir = new File(rootDir, 'capacitor-modules/capacitor-app')
 
+include ':capacitor-filesystem'
+project(':capacitor-filesystem').projectDir = new File(rootDir, 'capacitor-modules/capacitor-filesystem')
+
 include ':capacitor-haptics'
 project(':capacitor-haptics').projectDir = new File(rootDir, 'capacitor-modules/capacitor-haptics')
 
@@ -18,6 +21,9 @@ project(':capacitor-local-notifications').projectDir = new File(rootDir, 'capaci
 
 include ':capacitor-preferences'
 project(':capacitor-preferences').projectDir = new File(rootDir, 'capacitor-modules/capacitor-preferences')
+
+include ':capacitor-share'
+project(':capacitor-share').projectDir = new File(rootDir, 'capacitor-modules/capacitor-share')
 
 include ':capacitor-status-bar'
 project(':capacitor-status-bar').projectDir = new File(rootDir, 'capacitor-modules/capacitor-status-bar')

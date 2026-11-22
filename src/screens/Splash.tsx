@@ -18,15 +18,37 @@ import { useEffect, useState } from 'react'
  */
 export const SPLASH_MS = 1600
 
-export default function Splash({ onDone }: { onDone?: () => void }) {
+export default function Splash({ onDone, autoContinue = true }: {
+  onDone?: () => void
+  /**
+   * False holds the splash until the caller says so.
+   *
+   * App renders this while it is still asking Supabase whether the stored
+   * session is real. Without the hold, a stale store showed the home screen for
+   * a frame and then yanked it away to the login screen, which looks like a
+   * crash. The animation is finite, so the component keeps re-arming rather than
+   * sitting on a finished splash.
+   */
+  autoContinue?: boolean
+}) {
   const [leaving, setLeaving] = useState(false)
+  const [armed, setArmed] = useState(0)
 
   useEffect(() => {
-    if (!onDone) return
+    if (!onDone || !autoContinue) {
+      // Hold at the end of the animation until the caller is ready. The timeout
+      // is re-armed every few seconds so a slow check does not look frozen.
+      if (!autoContinue) {
+        const t = setTimeout(() => setArmed((n) => n + 1), 2400)
+        return () => clearTimeout(t)
+      }
+      return
+    }
+    setLeaving(false)
     const a = setTimeout(() => setLeaving(true), SPLASH_MS - 320)
     const b = setTimeout(onDone, SPLASH_MS)
     return () => { clearTimeout(a); clearTimeout(b) }
-  }, [onDone])
+  }, [onDone, autoContinue, armed])
 
   return (
     <div className="splash" data-leaving={leaving}>

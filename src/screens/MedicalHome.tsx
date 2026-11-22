@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button, Card, Icon, greeting } from '../components/ui'
 import { useApp } from '../lib/app'
-import { professionalFeaturesUnlocked } from '../lib/rbac'
+import { canSupervise, professionalFeaturesUnlocked, supervisorBlockedReason } from '../lib/rbac'
 import { useBoard } from '../lib/useBoard'
 import { EXERCISES, dailyChallengeRemainingMs } from '../lib/training'
 import { audit } from '../lib/store'
@@ -59,6 +59,30 @@ export default function MedicalHome() {
       </div>
 
       {!unlocked && <VerificationBanner status={s.identity?.verificationStatus} />}
+
+      {/* Doctor only. A verified clinician's job here is not to be a trainee
+          with a better title: it is to read the cohort's recent runs and say
+          something useful about one of them. Students never see this card. */}
+      {s.identity?.role === 'DOCTOR' && (
+        <Card
+          className="stack gap-10"
+          onClick={() => nav('/app/train/supervisor')}
+          style={{ borderColor: 'var(--accent)' }}
+        >
+          <div className="row between gap-10">
+            <div>
+              <div className="eyebrow">Supervisor</div>
+              <div className="small dim mt-4">Recent cohort runs, and a note on any one of them</div>
+            </div>
+            <Icon.eye width={22} height={22} style={{ color: 'var(--accent)', flex: 'none' }} />
+          </div>
+          <div className="tiny faint">
+            {canSupervise(s.identity?.role, s.identity?.verificationStatus)
+              ? 'Practice registration verified. Open the list.'
+              : supervisorBlockedReason(s.identity?.role, s.identity?.verificationStatus)}
+          </div>
+        </Card>
+      )}
 
       {/* Edge Score */}
       <Card className="card--accent center" onClick={() => nav('/app/train/scores')} style={{ padding: 22 }}>
