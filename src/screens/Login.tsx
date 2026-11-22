@@ -16,6 +16,7 @@ import {
   listTotpFactors, sendPasswordReset, signInTotp, signOut as sbSignOut, verifyRecoveryCode,
 } from '../lib/auth/supabaseAuth'
 import { hydrateFromSupabase } from '../lib/auth/backend'
+import { BUILD_LINE } from '../lib/version'
 
 export default function Login() {
   const nav = useNavigate()
@@ -76,8 +77,21 @@ export default function Login() {
           setRestoring(false)
           return
         }
-        void refreshAdminFlag()
-        nav('/app/home', { replace: true })
+        /*
+         * Where a restored session is sent.
+         *
+         * Straight to /app/home used to be the only answer, and for a reviewer
+         * that was a dead end: the desk account is made in the dashboard, so its
+         * profile has never been through patient onboarding, and the shell's
+         * onboarding gate bounced it to the welcome screen. From the login form
+         * that looked like "Checking your session..." followed by the same screen
+         * it came from, which is exactly how it was reported. An administrator
+         * goes to the desk; everybody else goes to the app, where the gate
+         * decides whether they have finished setting up.
+         */
+        const admin = await refreshAdminFlag()
+        if (cancelled || typing.current) { setRestoring(false); return }
+        nav(admin ? '/admin' : '/app/home', { replace: true })
       })
       .catch(() => setRestoring(false))
 
@@ -180,6 +194,19 @@ export default function Login() {
               </Button>
               <Button variant="quiet" onClick={() => nav('/recover')}>Trouble signing in?</Button>
 
+              {/*
+                * A way in for someone who has no account.
+                *
+                * The screen offered "Trouble signing in?" and a staff entrance, but
+                * nothing that led to signup - so a first-time user who landed here
+                * by mistake had no route forward except going back through the
+                * welcome screen, which most people never see twice. This is the
+                * missing door.
+                */}
+              <Button variant="ghost" onClick={() => nav('/onboarding')}>
+                New to Synaptix? Create an account
+              </Button>
+
               {/* Staff entry point. The review desk is a separate console
                   with its own sign-in, not a tab inside the app - a reviewer
                   is a different job, not a trainee with extra buttons. */}
@@ -197,20 +224,17 @@ export default function Login() {
                 </div>
               </Card>
 
-              {/* Prototype escape hatch. Without this, forgetting the password
-                  during testing locks you out with no way back — reset lives
-                  behind auth. Remove alongside the /reset route. */}
-              <Card className="card--quiet">
-                <div className="row between gap-12">
-                  <div className="grow">
-                    <div className="tiny strong">Testing this prototype?</div>
-                    <div className="tiny faint mt-4">
-                      Clear the demo account and start over from onboarding.
-                    </div>
-                  </div>
-                  <Button size="sm" variant="ghost" onClick={() => nav('/reset')}>Reset</Button>
-                </div>
-              </Card>
+              {/* The running build, on the screen where a stale APK is usually
+                  noticed first. Local time with its offset, because a stamp two
+                  hours behind the wall clock reads as a stamp that did not
+                  update. */}
+              <p className="tiny faint center" style={{ marginTop: 2 }}>Synaptix {BUILD_LINE}</p>
+
+              {/* The "Testing this prototype? Reset" card was removed. Every reset
+                  affordance is gone from the interface: a shipped app must not offer
+                  a button that erases the account from a screen anyone can reach. The
+                  /reset route still exists by URL for developers, and is linked from
+                  nowhere. */}
             </div>
           )}
 
@@ -261,6 +285,10 @@ export default function Login() {
 
           {stage === 'otp' && (
             <OtpStep channel="EMAIL" destination={s.auth?.email ?? ''} title="Enter your code"
+              /* On the login screen an existing account is the point, and the two
+                 exits would be circular, so they are inert here. */
+              onSignIn={() => setStage('credentials')}
+              onBackToEmail={() => setStage('credentials')}
               onNext={async () => {
                 // An emailed code is a sign-in, not a second factor. If the
                 // account has TOTP enrolled, Supabase still owes aal2, so

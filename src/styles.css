@@ -463,13 +463,31 @@ p { margin: 0; line-height: 1.55; }
   border: 1px solid var(--line);
   border-radius: var(--radius);
   padding: 17px;
+  /* A faint accent halo, so a card sits above the page instead of lying flat
+     on it. Tinted with --accent, which is teal for a patient and clinical blue
+     for a trainee, so the glow follows the persona without a second token.
+     Kept low: enough to read as depth, never enough to look like a focus ring. */
+  box-shadow:
+    0 1px 2px #00000010,
+    0 8px 22px -16px color-mix(in srgb, var(--accent, var(--clinical-blue)) 70%, transparent);
+}
+html[data-theme='dark'] .card {
+  box-shadow:
+    0 1px 2px #00000040,
+    0 10px 26px -16px color-mix(in srgb, var(--accent, var(--clinical-blue)) 60%, transparent);
 }
 .card--tap { cursor: pointer; transition: transform .16s var(--ease), border-color .16s; }
 .card--tap:active { transform: scale(.985); }
 @media (hover: hover) and (pointer: fine) {
   .card--tap:hover { border-color: var(--accent); }
 }
-.card--accent { border-color: color-mix(in srgb, var(--accent) 32%, transparent); background: linear-gradient(150deg, var(--accent-soft), transparent 70%), var(--card); }
+.card--accent {
+  border-color: color-mix(in srgb, var(--accent) 32%, transparent);
+  background: linear-gradient(150deg, var(--accent-soft), transparent 70%), var(--card);
+  box-shadow:
+    0 1px 2px #00000010,
+    0 10px 26px -16px color-mix(in srgb, var(--accent) 90%, transparent);
+}
 .card--quiet { background: var(--fill-1); box-shadow: none; }
 .card--flat { background: transparent; border-style: dashed; box-shadow: none; }
 .card--urgent { border-color: color-mix(in srgb, var(--urgent) 45%, transparent); background: linear-gradient(150deg, color-mix(in srgb, var(--urgent) 9%, transparent), transparent 70%), var(--card); }
@@ -480,7 +498,9 @@ p { margin: 0; line-height: 1.55; }
   text-align: center;
   background: linear-gradient(160deg, var(--accent-soft), transparent 75%), var(--card);
   border: 1.5px solid color-mix(in srgb, var(--accent) 34%, transparent);
-  box-shadow: var(--shadow-1);
+  box-shadow:
+    0 1px 2px #00000010,
+    0 12px 30px -18px color-mix(in srgb, var(--accent) 85%, transparent);
 }
 
 /* ── Buttons ─────────────────────────────────────────────── */
@@ -1324,6 +1344,31 @@ html[data-contrast='high'] .chip.chip[aria-pressed='true'] {
 .phone--admin .dim { color: var(--text-dim); }
 .phone--admin .faint,
 .phone--admin .eyebrow { color: var(--text-faint); }
+
+/*
+ * Primary buttons inside the console, stated explicitly.
+ *
+ * A primary button gets `background: var(--accent)` and `color: var(--accent-ink)`
+ * from .btn. --accent is defined by the [data-experience] block on the phone
+ * wrapper, and the console is rendered outside PhoneShell. When that attribute was
+ * missing the background resolved to nothing, so "Verify registration" - the primary
+ * action of the whole desk - rendered as bare grey text while the ghost and danger
+ * buttons below it still looked like buttons. Both tokens now have a fallback, so the
+ * button cannot disappear again if the wrapper ever loses its attribute.
+ */
+.phone--admin .btn {
+  background: var(--accent, var(--clinical-blue));
+  color: var(--accent-ink, #FFFFFF);
+  font-weight: 650;
+  box-shadow: var(--shadow-1);
+}
+.phone--admin .btn--ghost {
+  background: var(--card);
+  color: var(--accent-strong, var(--clinical-blue));
+  border: 1.5px solid var(--line);
+}
+.phone--admin .btn--quiet { background: transparent; color: var(--text-dim); }
+.phone--admin .btn--danger { background: color-mix(in srgb, var(--urgent) 14%, transparent); color: var(--urgent); }
 
 /* Reserves the OS status bar. PhoneShell does this for the rest of the
    app via .statusbar; the console renders outside it, so the header was

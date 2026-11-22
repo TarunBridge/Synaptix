@@ -138,3 +138,27 @@ security theatre; refusing the data is the actual control.
 yet stored or viewable. Credential storage needs a bucket, a KMS key and a
 retention period agreed with legal. The desk currently judges the submitted
 form, not the evidence, and the amber note on the screen says so.
+
+## What an approval unlocks
+
+Verifying a doctor is not a label. Migration `0015` gives a verified `DOCTOR`
+account the supervisor view in the app: the cohort's recent training runs (a
+pseudonymous handle, a drill, five metrics, a timestamp) and a short coaching
+note against any one of them. The trainee reads that note on their own Scores
+screen, with the supervisor's handle attached and no name.
+
+Four conditions, checked in the database rather than on the screen:
+
+- the role must be `DOCTOR` (`training.is_supervisor()`)
+- the status must be `PROFESSIONAL_VERIFIED` or `INSTITUTION_VERIFIED`
+- a supervisor cannot note their own run
+- forty notes an hour, and every note is written to the audit log
+
+The supervisor view carries no health data at all. It cannot: the training
+domain has no foreign key to health, and the projection returns handles and
+session ids. If somebody asks whether a doctor can see a patient's blood work
+because they are verified, the answer is no, and the schema is the reason.
+
+For the demo this gives the desk a decision with a visible consequence: approve
+the doctor, hand them the phone, and the card that told them to wait is now a
+list.

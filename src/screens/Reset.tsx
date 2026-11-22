@@ -42,7 +42,7 @@ export default function Reset() {
         // store had no role. Kill the server session first.
         if (real) {
           // Unenrol MFA factors BEFORE signing out, while the session can
-          // still authorise it. Without this, "Reset prototype data" wiped
+          // still authorise it. Without this, the old reset action wiped
           // the device but left the authenticator attached to the account,
           // so the next sign-up hit:
           //   A factor with the friendly name "" for this user already exists

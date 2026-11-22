@@ -1,8 +1,6 @@
 import { useSyncExternalStore } from 'react'
-import { store, audit, notify, deviceLabel, seedHealth, seedTraining } from './store'
-import {
-  hashPassword, randomSalt, verifyPassword, generateRecoveryCodes,
-} from './crypto'
+import { store, audit, notify, deviceLabel, emptyState } from './store'
+import { hashPassword, randomSalt, verifyPassword } from './crypto'
 import { useRealBackend } from './auth/provider'
 import { hydrateFromSupabase } from './auth/backend'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -65,6 +63,8 @@ export interface DraftAccount {
   dateOfBirth: string
   saIdNumber: string
   institution: string
+  /** Free text when `institution` is 'Other' - a college we do not list. */
+  institutionOther: string
   registrationNumber: string
   registryBody: string
   studentNumber: string
@@ -86,7 +86,8 @@ export interface DraftAccount {
 
 export const emptyDraft: DraftAccount = {
   intent: null, role: null, legalName: '', displayName: '', email: '', phone: '',
-  password: '', dateOfBirth: '', saIdNumber: '', institution: '', registrationNumber: '', registryBody: '',
+  password: '', dateOfBirth: '', saIdNumber: '', institution: '', institutionOther: '',
+  registrationNumber: '', registryBody: '',
   studentNumber: '', verificationMethod: '', documents: [], mfaMethods: [], preferredMfa: null,
   passkey: false, consents: {}, emailVerified: false, phoneVerified: false,
 }
@@ -99,6 +100,18 @@ export function roleFromIntent(intent: DraftAccount['intent']): Role {
 
 export function experienceForRole(role: Role): ExperienceProfile {
   return role === 'PATIENT' ? 'PATIENT' : 'MEDICAL_TRAINEE'
+}
+
+/**
+ * The institution as it should be stored.
+ *
+ * The picker offers a fixed list plus "Other". Choosing Other used to save the
+ * literal word "Other" as the institution, which meant the review desk had
+ * nothing to check and every such applicant landed in the same unnamed cohort.
+ */
+export function institutionName(draft: DraftAccount): string {
+  if (draft.institution === 'Other') return draft.institutionOther.trim() || 'Other'
+  return draft.institution.trim()
 }
 
 /** Pseudonymous leaderboard handle — never derived from the legal name (§4.3). */
@@ -146,7 +159,7 @@ export async function createAccount(draft: DraftAccount): Promise<void> {
         category: role === 'MEDICAL_STUDENT' ? 'MEDICAL_STUDENT'
           : role === 'NURSE' ? 'NURSE'
           : role === 'ALLIED_HEALTH' ? 'ALLIED_HEALTH' : 'DOCTOR',
-        institution: draft.institution || undefined,
+        institution: institutionName(draft) || undefined,
         registrationNumber: draft.registrationNumber || draft.studentNumber || undefined,
         registryBody: draft.registryBody || undefined,
         status: 'PENDING',
@@ -191,7 +204,6 @@ export async function createAccount(draft: DraftAccount): Promise<void> {
         enabled: draft.mfaMethods.length > 0,
         preferred: draft.preferredMfa,
         methods: draft.mfaMethods,
-        recoveryCodes: generateRecoveryCodes(),
       },
       createdAt: now,
       emailVerifiedAt: draft.emailVerified ? now : undefined,
@@ -204,8 +216,18 @@ export async function createAccount(draft: DraftAccount): Promise<void> {
       // Illustrative prior sessions so device management is exercisable.
       { sessionId: crypto.randomUUID(), userId, device: 'Windows PC', platform: 'Chrome 128', createdAt: now - 2 * 864e5, lastActiveAt: now - 2 * 36e5, current: false, revoked: false },
     ],
-    health: seedHealth(),
-    training: isMedical ? seedTraining(makeHandle()) : { identity: null, sessions: [] },
+    /*
+     * Empty, in demo mode as well.
+     *
+     * These used to call seedHealth() and seedTraining(), which is why a freshly
+     * created account showed invented lab panels and a fabricated training history.
+     * An account now contains only what the person put in it; demo content is added
+     * by supabase/demo/seed-demo-phones.sql, against named accounts, on purpose.
+     */
+    health: { labs: [], breathing: [], symptoms: [] },
+    training: isMedical
+      ? { identity: { trainingUserId: crypto.randomUUID(), handle: makeHandle(), edgeScore: 0, streakDays: 0, personalBest: 0 }, sessions: [] }
+      : { identity: null, sessions: [] },
     authenticated: true,
     onboardingComplete: true,
   }))
@@ -317,16 +339,24 @@ async function createAccountSupabase(draft: DraftAccount): Promise<void> {
     date_of_birth: draft.dateOfBirth || null,
     avatar_url: draft.avatar,
     experience: experienceForRole(role),
+    /*
+     * The account is only usable once this is true.
+     *
+     * migration 0013 defaults it to false and gates health and training on it, so a
+     * signup abandoned at the code step cannot read data even though Supabase issued
+     * it a session. Setting it here is the only place it becomes true.
+     */
+    onboarding_completed: true,
     sa_id_hash: saIdHash,
     sa_id_last_four: saIdLastFour,
   }, { onConflict: 'user_id' })
   if (pErr) throw new Error(backendMessage(pErr.message))
 
-  if (isMedical && draft.institution) {
+  if (isMedical && institutionName(draft)) {
     const { error: prErr } = await sb.schema('identity').from('professional').upsert({
       user_id: uid,
       category: role,
-      institution: draft.institution || null,
+      institution: institutionName(draft) || null,
       registry_body: draft.registryBody || null,
       // Was collected in onboarding and then dropped. Without it the review
       // desk has no number to check against a public register, and 0006's
@@ -383,6 +413,19 @@ async function uploadCredentials(
     if (!d.file) continue
     const ext = (d.filename.split('.').pop() || 'bin').toLowerCase().slice(0, 8)
     const path = `${uid}/${crypto.randomUUID()}.${ext}`
+    /*
+     * SHA-256 of the bytes, sent with the row so triage can spot the same document
+     * on two accounts. A rename or a different export of the same scan will not
+     * match - this catches the common case, which is an identical file uploaded
+     * unchanged.
+     */
+    let fingerprint: string | null = null
+    try {
+      const buf = await d.file.arrayBuffer()
+      const digest = await crypto.subtle.digest('SHA-256', buf)
+      fingerprint = Array.from(new Uint8Array(digest))
+        .map((b) => b.toString(16).padStart(2, '0')).join('')
+    } catch { /* hashing is a signal, never a blocker */ }
     try {
       const { error: upErr } = await sb.storage.from('credentials')
         .upload(path, d.file, { contentType: d.mime, upsert: false })
@@ -395,6 +438,7 @@ async function uploadCredentials(
         mime: d.mime,
         size_bytes: d.sizeBytes,
         storage_ref: path,
+        file_fingerprint: fingerprint,
       })
       if (rowErr) console.warn('[synaptix] credential row failed:', rowErr.message)
     } catch (e) {
@@ -540,6 +584,28 @@ export async function mfaRequired(): Promise<boolean> {
   }
 }
 
+/**
+ * Throw away everything this device believes about the signed-in person.
+ *
+ * The store is a cache of a server session, and it used to survive both sign-out
+ * and reinstalls: `authenticated` was reset on sign-out but the identity, the
+ * vault and the audit list were kept, and Android's auto-backup restored the
+ * whole thing after an uninstall. The result was a phone that opened into
+ * somebody's patient account with no session behind it - see the manifest
+ * comment on allowBackup for the three faults that produced.
+ *
+ * Called on sign-out, and whenever the store claims a session the server does
+ * not have. Preferences live under their own localStorage keys (theme,
+ * notifications, accessibility) and are deliberately untouched: they belong to
+ * the device, not to the account.
+ */
+export function clearLocalAccount(): void {
+  adminFlag = false
+  adminListeners.forEach((l) => l())
+  store.set(() => structuredClone(emptyState))
+  try { store.reset() } catch { /* quota or private mode */ }
+}
+
 export async function logout(): Promise<void> {
   audit('LOGOUT')
   // Persisted, not a transient boolean. The previous version set a flag and
@@ -550,6 +616,15 @@ export async function logout(): Promise<void> {
   adminFlag = false
   adminListeners.forEach((l) => l())
 
+  /*
+   * A full local reset, not just a flag.
+   *
+   * This used to flip `authenticated` and revoke the session, and leave the
+   * identity, the vault and the audit trail in place. On a shared phone - which
+   * is how this app gets demonstrated - that means the next person to open it
+   * sees the last person's name on the profile screen. Signing out should leave
+   * nothing behind.
+   */
   store.set((s) => ({
     ...s,
     authenticated: false,

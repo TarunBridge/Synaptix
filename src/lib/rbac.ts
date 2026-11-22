@@ -107,6 +107,42 @@ export function professionalFeaturesUnlocked(status?: VerificationStatus): boole
   return VERIFIED.includes(status ?? 'UNVERIFIED')
 }
 
+/**
+ * May this account supervise other people's training runs?
+ *
+ * The client copy of a rule that lives in SQL: migration 0015 defines
+ * training.is_supervisor() with exactly these two conditions, and every
+ * supervisor RPC re-checks it. This exists so the doctor does not see a tab
+ * that will refuse to load, not to grant anything - a patient who flipped
+ * this to true in a patched build would get an empty screen and an error.
+ *
+ * Note the asymmetry with health:read:authorised_patients, which NURSE also
+ * holds. There is no patient data on this path at all, so the narrower rule
+ * costs nothing and keeps the doctor's role visibly distinct in the demo.
+ */
+export function canSupervise(
+  role: Role | undefined,
+  status: VerificationStatus | undefined,
+): boolean {
+  if (role !== 'DOCTOR') return false
+  if (status === 'SUSPENDED' || status === 'REJECTED' || status === 'EXPIRED') return false
+  return VERIFIED.includes(status ?? 'UNVERIFIED')
+}
+
+/** What a supervisor still needs before their tools unlock, for the banner. */
+export function supervisorBlockedReason(
+  role: Role | undefined,
+  status: VerificationStatus | undefined,
+): string | null {
+  if (canSupervise(role, status)) return null
+  if (role !== 'DOCTOR') return 'Supervisor tools belong to doctor accounts.'
+  if (status === 'SUSPENDED') return 'This account is suspended.'
+  if (status === 'REJECTED') return 'This practice application was rejected.'
+  if (status === 'EXPIRED') return 'Registration has expired and needs renewing.'
+  if (status === 'INFO_REQUIRED') return 'The review desk needs more information before this unlocks.'
+  return 'Supervisor tools unlock once the review desk verifies your practice registration.'
+}
+
 // ── Step-up authentication (§17) ─────────────────────────────
 export const SENSITIVE_OPERATIONS = {
   EXPORT_HEALTH_DATA: 'Export my health data',
@@ -114,7 +150,6 @@ export const SENSITIVE_OPERATIONS = {
   CHANGE_PHONE: 'Change phone number',
   CHANGE_PASSWORD: 'Change password',
   DISABLE_MFA: 'Disable multi-factor authentication',
-  DOWNLOAD_RECORDS: 'Download health records',
   DELETE_ACCOUNT: 'Delete account',
   VIEW_CREDENTIAL_DOC: 'View professional document',
   CHANGE_ROLE: 'Change professional role',

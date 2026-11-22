@@ -90,6 +90,12 @@ Schema lives in `supabase/migrations/`, applied in order:
 | `0009_queue_stats_alignment.sql` | Fixed a desk that counted one pending application and listed none: the queue view and the statistics used different predicates, and three tables created after 0001 never received their grants |
 | `0010_leaderboards.sql` | Chosen handles constrained in the database, session submission with range, duration and rate limits, and the two ranked boards |
 | `0011_id_verification.sql` | SA ID binding for every account: hash + last-four, Luhn + DOB check, unique hash, lab linkage to chosen lab, verified by review desk |
+| `0012_triage_duplicates.sql` | Triage now spots a document uploaded identically to another account (SHA-256 fingerprint) and an account with no SA ID, and the queue shows the duplicate signal without opening the file |
+| `0013_onboarding_gate.sql` | An account that has not finished signing up can do nothing: `onboarding_completed` on the profile, and health and training reads refused until it is true |
+| `0014_pending_signups.sql` | A signup only counts once onboarding finishes: `identity.signup_state()`, `identity.reclaim_signup()` which removes a provisional row left by an abandoned attempt, and `identity.purge_abandoned_signups()` |
+| `0015_supervisor_view.sql` | A verified doctor's supervisor view: the cohort's recent runs by pseudonymous handle, a short coaching note against one run, and `my_coach_notes()` so the trainee reads it. No health data on the path, and `training.is_supervisor()` re-checks the role in the database |
+| `0016_stopped_runs.sql` | A stopped run is recorded instead of thrown away: `submit_training_session` holds a declared stopped run to a 3 second floor while a completed one still needs 20, and `my_training_runs()` lets a trainee read their own history through the public schema rather than needing `training` exposed in the API settings |
+| `0017_health_vault.sql` | The patient's vault is read from the database: `my_health_vault()` returns the caller's own panels, breathing recordings and check-ins through the public schema. Until this existed the client never fetched `health.lab_panels`, so a result stored in Postgres appeared nowhere on the phone |
 
 **Self-asserted vs system-concluded** is the organising principle.
 `identity.profiles` is the user's to edit. `identity.assurance` carries role and
@@ -156,7 +162,7 @@ affects, so nothing gets lost between this document and the build.
 7. Whether a lawful, contracted verification route into the HPCSA / SANC registers exists - or whether a human review desk staffs this at launch. **Legal sign-off required before any registry integration.**
 8. The confirmed professional-category list and the board each maps to.
 9. Authoritative institution list, and which universities will confirm enrolment directly.
-10. OCR/extraction vendor for comparing document fields against submitted details.
+10. OCR/extraction vendor for comparing document fields against submitted details. The reviewer reads the uploaded documents by eye; an on-device reader was built and then removed, because a reviewer deciding a real application should be looking at the document.
 11. Verification SLA to display, who staffs the queue, and the appeal path for rejections.
 
 ### Security and platform

@@ -84,13 +84,43 @@ export function Neutralizer() {
   const [onset, setOnset] = useState<SymptomEntry['onset'] | null>(null)
   const [intensity, setIntensity] = useState(5)
   const [freeText, setFreeText] = useState('')
+  /*
+   * The ticked red flags.
+   *
+   * This array has caused two bugs, both from the same root: it accumulated and was
+   * never pruned. Ticking a dangerous question, then going back and choosing a mild
+   * symptom, used to leave the old id in state - invisible on screen, still counted
+   * by the safety gate, so a mild headache escalated to "urgent medical attention".
+   *
+   * Two guards now, because the cost of getting this wrong is telling an anxious
+   * person to call an ambulance over a mild symptom:
+   *   1. the gate only ever receives flags whose question is on screen;
+   *   2. changing the symptom list prunes the array, so it cannot hold a dead id.
+   * And starting a new check clears it outright.
+   */
   const [flags, setFlags] = useState<string[]>([])
   const [cooldown, setCooldown] = useState<CooldownState | null>(null)
   const [result, setResult] = useState<ReassuranceResult | null>(null)
   const [gate, setGate] = useState<ReturnType<typeof runSafetyGate> | null>(null)
 
-  const input: GateInput = { symptoms, flags, intensity, onset: onset ?? 'TODAY' }
   const flagQuestions = symptoms.flatMap((x) => (RED_FLAG_QUESTIONS[x] ?? []).map((q) => ({ ...q, symptom: x })))
+
+  /*
+   * Only flags that belong to the symptoms currently selected.
+   *
+   * `flags` is an accumulating array and it was never pruned when the symptom
+   * selection changed. So ticking a red flag, then going back and choosing a mild
+   * symptom instead, left the old flag id in state: its question was no longer
+   * rendered, so it was invisible on screen, but runSafetyGate still saw it and
+   * fired "this may need urgent medical attention" for a mild headache.
+   *
+   * Deriving the active set from the questions on screen fixes it without adding
+   * another piece of state to keep in step: if a flag is not shown, it is not
+   * counted.
+   */
+  const activeFlags = flags.filter((id) => flagQuestions.some((q) => q.id === id))
+
+  const input: GateInput = { symptoms, flags: activeFlags, intensity, onset: onset ?? 'TODAY' }
 
   const persist = (g: ReturnType<typeof runSafetyGate>, outcome: SymptomEntry['outcome']) => {
     const entry: SymptomEntry = {
@@ -149,7 +179,13 @@ export function Neutralizer() {
               Tell me what you&rsquo;re noticing, and we&rsquo;ll look at the pattern together.
             </p>
           </div>
-          <Button onClick={() => setStage('input')}>Continue</Button>
+          <Button onClick={() => {
+            // A fresh check starts from nothing. Without this, a second run kept the
+            // previous run's symptoms, intensity and ticked flags.
+            setSymptoms([]); setFlags([]); setOnset(null); setIntensity(5)
+            setFreeText(''); setGate(null); setResult(null); setCooldown(null)
+            setStage('input')
+          }}>Continue</Button>
           <Button variant="quiet" onClick={() => nav('/app/calm/breathe')}>I&rsquo;d rather just breathe</Button>
         </div>
       )}
@@ -162,7 +198,21 @@ export function Neutralizer() {
             <div className="stack gap-8">
               {SYMPTOM_OPTIONS.map((o) => (
                 <button key={o} className="chip chip--block" aria-pressed={symptoms.includes(o)}
-                  onClick={() => setSymptoms((v) => v.includes(o) ? v.filter((x) => x !== o) : [...v, o])}>
+                  onClick={() => {
+                    const next = symptoms.includes(o)
+                      ? symptoms.filter((x) => x !== o)
+                      : [...symptoms, o]
+                    setSymptoms(next)
+                    /*
+                     * Drop flags that belonged to a symptom which is no longer
+                     * selected. Without this the array keeps an invisible id and the
+                     * gate fires on a symptom the user has already deselected.
+                     */
+                    const allowed = new Set(
+                      next.flatMap((x) => (RED_FLAG_QUESTIONS[x] ?? []).map((q) => q.id)),
+                    )
+                    setFlags((f) => f.filter((id) => allowed.has(id)))
+                  }}>
                   <span className="grow">{o}</span>
                   <Icon.check className="chip__tick" width={16} height={16} data-on={symptoms.includes(o)} />
                 </button>
@@ -214,14 +264,14 @@ export function Neutralizer() {
           </div>
           <div className="stack gap-8">
             {flagQuestions.map((q) => (
-              <button key={q.id} className="chip chip--block" aria-pressed={flags.includes(q.id)}
+              <button key={q.id} className="chip chip--block" aria-pressed={activeFlags.includes(q.id)}
                 style={{ alignItems: 'flex-start', padding: 14 }}
                 onClick={() => setFlags((v) => v.includes(q.id) ? v.filter((x) => x !== q.id) : [...v, q.id])}>
                 <span style={{
                   width: 19, height: 19, borderRadius: 5, marginTop: 1, flex: 'none', display: 'grid', placeItems: 'center',
-                  border: '1.5px solid ' + (flags.includes(q.id) ? 'var(--accent)' : '#3a465f'),
-                  background: flags.includes(q.id) ? 'var(--accent)' : 'transparent',
-                }}>{flags.includes(q.id) && <Icon.check width={12} height={12} style={{ color: 'var(--accent-ink)' }} />}</span>
+                  border: '1.5px solid ' + (activeFlags.includes(q.id) ? 'var(--accent)' : '#3a465f'),
+                  background: activeFlags.includes(q.id) ? 'var(--accent)' : 'transparent',
+                }}>{activeFlags.includes(q.id) && <Icon.check width={12} height={12} style={{ color: 'var(--accent-ink)' }} />}</span>
                 <span className="grow small" style={{ lineHeight: 1.4 }}>{q.label}</span>
               </button>
             ))}
@@ -256,8 +306,6 @@ export function Neutralizer() {
 
           <div className="stack gap-10">
             <Button onClick={() => { window.location.href = 'tel:10177' }}>Call emergency services</Button>
-            <Button variant="ghost">Find my nearest emergency department</Button>
-            <Button variant="ghost">Call my emergency contact</Button>
           </div>
 
           <Card className="card--quiet">

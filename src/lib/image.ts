@@ -79,7 +79,7 @@ export function validateName(value: string): string | null {
  * consent and a separate clinical review of the Neutralizer.
  */
 export const MIN_AGE = 18
-export const MAX_AGE = 120
+export const MAX_AGE = 105
 
 export function ageFrom(iso: string): number | null {
   if (!iso) return null
@@ -99,7 +99,7 @@ export function validateDob(iso: string): string | null {
   if (dob.getTime() > Date.now()) return 'That date is in the future.'
   const age = ageFrom(iso)
   if (age === null) return 'That is not a valid date.'
-  if (age > MAX_AGE) return 'Please check that date.'
+  if (age > MAX_AGE) return `Our oldest accounts are ${MAX_AGE}. Please check that date.`
   if (age < MIN_AGE) return `You must be ${MIN_AGE} or older to create an account.`
   return null
 }
@@ -108,5 +108,18 @@ export function validateDob(iso: string): string | null {
 export function maxDobIso(): string {
   const d = new Date()
   d.setFullYear(d.getFullYear() - MIN_AGE)
+  return d.toISOString().slice(0, 10)
+}
+
+/**
+ * Earliest date that satisfies the maximum age.
+ *
+ * Android's date picker opens on "today" and scrolls from the selected year,
+ * so without a floor the year list started at whatever it liked and let a user
+ * pick a birth year that made them 120. The picker now stops at 105.
+ */
+export function minDobIso(): string {
+  const d = new Date()
+  d.setFullYear(d.getFullYear() - MAX_AGE)
   return d.toISOString().slice(0, 10)
 }

@@ -438,6 +438,15 @@ export interface RunTelemetry {
   difficulty: Difficulty
   /** Selects the scoring profile. See EXERCISE_RULES. */
   exerciseId: string
+  /**
+   * True when the trainee stopped the drill rather than letting it finish.
+   *
+   * It travels with the session for two reasons: the database holds a stopped
+   * run to a shorter minimum than a completed one (migration 0016), and the
+   * supervisor view would otherwise read "cleared two layers" without knowing
+   * whether the run ended or was ended.
+   */
+  endedEarly?: boolean
 }
 
 function clamp(n: number, lo = 0, hi = 100) { return Math.max(lo, Math.min(hi, n)) }

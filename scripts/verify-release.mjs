@@ -55,11 +55,12 @@ for (const f of [
   'README.md', 'CHANGELOG.md', 'BUILD.md',
   'docs/TECH-STACK.md', 'docs/GIT-WORKFLOW.md', 'docs/UPDATING.md', 'docs/REVIEW-DESK.md',
   'docs/PASSWORD-RECOVERY.md', 'docs/TESTER-SETUP.md', 'docs/NOTIFICATIONS.md',
-  'docs/LEADERBOARDS.md',
+  'docs/LEADERBOARDS.md', 'docs/DEMO-ACCOUNTS.md', 'docs/DEMO-ORDER-FLOW.md',
   'docs/handover/TEAM-GUIDE.md', 'docs/handover/LEARNING-PLAN.md',
   'docs/handover/code-tour.html', 'docs/handover/Synaptix-presentation.pptx',
   'supabase/tests/adversarial.sql', 'supabase/tests/shim.sql', 'supabase/tests/run.sh',
   'scripts/update-from-zip.ps1', 'scripts/vendor-capacitor.mjs', 'scripts/check-gradle.mjs',
+  'build-apk.ps1', 'scripts/apk.mjs',
   'android/app/src/main/assets/capacitor.plugins.json',
   'assets/brand/synaptix-logo.png',
 ]) existsSync(join(ROOT, f)) ? ok(f) : bad(`${f} is missing`)
